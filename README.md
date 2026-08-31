@@ -1,63 +1,78 @@
-# Typing Land for macOS
+# Typing Land for macOS — 分发指南
 
 从 Android 版 Typing Land（Unity IL2CPP）重建的原生 Mac 打字教学游戏。
-技术栈：SwiftUI + SpriteKit（M3 起），macOS 14+。
+技术栈：SwiftUI + SpriteKit，macOS 14+。
 
-## 快速开始
+## 快速开始（开发）
 
 ```bash
 cd TypingLandMac
-swift run            # 启动 App（当前为 M1 练习场）
-swift run TypingLandCoreSpec   # 跑核心逻辑测试（17 个用例，零依赖执行器）
+swift run                       # 开发运行
+swift run TypingLandCoreSpec    # 核心逻辑测试（24 用例）
+bash Scripts/build-app.sh       # 组装 build/TypingLand.app（release + adhoc 签名）
 ```
 
-> 当前机器只有 Command Line Tools，没有 XCTest（那需要完整版 Xcode）。
-> `Tests/` 目录保留了等价的 XCTest 用例，装好 Xcode 后 `swift test` 可直接运行。
-> M5 上架前需要完整版 Xcode 做 .app 打包、签名与公证。
+> 当前机器只有 Command Line Tools。`Tests/` 里的 XCTest 版用例需完整版 Xcode（`swift test`）。
+
+## 打包产物
+
+`bash Scripts/build-app.sh` 产出 `build/TypingLand.app`：
+
+- `Contents/MacOS/TypingLand` — release 可执行文件（~1.8MB）
+- `Contents/Resources/TypingLandMac_TypingLandCore.bundle` — 键盘布局 / 课程 JSON
+- `Contents/Resources/AppIcon.icns` — 由 `Scripts/make-icon.swift` 程序化绘制
+- `Contents/Info.plist` — 来自 `Support/`（版本号在这里改）
+
+签名策略：检测到 "Developer ID Application" 证书则用它签名（含 `--options runtime --timestamp`），
+否则退回 adhoc（**仅本机可运行，不可分发**）。
+
+## 分发路径 A：Developer ID（官网/直接分发）
+
+需要：Apple Developer Program 会员 + "Developer ID Application" 证书（Keychain 里）。
+
+```bash
+# 1. 装好证书后（自动被脚本识别），构建
+bash Scripts/build-app.sh
+
+# 2. 公证（首次需存 App 专用密码）
+xcrun notarytool store-credentials TYPINGLAND_NOTARY --apple-id 你的AppleID \
+    --team-id 团队ID --password App专用密码
+xcrun notarytool submit build/TypingLand.app.zip --keychain-profile TYPINGLAND_NOTARY --wait
+#   （zip 先 ditto -c -k --keepParent build/TypingLand.app build/TypingLand.app.zip）
+
+# 3. 装订公证票据 + 校验
+xcrun stapler staple build/TypingLand.app
+spctl --assess --type execute -v build/TypingLand.app
+```
+
+## 分发路径 B：Mac App Store
+
+需要：完整版 Xcode（App Store 免费下载）+ Apple Developer Program。
+
+1. `Support/` 增加 `TypingLand.entitlements`：开启 App Sandbox（存档会迁移到容器目录，注意做好兼容）
+2. 用 `xcodegen`（`brew install xcodegen`）从 SwiftPM 包生成 .xcodeproj，或在 Xcode 里 File → Open Package 后新建 App target 引用 Core
+3. Xcode Organizer 上传 / `xcrun altool`；TestFlight for Mac 做内测
+4. 内购用 StoreKit 2（单一买断解锁，对应原版 `typing_sword`），排行用 Game Center
 
 ## 目录结构
 
 ```
 TypingLandMac/
 ├── Package.swift
+├── Scripts/
+│   ├── make-icon.swift       # 程序化绘制应用图标（AppKit → PNG）
+│   └── build-app.sh          # release 构建 → .app 组装 → 签名
+├── Support/
+│   └── Info.plist
 ├── Sources/
-│   ├── TypingLandCore/              # 纯逻辑层（无 UI 依赖，可完整测试）
-│   │   ├── TypingEngine.swift       #   打字状态机：逐键推进/误击/CPM/星级
-│   │   ├── Models.swift             #   KeyDef / KeyboardLayout / StageGoals
-│   │   ├── Curriculum.swift         #   课程模型 + CurriculumStore
-│   │   ├── Progress.swift           #   档案/等级曲线/徽章引擎/存档
-│   │   ├── Curriculum/              #   课程数据包（JSON）
-│   │   │   ├── Worlds.json          #     4 世界 36 关卡（坐标/解锁链/目标）
-│   │   │   └── WordSets.json        #     9 个词表（按键盘分区/句子）
-│   │   └── KeyboardLayouts/
-│   │       └── KeyboardUS.json      #   US ANSI 布局（含每键手指归属）
-│   ├── TypingLand/                  # 应用层（SwiftUI）
-│   │   ├── TypingLandApp.swift      #   入口（AppModel 环境）
-│   │   ├── AppModel.swift           #   全局状态：课程+档案+结算入账
-│   │   ├── AppRoot.swift            #   档案门 → 主界面
-│   │   ├── ProfileSelectView.swift  #   多玩家档案选择/新建/管理
-│   │   ├── MainView.swift           #   世界地图/自由练习/成长记录
-│   │   ├── WorldMapView.swift       #   世界卡片 + 关卡节点地图
-│   │   ├── StageDetailView.swift    #   关卡目标 + 课时列表
-│   │   ├── PracticeView.swift       #   练习场（课程/自由共用）+ 结算
-│   │   ├── StatsView.swift          #   成长记录：等级/统计/徽章图鉴
-│   │   ├── KeyboardView.swift       #   数据驱动虚拟键盘 + 指法配色
-│   │   └── Theme.swift              #   颜色主题 + 十六进制颜色
-│   └── TypingLandCoreSpec/          # 迷你测试执行器（CLT 无 XCTest 的替代）
-└── Tests/
-    └── TypingLandCoreTests/         # XCTest 版用例（需完整版 Xcode）
+│   ├── TypingLandCore/       # 纯逻辑层：引擎/课程/进度（无 UI 依赖，可完整单测）
+│   │   ├── Curriculum/       #   Worlds.json（4 世界 36 关）+ WordSets.json
+│   │   └── KeyboardLayouts/  #   KeyboardUS.json（含每键手指归属）
+│   ├── TypingLand/           # SwiftUI 应用 + SpriteKit 游戏层
+│   │   └── GameKit/          #   TypingGameScene 模板 + 4 游戏 + SoundEngine
+│   └── TypingLandCoreSpec/   # 零依赖测试执行器
+└── Tests/                    # XCTest 版用例（需完整版 Xcode）
 ```
-
-## 设计要点
-
-- **引擎与 UI 分离**：`TypingEngine` 通过注入 `clock` 闭包实现时间可控，
-  全部统计（全程/滑动 CPM、准确率、误击键位）可精确单测。
-- **键盘完全数据驱动**：渲染、指法配色、Shift 提示都来自布局 JSON，
-  新增 DVORAK/COLEMAK/JIS 只需加文件（M2）。
-- **儿童友好的容错**：打错不推进、红色闪一下、等重打；误击按"期望键"统计，
-  直接回答"哪个键还没练熟"。
-- **星级结算**：准确率达标（默认 90%）是前提，CPM 三档（20/40/70）定 1-3 星，
-  与原版 StageData 的门槛语义一致。
 
 ## 里程碑
 
@@ -68,10 +83,11 @@ TypingLandMac/
       （接苹果/打地鼠/武士刀/打气球），关卡详情与自由练习可切换练习形式
 - [x] **M4a 音效**：`SoundEngine` 程序化合成（AVAudioPCMBuffer，零音频文件），
       连击升调、按游戏区分单元音色、通关号角，顶栏静音开关（持久化）
+- [x] **M5a 打包**：程序化图标 + .app 组装脚本 + adhoc 签名（本文档）
 - [ ] **M4 打磨**：12 语言、家长门、证书 PDF
-- [ ] **M5 上架**：StoreKit 2、Game Center、公证、TestFlight
+- [ ] **M5b 分发**：Developer ID 公证 或 Mac App Store（需开发者账号）
 
 ## 版权注意
 
-本仓库为全新实现：代码、词表、键盘数据均为原创。
+本仓库为全新实现：代码、词表、键盘数据、图标、音效均为原创或程序生成。
 不得将 Android APK 中提取的美术/音频/数据文件加入本仓库发布。
