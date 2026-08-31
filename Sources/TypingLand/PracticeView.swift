@@ -12,6 +12,9 @@ final class ArenaViewModel {
     let layout: KeyboardLayout
     let title: String
     let subtitle: String
+    let game: GameKind
+    /// 当前连击数（音高上扬用）
+    private var combo = 0
 
     var onFinish: ((SessionResult) -> Void)?
     var onEvent: ((KeyResult, TypingEngine) -> Void)?
@@ -24,11 +27,13 @@ final class ArenaViewModel {
         engine = TypingEngine(units: plan.units, goals: plan.goals)
         title = plan.title
         subtitle = plan.subtitle
+        game = plan.game
     }
 
     /// 重开一局（同一组单元、同一目标）
     func restart() {
         engine = TypingEngine(units: engine.units, goals: goals)
+        combo = 0
         version += 1
     }
 
@@ -42,14 +47,27 @@ final class ArenaViewModel {
         guard !char.isNewline, !char.isWhitespace || char == " " else { return .ignored }
 
         let result = engine.input(char)
-        if case .wrong = result {
+        switch result {
+        case .wrong:
+            combo = 0
             flashWrong = true
+            SoundEngine.shared.play(.wrong)
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(150))
                 flashWrong = false
             }
+        case .correct:
+            combo += 1
+            SoundEngine.shared.play(.correct(streak: combo))
+        case .unitCompleted:
+            combo += 1
+            SoundEngine.shared.play(.unitComplete(game))
+        case .sessionCompleted(let session):
+            SoundEngine.shared.play(.sessionComplete)
+            onFinish?(session)
+        case nil:
+            break
         }
-        if case .sessionCompleted(let session) = result { onFinish?(session) }
         if let result { onEvent?(result, engine) }
         version += 1
         return .handled

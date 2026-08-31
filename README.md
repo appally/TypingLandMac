@@ -66,7 +66,9 @@ TypingLandMac/
       多玩家档案（App Support 持久化）、99 级曲线、17 枚徽章（24 测试全绿）
 - [x] **M3 游戏层**：SpriteKit 宿主 + `TypingGameScene` 模板基类 + 4 个小游戏
       （接苹果/打地鼠/武士刀/打气球），关卡详情与自由练习可切换练习形式
-- [ ] **M4 打磨**：音频、12 语言、家长门、证书 PDF
+- [x] **M4a 音效**：`SoundEngine` 程序化合成（AVAudioPCMBuffer，零音频文件），
+      连击升调、按游戏区分单元音色、通关号角，顶栏静音开关（持久化）
+- [ ] **M4 打磨**：12 语言、家长门、证书 PDF
 - [ ] **M5 上架**：StoreKit 2、Game Center、公证、TestFlight
 
 ## 版权注意

@@ -21,6 +21,7 @@ struct MainView: View {
     }
 
     @State private var tab: Tab = .map
+    @State private var soundOn = SoundEngine.shared.isEnabled
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,6 +57,19 @@ struct MainView: View {
             .frame(width: 360)
 
             Spacer()
+
+            // 音效开关
+            Button {
+                SoundEngine.shared.isEnabled.toggle()
+                soundOn = SoundEngine.shared.isEnabled
+                // 反馈一下当前状态
+                if soundOn { SoundEngine.shared.play(.correct(streak: 6)) }
+            } label: {
+                Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    .foregroundStyle(soundOn ? Theme.accent : Theme.textDim)
+            }
+            .buttonStyle(.borderless)
+            .help(soundOn ? "关闭音效" : "开启音效")
 
             if let profile = appModel.current {
                 Menu {
