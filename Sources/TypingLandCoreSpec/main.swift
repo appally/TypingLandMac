@@ -1,0 +1,358 @@
+import Foundation
+import TypingLandCore
+
+// MARK: - 迷你测试执行器
+// Command Line Tools 没有 XCTest/swift-testing（需要完整版 Xcode），
+// M1 阶段用这个零依赖执行器跑核心逻辑断言；Tests/ 目录保留了等价的
+// XCTest 版本，装好 Xcode 后 `swift test` 即可切换。
+
+var passed = 0
+var failed = 0
+var failures: [String] = []
+
+func it(_ name: String, _ body: () throws -> Void) {
+    do {
+        try body()
+        passed += 1
+        print("  ✅ \(name)")
+    } catch {
+        failed += 1
+        failures.append("\(name): \(error)")
+        print("  ❌ \(name)\n     \(error)")
+    }
+}
+
+func expect(_ condition: Bool, _ message: String = "断言失败",
+            file: StaticString = #fileID, line: UInt = #line) throws {
+    guard condition else { throw SpecError("\(message) [\(file):\(line)]") }
+}
+
+func expectEqual<T: Equatable>(_ a: T, _ b: T, _ message: String = "",
+                               file: StaticString = #fileID, line: UInt = #line) throws {
+    guard a == b else { throw SpecError("\(message) 期望 \(b)，实际 \(a) [\(file):\(line)]") }
+}
+
+func expectNear(_ a: Double, _ b: Double, _ tolerance: Double,
+                _ message: String = "", file: StaticString = #fileID, line: UInt = #line) throws {
+    guard abs(a - b) <= tolerance else { throw SpecError("\(message) 期望 \(b)±\(tolerance)，实际 \(a) [\(file):\(line)]") }
+}
+
+struct SpecError: Error, CustomStringConvertible {
+    let description: String
+    init(_ msg: String) { description = msg }
+}
+
+/// 可手动推进的假时钟
+final class FakeClock {
+    var now = Date(timeIntervalSince1970: 0)
+    var closure: () -> Date { { [weak self] in self!.now } }
+    func advance(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
+}
+
+func type(_ engine: TypingEngine, _ text: String) -> [KeyResult?] { text.map { engine.input($0) } }
+
+// MARK: - 用例
+
+print("TypingEngine 基本流程")
+it("正确输入打完整局") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["ab"], clock: clock.closure)
+    let results = type(engine, "ab")
+    try expectEqual(results, [.correct, .sessionCompleted(.init(
+        duration: 0, keystrokes: 2, correct: 2, wrong: 0, accuracy: 1, cpm: 0, stars: 0))])
+    try expect(engine.isFinished)
+    try expect(engine.expected == nil)
+}
+it("多单元推进") {
+    let engine = TypingEngine(units: ["hi", "ok"])
+    try expectEqual(engine.input("h"), .correct)
+    try expectEqual(engine.input("i"), .unitCompleted)
+    try expectEqual(engine.input("o"), .correct)
+    guard case .sessionCompleted = engine.input("k") else { throw SpecError("应结束会话") }
+    try expectEqual(engine.keystrokes, 4)
+}
+it("打错不推进且计入误击") {
+    let engine = TypingEngine(units: ["ab"])
+    try expectEqual(engine.input("x"), .wrong(expected: "a"))
+    try expectEqual(engine.input("y"), .wrong(expected: "a"))
+    try expectEqual(engine.mistypes["a"] ?? 0, 2)
+    try expectEqual(engine.expected, "a")
+    try expectEqual(engine.input("a"), .correct)
+    try expectEqual(engine.expected, "b")
+}
+it("空单元被过滤") {
+    let engine = TypingEngine(units: ["", "a", ""])
+    try expectEqual(engine.units, ["a"])
+}
+it("结束后输入返回 nil") {
+    let engine = TypingEngine(units: ["a"])
+    _ = type(engine, "a")
+    try expect(engine.input("a") == nil)
+}
+
+print("统计与计时")
+it("假时钟下的 CPM 与准确率") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["abcd"], clock: clock.closure)
+    for c in "abcd" { engine.input(c); clock.advance(2.5) }
+    let s = engine.liveStats()
+    try expectEqual(s.correct, 4)
+    try expectEqual(s.wrong, 0)
+    try expectNear(s.accuracy, 1, 0.001)
+    // 末键即终局：4 键用时 7.5s（首键 t=0），CPM = 4/7.5*60 = 32
+    try expectNear(s.overallCPM, 32, 0.5)
+    try expectNear(s.elapsed, 7.5, 0.001)
+}
+it("含误击的准确率") {
+    let engine = TypingEngine(units: ["ab"])
+    _ = type(engine, "xayb")
+    let s = engine.liveStats()
+    try expectNear(s.accuracy, 0.5, 0.001)
+    try expectEqual(engine.keystrokes, 4)
+    // a、b 各被误击一次（计数相同时排序不保证，按键断言）
+    try expectEqual(engine.mistypes["a"] ?? 0, 1)
+    try expectEqual(engine.mistypes["b"] ?? 0, 1)
+}
+it("误击列表降序") {
+    let engine = TypingEngine(units: ["abc"])
+    _ = type(engine, "xxayybb")
+    let s = engine.liveStats()
+    try expect(!s.mistypes.isEmpty)
+    try expect(s.mistypes[0].1 >= s.mistypes.last!.1)
+}
+it("滑动 CPM 只看最近窗口") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: [String(repeating: "a", count: 20)], clock: clock.closure)
+    for _ in 0..<5 { engine.input("a"); clock.advance(2) }
+    clock.advance(30)
+    let s = engine.liveStats()
+    try expect(s.rollingCPM < 5)
+    try expectNear(s.overallCPM, 7.5, 0.5)
+}
+it("进度比例") {
+    let engine = TypingEngine(units: ["ab", "cd"])
+    _ = type(engine, "a")
+    try expectNear(engine.progressFraction, 0.25, 0.001)
+    _ = type(engine, "b")
+    try expectNear(engine.progressFraction, 0.5, 0.001)
+}
+
+print("星级结算")
+it("门槛分级") {
+    let goals = StageGoals(accuracy: 0.9, cpm1: 20, cpm2: 40, cpmMax: 70)
+    try expectEqual(goals.stars(accuracy: 0.5, cpm: 100), 0)
+    try expectEqual(goals.stars(accuracy: 0.95, cpm: 15), 0)
+    try expectEqual(goals.stars(accuracy: 0.95, cpm: 20), 1)
+    try expectEqual(goals.stars(accuracy: 0.9, cpm: 40), 2)
+    try expectEqual(goals.stars(accuracy: 1.0, cpm: 75), 3)
+}
+it("结算三颗星") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: [String(repeating: "a", count: 40)], clock: clock.closure)
+    for _ in 0..<40 { engine.input("a"); clock.advance(0.75) }
+    guard case .sessionCompleted(let r) = engine.result.map(KeyResult.sessionCompleted) else {
+        throw SpecError("缺少结算结果")
+    }
+    // 末键 t=29.25s：CPM = 40/29.25*60 ≈ 82.05 → 三星（≥70）
+    try expectEqual(r.stars, 3)
+    try expectNear(r.accuracy, 1, 0.001)
+    try expectNear(r.cpm, 82.05, 0.5)
+}
+
+print("键盘布局")
+it("加载 US 布局与字符映射") {
+    let layout = try KeyboardLayout.load(named: "KeyboardUS")
+    try expectEqual(layout.rows.count, 6)
+    let f = layout.physicalKey(for: "f")
+    try expect(f?.key.character == "f")
+    try expect(f?.key.fingerKind == .leftIndex)
+    try expect(f?.needsShift == false)
+    let upperA = layout.physicalKey(for: "A")
+    try expect(upperA?.key.character == "a")
+    try expect(upperA?.needsShift == true)
+    try expect(layout.physicalKey(for: "!")?.key.character == "1")
+    try expect(layout.physicalKey(for: " ")?.key.fingerKind == .thumb)
+    try expect(layout.physicalKey(for: "字") == nil)
+}
+it("US 布局指法抽查") {
+    let layout = try KeyboardLayout.load(named: "KeyboardUS")
+    try expect(layout.physicalKey(for: "q")?.key.fingerKind == .leftPinky)
+    try expect(layout.physicalKey(for: "j")?.key.fingerKind == .rightIndex)
+    try expect(layout.physicalKey(for: "p")?.key.fingerKind == .rightPinky)
+    try expect(layout.physicalKey(for: ";")?.key.fingerKind == .rightPinky)
+}
+
+print("课程库")
+let curriculum = try CurriculumStore()
+it("课程结构完整") {
+    try expectEqual(curriculum.worlds.count, 4)
+    try expectEqual(curriculum.allStages.count, 36)
+    try expect(curriculum.wordSets["homeShort"]?.contains("salad") == true)
+    try expect((curriculum.wordSets["sentences"]?.count ?? 0) >= 8)
+    // 所有课时引用的词表都存在
+    for stage in curriculum.allStages {
+        for lesson in stage.lessons {
+            if case .wordSet(let id, _) = lesson.content {
+                try expect(curriculum.wordSets[id] != nil, "关卡 \(stage.id) 引用了不存在的词表 \(id)")
+            }
+        }
+    }
+}
+it("解锁链") {
+    let first = curriculum.stage(id: 101)!
+    try expect(curriculum.isUnlocked(first, stars: [:]))          // 首关无前置
+    let second = curriculum.stage(id: 102)!
+    try expect(!curriculum.isUnlocked(second, stars: [:]))        // 无星 → 锁
+    try expect(curriculum.isUnlocked(second, stars: [101: 1]))   // 前置 1 星 → 开
+    // 跨世界：201 需要 109
+    try expect(!curriculum.isUnlocked(curriculum.stage(id: 201)!, stars: [:]))
+    // 世界门：世界 2 未解锁
+    let world2 = curriculum.worlds[1]
+    try expect(!curriculum.isWorldUnlocked(world2, stars: [:]))
+}
+it("目标解析：世界缺省与关卡覆盖") {
+    let normal = curriculum.resolvedGoals(for: curriculum.stage(id: 101)!)
+    try expectNear(normal.accuracy, 0.85, 0.0001)
+    try expectEqual(normal.cpmMax, 35)
+    let boss = curriculum.resolvedGoals(for: curriculum.stage(id: 109)!)
+    try expectNear(boss.accuracy, 0.88, 0.0001)     // 覆盖生效
+    try expectEqual(boss.cpm1, 12)
+    // 未指定目标的关卡回落到世界缺省
+    let w2 = curriculum.resolvedGoals(for: curriculum.stage(id: 201)!)
+    try expectEqual(w2.cpm2, 30)
+}
+it("课时单元生成") {
+    let stage = curriculum.stage(id: 106)!
+    let lesson = stage.lessons[0]
+    let units = curriculum.makeUnits(for: lesson)
+    try expectEqual(units.count, 10)
+    let allowedWords = Set(curriculum.wordSets["homeShort"] ?? [])
+    try expect(units.allSatisfy { allowedWords.contains($0) })
+
+    let charsLesson = curriculum.stage(id: 101)!.lessons[0]
+    let chars = curriculum.makeUnits(for: charsLesson)
+    try expectEqual(chars.count, 14)
+    try expect(chars.allSatisfy { $0.count == 2 && !$0.isEmpty })
+    try expect(chars.allSatisfy { Set($0).isSubset(of: Set("fj")) })
+
+    let pairsLesson = curriculum.stage(id: 107)!.lessons[0]
+    let pairs = curriculum.makeUnits(for: pairsLesson)
+    try expectEqual(pairs.count, 15)
+    try expect(pairs.allSatisfy { Set($0).isSubset(of: Set("asdfjkl;")) })
+}
+it("词表抽取：不足时补齐") {
+    let few = ["a", "b", "c"]
+    let out = CurriculumStore.session(from: few, count: 7)
+    try expectEqual(out.count, 7)
+    try expect(out.allSatisfy { few.contains($0) })
+    let plenty = CurriculumStore.session(from: (1...50).map(String.init), count: 10)
+    try expectEqual(plenty.count, 10)
+    try expectEqual(Set(plenty).count, 10)
+}
+
+print("等级曲线")
+it("门槛单调且公式正确") {
+    try expectEqual(LevelCurve.threshold(for: 1), 0)
+    try expectEqual(LevelCurve.threshold(for: 2), 50)
+    try expectEqual(LevelCurve.threshold(for: 3), 140)
+    var last = -1
+    for lv in 1...99 {
+        let t = LevelCurve.threshold(for: lv)
+        try expect(t > last, "门槛应严格递增")
+        last = t
+    }
+    try expectEqual(LevelCurve.level(forCorrect: 0), 1)
+    try expectEqual(LevelCurve.level(forCorrect: 49), 1)
+    try expectEqual(LevelCurve.level(forCorrect: 50), 2)
+    try expectEqual(LevelCurve.level(forCorrect: 140), 3)
+    try expectEqual(LevelCurve.level(forCorrect: 10_000_000), 99)   // 封顶
+    let p = LevelCurve.progress(forCorrect: 60)
+    try expectEqual(p.level, 2)
+    try expectEqual(p.current, 10)
+    try expectEqual(p.needed, 90)
+}
+
+print("档案与徽章")
+func makeResult(correct: Int, wrong: Int, cpm: Double, stars: Int) -> SessionResult {
+    SessionResult(duration: 60, keystrokes: correct + wrong, correct: correct,
+                  wrong: wrong, accuracy: Double(correct) / Double(correct + wrong),
+                  cpm: cpm, stars: stars)
+}
+it("结算入账：星级取最高、统计累计、徽章一次性") {
+    var profile = PlayerProfile(name: "测试")
+    let r1 = makeResult(correct: 100, wrong: 0, cpm: 45, stars: 2)
+    let o1 = profile.apply(r1, stageId: 101, curriculum: curriculum)
+    try expectEqual(o1.stars, 2)
+    try expect(o1.improved)
+    try expectEqual(profile.stageStars[101], 2)
+    try expectEqual(profile.totalCorrect, 100)
+    // first-star 徽章应已获得
+    try expect(profile.badges.contains("first-star"))
+    try expect(profile.badges.contains("flawless"))       // 0 误击
+    try expect(profile.badges.contains("speed-40"))       // cpm 45
+
+    // 更差的一局：星级保留历史最高
+    let r2 = makeResult(correct: 30, wrong: 10, cpm: 20, stars: 0)
+    let o2 = profile.apply(r2, stageId: 101, curriculum: curriculum)
+    try expectEqual(o2.stars, 2)
+    try expect(!o2.improved)
+    try expectEqual(profile.stageStars[101], 2)
+    try expectEqual(profile.totalCorrect, 130)
+
+    // 徽章不重复
+    let o3 = profile.apply(makeResult(correct: 200, wrong: 0, cpm: 60, stars: 3),
+                           stageId: 102, curriculum: curriculum)
+    try expect(!o3.newBadges.contains { $0.id == "first-star" })
+    try expect(o3.newBadges.contains { $0.id == "three-stars" })
+}
+it("世界毕业徽章") {
+    var profile = PlayerProfile(name: "通关者")
+    for stage in curriculum.worlds[0].stages {
+        _ = profile.apply(makeResult(correct: 20, wrong: 0, cpm: 30, stars: 1),
+                          stageId: stage.id, curriculum: curriculum)
+    }
+    try expect(profile.badges.contains("world-1-clear"))
+    try expect(!profile.badges.contains("world-2-clear"))
+}
+it("等级结算入档") {
+    var profile = PlayerProfile(name: "升级者")
+    let o = profile.apply(makeResult(correct: 60, wrong: 0, cpm: 60, stars: 2),
+                          stageId: nil, curriculum: curriculum)
+    try expectEqual(o.oldLevel, 1)
+    try expectEqual(o.newLevel, 2)      // 60 ≥ 50
+}
+it("档案存档往返") {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("spec-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    var store = ProgressStore(directory: dir)
+    try expectEqual(store.profiles.count, 0)
+    let p1 = store.addProfile(name: "Alice")
+    store.addProfile(name: "Bob")
+    store.activeId = p1.id
+    try store.save()
+
+    let reloaded = ProgressStore(directory: dir)
+    try expectEqual(reloaded.profiles.map(\.name), ["Alice", "Bob"])
+    try expectEqual(reloaded.activeId, p1.id)
+    try expect(reloaded.profiles.allSatisfy { $0.createdAt.timeIntervalSince1970 > 0 })
+
+    var reloaded2 = ProgressStore(directory: dir)
+    reloaded2.renameProfile(id: p1.id, to: "Alice2")
+    reloaded2.deleteProfile(id: reloaded2.profiles[1].id)
+    try reloaded2.save()
+    let final = ProgressStore(directory: dir)
+    try expectEqual(final.profiles.map(\.name), ["Alice2"])
+    try expectEqual(final.activeId, p1.id)
+}
+
+// MARK: - 汇总
+
+print("\n———————————————")
+print("通过 \(passed) · 失败 \(failed)")
+if failed > 0 {
+    failures.forEach { print("  · \($0)") }
+    exit(1)
+}

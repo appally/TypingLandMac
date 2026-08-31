@@ -1,0 +1,443 @@
+import SwiftUI
+import TypingLandCore
+
+// MARK: - 练习场 ViewModel
+
+@Observable
+final class ArenaViewModel {
+    /// 手动版本号：引擎是普通类，靠它驱动 SwiftUI 刷新
+    private(set) var version = 0
+    private(set) var engine: TypingEngine
+    private let goals: StageGoals
+    let layout: KeyboardLayout
+    let title: String
+    let subtitle: String
+
+    var onFinish: ((SessionResult) -> Void)?
+    var flashWrong = false
+
+    init(plan: SessionPlan) {
+        layout = (try? KeyboardLayout.load(named: "KeyboardUS"))
+            ?? KeyboardLayout(name: "Empty", rows: [])
+        goals = plan.goals
+        engine = TypingEngine(units: plan.units, goals: plan.goals)
+        title = plan.title
+        subtitle = plan.subtitle
+    }
+
+    /// 重开一局（同一组单元、同一目标）
+    func restart() {
+        engine = TypingEngine(units: engine.units, goals: goals)
+        version += 1
+    }
+
+    /// 处理一次按键；command/option 组合键放行给系统
+    func handle(_ press: KeyPress) -> KeyPress.Result {
+        guard !engine.isFinished,
+              !press.modifiers.contains(.command),
+              !press.modifiers.contains(.option) else { return .ignored }
+
+        let char = press.characters.first ?? press.key.character
+        guard !char.isNewline, !char.isWhitespace || char == " " else { return .ignored }
+
+        let result = engine.input(char)
+        if case .wrong = result {
+            flashWrong = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                flashWrong = false
+            }
+        }
+        if case .sessionCompleted(let session) = result { onFinish?(session) }
+        version += 1
+        return .handled
+    }
+}
+
+// MARK: - 练习场视图（课程关卡 / 自由练习共用）
+
+struct PracticeView: View {
+    @Environment(AppModel.self) private var appModel
+    @Environment(\.dismiss) private var dismiss
+
+    let plan: SessionPlan
+    let onSessionEnd: (SessionResult) -> SessionOutcome?
+
+    @State private var vm: ArenaViewModel
+    @FocusState private var focused: Bool
+    @State private var showResult = false
+    @State private var outcome: SessionOutcome?
+
+    init(plan: SessionPlan, onSessionEnd: @escaping (SessionResult) -> SessionOutcome?) {
+        self.plan = plan
+        self.onSessionEnd = onSessionEnd
+        _vm = State(initialValue: ArenaViewModel(plan: plan))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            HStack(alignment: .top, spacing: 16) {
+                typingArea
+                StatsPanel(engine: vm.engine, goals: plan.goals)
+            }
+            .padding(.horizontal, 24)
+            KeyboardView(layout: vm.layout, expected: vm.engine.expected)
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+        }
+        .padding(.top, 18)
+        .padding(.bottom, 20)
+        .background(Theme.background.ignoresSafeArea())
+        .focusable(true)
+        .focused($focused)
+        .onAppear {
+            vm.onFinish = { session in
+                outcome = onSessionEnd(session)
+                showResult = true
+            }
+            focused = true
+        }
+        .onTapGesture { focused = true }
+        .onKeyPress { press in vm.handle(press) }
+        .sheet(isPresented: $showResult) {
+            ResultSheet(result: vm.engine.result, outcome: outcome, stageMode: plan.stageId != nil) {
+                showResult = false
+                vm.restart()
+                focused = true
+            } onExit: {
+                showResult = false
+                dismiss()
+            }
+        }
+    }
+
+    // 顶栏：标题 + 进度 + 重开
+    private var header: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(vm.title)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                Text(vm.subtitle)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textDim)
+            }
+            .frame(width: 200, alignment: .leading)
+
+            ProgressView(value: vm.engine.progressFraction)
+                .tint(Theme.accent)
+            Text("\(Int((vm.engine.progressFraction * 100).rounded()))%")
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(Theme.textDim)
+
+            Button("重新开始") {
+                vm.restart()
+                focused = true
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 16)
+    }
+
+    // 打字区：当前单元 + 后续预览
+    private var typingArea: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(wordIndexLabel)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textDim)
+            Text(renderCurrentUnit)
+                .font(.system(size: unitFontSize, weight: .medium, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                .padding(.vertical, 22)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(vm.flashWrong ? Color.red.opacity(0.18) : Theme.card)
+                        .animation(.easeOut(duration: 0.15), value: vm.flashWrong)
+                )
+            HStack(spacing: 20) {
+                ForEach(upcomingUnits, id: \.self) { unit in
+                    Text(unit)
+                        .font(.system(size: 18, design: .monospaced))
+                        .foregroundStyle(Theme.textDim.opacity(0.7))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.bottom, 6)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card.opacity(0.35)))
+    }
+
+    /// 句子单元较长时自动缩小字号
+    private var unitFontSize: CGFloat {
+        let len = vm.engine.currentUnit?.count ?? 0
+        if len > 36 { return 24 }
+        if len > 24 { return 30 }
+        return 44
+    }
+
+    private var wordIndexLabel: String {
+        let engine = vm.engine
+        if engine.isFinished { return "完成！" }
+        return "第 \(min(engine.unitIndex + 1, engine.units.count)) / \(engine.units.count) 单元"
+    }
+
+    /// 当前单元富文本：已打部分绿色、下一字符琥珀、剩余灰色
+    private var renderCurrentUnit: AttributedString {
+        guard let unit = vm.engine.currentUnit else {
+            return AttributedString("🎉")
+        }
+        var str = AttributedString()
+        str.append(highlight(String(unit.prefix(vm.engine.charIndex)), color: .green))
+        if let expected = vm.engine.expected {
+            str.append(highlight(String(expected), color: Theme.accent, bold: true))
+            let remaining = unit.suffix(max(0, unit.count - vm.engine.charIndex - 1))
+            str.append(highlight(String(remaining), color: .primary.opacity(0.45)))
+        }
+        return str
+    }
+
+    private func highlight(_ text: String, color: Color, bold: Bool = false) -> AttributedString {
+        var str = AttributedString(text)
+        str.foregroundColor = color
+        if bold { str.font = .system(size: unitFontSize + 4, weight: .bold, design: .monospaced) }
+        return str
+    }
+
+    private var upcomingUnits: [String] {
+        let engine = vm.engine
+        let start = min(engine.unitIndex + 1, engine.units.count)
+        return (start..<engine.units.count).prefix(4).map { engine.units[$0] }
+    }
+}
+
+// MARK: - 自由练习（无关卡记档，仅累计统计）
+
+struct FreePracticeView: View {
+    @Environment(AppModel.self) private var appModel
+
+    enum FreeMode: String, CaseIterable, Identifiable {
+        case homeRow = "主键行"
+        case topRow = "上排键"
+        case bottomRow = "下排键"
+        case common = "常用词"
+        case pairs = "基准键"
+        var id: String { rawValue }
+    }
+
+    @State private var mode: FreeMode = .homeRow
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Picker("内容", selection: $mode) {
+                    ForEach(FreeMode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 420)
+                Spacer()
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+
+            PracticeView(plan: currentPlan) { result in
+                appModel.recordFree(result)
+            }
+            .id(mode)   // 切换内容时整体重建
+        }
+    }
+
+    private var currentPlan: SessionPlan {
+        let sets = appModel.curriculum.wordSets
+        let units: [String]
+        switch mode {
+        case .homeRow: units = CurriculumStore.session(from: sets["homeShort"] ?? [], count: 15)
+        case .topRow: units = CurriculumStore.session(from: (sets["topShort"] ?? []) + (sets["topMix"] ?? []), count: 15)
+        case .bottomRow: units = CurriculumStore.session(from: (sets["bottomShort"] ?? []) + (sets["bottomMix"] ?? []), count: 15)
+        case .common: units = CurriculumStore.session(from: (sets["commonBasic"] ?? []) + (sets["commonMid"] ?? []), count: 15)
+        case .pairs: units = (0..<15).map { _ in
+            String((0..<2).map { _ in CurriculumStore.baseKeys.randomElement()! })
+        }
+        }
+        return SessionPlan(title: "自由练习",
+                           subtitle: mode.rawValue,
+                           units: units,
+                           goals: StageGoals(),
+                           stageId: nil)
+    }
+}
+
+// MARK: - 统计面板
+
+struct StatsPanel: View {
+    let engine: TypingEngine
+    let goals: StageGoals
+
+    var body: some View {
+        // TimelineView 每秒刷新，实时重算引擎统计
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let s = engine.liveStats()
+            VStack(alignment: .leading, spacing: 14) {
+                bigMetric(value: s.rollingCPM, title: "滑动 CPM", caption: "最近 10 秒")
+                bigMetric(value: s.overallCPM, title: "全程 CPM", caption: goalText)
+                HStack(spacing: 12) {
+                    smallMetric(value: accuracyText(s.accuracy), title: "准确率")
+                    smallMetric(value: timeText(s.elapsed), title: "用时")
+                    smallMetric(value: "\(s.wrong)", title: "误击")
+                }
+                mistypeList(s.mistypes)
+            }
+            .padding(20)
+            .frame(width: 250)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+        }
+    }
+
+    private var goalText: String { "星级线 \(goals.cpm1)/\(goals.cpm2)/\(goals.cpmMax)" }
+
+    private func bigMetric(value: Double, title: String, caption: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(Int(value.rounded()))")
+                .font(.system(size: 42, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(value >= Double(goals.cpm2) ? Theme.accent : Theme.textPrimary)
+            Text(title).font(.system(size: 12, weight: .medium))
+            Text(caption).font(.system(size: 10)).foregroundStyle(Theme.textDim)
+        }
+    }
+
+    private func smallMetric(value: String, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
+            Text(title).font(.system(size: 10)).foregroundStyle(Theme.textDim)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func mistypeList(_ mistypes: [(Character, Int)]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("误击键 Top 3").font(.system(size: 12, weight: .medium))
+            if mistypes.isEmpty {
+                Text("暂无误击 ✨").font(.system(size: 12)).foregroundStyle(Theme.textDim)
+            } else {
+                let maxCount = mistypes.first?.1 ?? 1
+                ForEach(mistypes.prefix(3), id: \.0) { char, count in
+                    HStack(spacing: 8) {
+                        Text("“\(char)”")
+                            .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                            .frame(width: 34, alignment: .leading)
+                        GeometryReader { proxy in
+                            Capsule()
+                                .fill(Color.red.opacity(0.7))
+                                .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount))
+                        }
+                        Text("\(count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.textDim)
+                    }
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private func accuracyText(_ a: Double) -> String { "\(Int((a * 100).rounded()))%" }
+    private func timeText(_ t: TimeInterval) -> String {
+        String(format: "%d:%02d", Int(t) / 60, Int(t) % 60)
+    }
+}
+
+// MARK: - 结算弹层
+
+struct ResultSheet: View {
+    let result: SessionResult?
+    let outcome: SessionOutcome?
+    let stageMode: Bool
+    let onRetry: () -> Void
+    let onExit: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("练习完成")
+                .font(.system(size: 24, weight: .bold))
+
+            // 星级（自由练习也展示，但不入档）
+            HStack(spacing: 10) {
+                ForEach(0..<3, id: \.self) { i in
+                    Image(systemName: (result?.stars ?? 0) > i ? "star.fill" : "star")
+                        .font(.system(size: 34))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+
+            if let r = result {
+                HStack(spacing: 28) {
+                    stat("\(Int(r.cpm.rounded()))", "CPM")
+                    stat("\(Int((r.accuracy * 100).rounded()))%", "准确率")
+                    stat("\(r.correct)", "正确")
+                    stat("\(r.wrong)", "误击")
+                    stat(String(format: "%d:%02d", Int(r.duration) / 60, Int(r.duration) % 60), "用时")
+                }
+            }
+
+            // 记录刷新 / 升级 / 新徽章
+            if let o = outcome, stageMode {
+                if o.improved && o.previousBest > 0 {
+                    Label("刷新纪录！（此前最佳 ★\(o.previousBest)）", systemImage: "arrow.up.circle.fill")
+                        .foregroundStyle(.green)
+                }
+                if o.newLevel > o.oldLevel {
+                    Label("升级！Lv.\(o.oldLevel) → Lv.\(o.newLevel)", systemImage: "level.fill")
+                        .foregroundStyle(Theme.accent)
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                if !o.newBadges.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("获得新徽章")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.textDim)
+                        ForEach(o.newBadges) { badge in
+                            HStack(spacing: 8) {
+                                Image(systemName: badge.icon)
+                                    .foregroundStyle(Theme.accent)
+                                Text(badge.name).font(.system(size: 14, weight: .semibold))
+                                Text(badge.detail)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Theme.textDim)
+                            }
+                        }
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.accent.opacity(0.1)))
+                }
+            }
+
+            HStack(spacing: 14) {
+                Button("再来一局", action: onRetry)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                if stageMode {
+                    Button("返回关卡", action: onExit)
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                }
+            }
+        }
+        .padding(36)
+        .frame(width: 560)
+    }
+
+    private func stat(_ value: String, _ title: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(title).font(.system(size: 11)).foregroundStyle(Theme.textDim)
+        }
+    }
+}

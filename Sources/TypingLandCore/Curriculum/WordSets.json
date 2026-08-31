@@ -1,0 +1,62 @@
+{
+  "sets": [
+    {
+      "id": "homeShort",
+      "words": ["add", "sad", "dad", "lad", "gas", "ask", "had", "lag", "fall", "hall",
+                "flag", "glad", "glass", "half", "salad", "shall", "slash", "flask", "lass", "flash"]
+    },
+    {
+      "id": "topShort",
+      "words": ["you", "our", "out", "pot", "top", "toy", "rope", "root", "tree", "free",
+                "true", "tie", "quit", "quiet", "quite", "peer", "pour", "trip", "tutor", "power",
+                "pretty", "report", "typewriter", "supreme", "typical", "outside"]
+    },
+    {
+      "id": "topMix",
+      "words": ["type", "write", "quick", "upper", "suite", "poetry", "triplet", "outside",
+                "worst", "sprint", "torque", "purist"]
+    },
+    {
+      "id": "bottomShort",
+      "words": ["mix", "box", "zoo", "van", "can", "man", "jam", "cub", "cab", "nab",
+                "zone", "size", "maze", "amaze", "zebra", "seven", "melon", "cabin", "band", "back"]
+    },
+    {
+      "id": "bottomMix",
+      "words": ["block", "brave", "climb", "frozen", "bronze", "vacuum", "minimum", "monster",
+                "banana", "combine", "machine", "sunbeam"]
+    },
+    {
+      "id": "commonBasic",
+      "words": ["the", "and", "for", "you", "not", "are", "all", "can", "had", "her",
+                "was", "one", "our", "out", "day", "get", "has", "him", "his", "how",
+                "man", "new", "now", "old", "see", "two", "way", "who", "boy", "did",
+                "its", "let", "put", "say", "she", "too", "use"]
+    },
+    {
+      "id": "commonMid",
+      "words": ["that", "with", "have", "this", "they", "will", "would", "there", "their", "what",
+                "about", "which", "when", "make", "like", "time", "just", "know", "take", "into",
+                "year", "your", "good", "some", "them", "other", "than", "then", "look", "only",
+                "come", "over", "think", "back", "after", "work", "first", "well", "even", "want",
+                "these", "give", "most", "people"]
+    },
+    {
+      "id": "shiftWords",
+      "words": ["Hello", "World", "Typing", "Land", "Apple", "Happy", "Smart", "Focus",
+                "Monday", "Sunday", "Zebra", "Quick", "Brown", "Lion", "Tiger", "Panda",
+                "Koala", "Rabbit", "Monkey", "Giraffe", "Octopus", "Dolphin", "Penguin"]
+    },
+    {
+      "id": "sentences",
+      "words": ["the quick brown fox jumps over the lazy dog",
+                "pack my box with five dozen liquor jugs",
+                "how vexingly quick daft zebras jump",
+                "sphinx of black quartz judge my vow",
+                "the five boxing wizards jump quickly",
+                "bright vixens jump dozy fowl quack",
+                "quick zephyrs blow vexing daft jim",
+                "two driven jocks help fax my big quiz"]
+    }
+  ]
+}
