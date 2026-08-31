@@ -34,9 +34,9 @@ bash Scripts/build-app.sh       # 组装 build/TypingLand.app（release + adhoc 
 # 1. 装好证书后（自动被脚本识别），构建
 bash Scripts/build-app.sh
 
-# 2. 公证（首次需存 App 专用密码）
+# 2. 公证（首次需存 App 专用密码；Team ID: APR9T8WQBK）
 xcrun notarytool store-credentials TYPINGLAND_NOTARY --apple-id 你的AppleID \
-    --team-id 团队ID --password App专用密码
+    --team-id APR9T8WQBK --password App专用密码
 xcrun notarytool submit build/TypingLand.app.zip --keychain-profile TYPINGLAND_NOTARY --wait
 #   （zip 先 ditto -c -k --keepParent build/TypingLand.app build/TypingLand.app.zip）
 
