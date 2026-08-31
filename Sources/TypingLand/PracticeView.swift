@@ -14,6 +14,7 @@ final class ArenaViewModel {
     let subtitle: String
 
     var onFinish: ((SessionResult) -> Void)?
+    var onEvent: ((KeyResult, TypingEngine) -> Void)?
     var flashWrong = false
 
     init(plan: SessionPlan) {
@@ -49,6 +50,7 @@ final class ArenaViewModel {
             }
         }
         if case .sessionCompleted(let session) = result { onFinish?(session) }
+        if let result { onEvent?(result, engine) }
         version += 1
         return .handled
     }
@@ -67,6 +69,7 @@ struct PracticeView: View {
     @FocusState private var focused: Bool
     @State private var showResult = false
     @State private var outcome: SessionOutcome?
+    @State private var gameScene: AppleCatchScene?
 
     init(plan: SessionPlan, onSessionEnd: @escaping (SessionResult) -> SessionOutcome?) {
         self.plan = plan
@@ -78,7 +81,11 @@ struct PracticeView: View {
         VStack(spacing: 0) {
             header
             HStack(alignment: .top, spacing: 16) {
-                typingArea
+                if plan.game == .appleCatch {
+                    gameArea
+                } else {
+                    typingArea
+                }
                 StatsPanel(engine: vm.engine, goals: plan.goals)
             }
             .padding(.horizontal, 24)
@@ -96,6 +103,14 @@ struct PracticeView: View {
                 outcome = onSessionEnd(session)
                 showResult = true
             }
+            if plan.game == .appleCatch, gameScene == nil {
+                let scene = AppleCatchScene(size: CGSize(width: 780, height: 360))
+                gameScene = scene
+                vm.onEvent = { result, engine in
+                    scene.handle(result: result, engine: engine)
+                }
+                scene.bootstrap(engine: vm.engine)
+            }
             focused = true
         }
         .onTapGesture { focused = true }
@@ -104,12 +119,42 @@ struct PracticeView: View {
             ResultSheet(result: vm.engine.result, outcome: outcome, stageMode: plan.stageId != nil) {
                 showResult = false
                 vm.restart()
+                gameScene?.bootstrap(engine: vm.engine)
                 focused = true
             } onExit: {
                 showResult = false
                 dismiss()
             }
         }
+    }
+
+    // MARK: 游戏区（SpriteKit）
+
+    private var gameArea: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(wordIndexLabel)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textDim)
+            if let gameScene {
+                GameHostView(scene: gameScene)
+                    .frame(height: 360)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+            // 后续单元预览
+            HStack(spacing: 16) {
+                ForEach(upcomingUnits, id: \.self) { unit in
+                    Text(unit)
+                        .font(.system(size: 16, design: .monospaced))
+                        .foregroundStyle(Theme.textDim.opacity(0.7))
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.bottom, 4)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card.opacity(0.35)))
     }
 
     // 顶栏：标题 + 进度 + 重开
@@ -232,6 +277,7 @@ struct FreePracticeView: View {
     }
 
     @State private var mode: FreeMode = .homeRow
+    @State private var game: GameKind = .plain
 
     var body: some View {
         VStack(spacing: 0) {
@@ -241,6 +287,11 @@ struct FreePracticeView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(width: 420)
+                Picker("形式", selection: $game) {
+                    ForEach(GameKind.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 240)
                 Spacer()
             }
             .padding(.horizontal, 24)
@@ -249,7 +300,7 @@ struct FreePracticeView: View {
             PracticeView(plan: currentPlan) { result in
                 appModel.recordFree(result)
             }
-            .id(mode)   // 切换内容时整体重建
+            .id("\(mode.rawValue)-\(game.rawValue)")   // 切换内容/形式时整体重建
         }
     }
 
@@ -269,7 +320,8 @@ struct FreePracticeView: View {
                            subtitle: mode.rawValue,
                            units: units,
                            goals: StageGoals(),
-                           stageId: nil)
+                           stageId: nil,
+                           game: game)
     }
 }
 

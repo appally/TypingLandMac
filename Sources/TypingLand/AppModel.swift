@@ -103,4 +103,5 @@ struct SessionPlan: Hashable {
     let units: [String]
     let goals: StageGoals
     let stageId: Int?          // nil = 自由练习
+    let game: GameKind         // 练习形式（标准 / 小游戏）
 }
