@@ -5,6 +5,8 @@
 
 ## 快速开始（开发）
 
+**本项目没有 .xcodeproj——它是 Swift Package，入口是 `Package.swift`。**
+
 ```bash
 cd TypingLandMac
 swift run                       # 开发运行
@@ -12,7 +14,19 @@ swift run TypingLandCoreSpec    # 核心逻辑测试（24 用例）
 bash Scripts/build-app.sh       # 组装 build/TypingLand.app（release + adhoc 签名）
 ```
 
+- 不想敲命令：双击仓库根目录的 **`启动开发版.command`**
+- 装了完整版 Xcode 后：双击 **`Package.swift`**（或终端 `open Package.swift`），
+  Xcode 原生支持 SwiftPM 包，会有完整的 Run 按钮 / 预览 / 断点调试
+
 > 当前机器只有 Command Line Tools。`Tests/` 里的 XCTest 版用例需完整版 Xcode（`swift test`）。
+
+## 踩坑记录
+
+- **`Color(nsColor: NSColor(red:...))` 在 release（-O）构建下会失效**：
+  窗口回落到系统默认底色，深色模式下表现为“一片黑”（debug 正常，极难排查）。
+  固定色一律用 SwiftUI 原生 `Color(red:green:blue:)`。见 `Theme.swift`。
+- 诊断技巧：`TYPINGLAND_DIAG=1` 启动会在 2 秒后自截窗口到 `/tmp/typingland_self.png`
+  （应用截自己的窗口不需要屏幕录制权限），用于无人工介入的渲染验证。
 
 ## 打包产物
 

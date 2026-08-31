@@ -4,9 +4,12 @@ import TypingLandCore
 // MARK: - 主题
 
 enum Theme {
-    static let background = Color(nsColor: NSColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1))
-    static let card = Color(nsColor: NSColor(red: 0.13, green: 0.14, blue: 0.17, alpha: 1))
-    static let keycap = Color(nsColor: NSColor(red: 0.18, green: 0.19, blue: 0.23, alpha: 1))
+    // 注意：必须用 SwiftUI 的 Color(red:...) 而不是 Color(nsColor: NSColor(red:...))。
+    // NSColor 的 generic/calibrated 组件色在 release 构建（-O）下经 SwiftUI 解析会失效
+    // （窗口回落到系统默认底色——深色模式下表现为“一片黑”）。
+    static let background = Color(red: 0.08, green: 0.09, blue: 0.11)
+    static let card = Color(red: 0.13, green: 0.14, blue: 0.17)
+    static let keycap = Color(red: 0.18, green: 0.19, blue: 0.23)
     static let accent = Color.orange
     static let textPrimary = Color.primary
     static let textDim = Color.secondary
