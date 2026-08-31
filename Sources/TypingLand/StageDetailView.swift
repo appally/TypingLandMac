@@ -24,8 +24,8 @@ struct StageDetailView: View {
                     Picker("练习形式", selection: $game) {
                         ForEach(GameKind.allCases) { Text($0.rawValue).tag($0) }
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 280)
+                    .pickerStyle(.menu)
+                    .frame(width: 200)
                     .labelsHidden()
                     Spacer()
                 }

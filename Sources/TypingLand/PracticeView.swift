@@ -69,7 +69,7 @@ struct PracticeView: View {
     @FocusState private var focused: Bool
     @State private var showResult = false
     @State private var outcome: SessionOutcome?
-    @State private var gameScene: AppleCatchScene?
+    @State private var gameScene: TypingGameScene?
 
     init(plan: SessionPlan, onSessionEnd: @escaping (SessionResult) -> SessionOutcome?) {
         self.plan = plan
@@ -81,7 +81,7 @@ struct PracticeView: View {
         VStack(spacing: 0) {
             header
             HStack(alignment: .top, spacing: 16) {
-                if plan.game == .appleCatch {
+                if plan.game != .plain {
                     gameArea
                 } else {
                     typingArea
@@ -103,8 +103,7 @@ struct PracticeView: View {
                 outcome = onSessionEnd(session)
                 showResult = true
             }
-            if plan.game == .appleCatch, gameScene == nil {
-                let scene = AppleCatchScene(size: CGSize(width: 780, height: 360))
+            if plan.game != .plain, gameScene == nil, let scene = plan.game.makeScene() {
                 gameScene = scene
                 vm.onEvent = { result, engine in
                     scene.handle(result: result, engine: engine)
@@ -286,12 +285,12 @@ struct FreePracticeView: View {
                     ForEach(FreeMode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 420)
+                .frame(width: 400)
                 Picker("形式", selection: $game) {
                     ForEach(GameKind.allCases) { Text($0.rawValue).tag($0) }
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 240)
+                .pickerStyle(.menu)
+                .frame(width: 180)
                 Spacer()
             }
             .padding(.horizontal, 24)
