@@ -129,6 +129,39 @@ it("滑动 CPM 只看最近窗口") {
     try expect(s.rollingCPM < 5)
     try expectNear(s.overallCPM, 7.5, 0.5)
 }
+it("暂停冻结计时，恢复后继续") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["abcd"], clock: clock.closure)
+    _ = engine.input("a"); clock.advance(2)
+    _ = engine.input("b"); clock.advance(2)          // 4s，2 键
+    engine.pause()
+    try expect(engine.isPaused)
+    clock.advance(100)                               // 离开 100 秒
+    let frozen = engine.liveStats()
+    try expectNear(frozen.elapsed, 4, 0.001)         // 计时冻结在 4s
+    try expectNear(frozen.overallCPM, 30, 0.5)       // 2/4*60，不被离开稀释
+    engine.resume()
+    try expect(!engine.isPaused)
+    clock.advance(2)
+    _ = engine.input("c")
+    // 暂停中输入被忽略
+    engine.pause()
+    try expect(engine.input("d") == nil)
+    engine.resume()
+    _ = type(engine, "d")                            // 完成
+    guard case .sessionCompleted(let r) = engine.result.map(KeyResult.sessionCompleted) else {
+        throw SpecError("缺少结算")
+    }
+    try expectNear(r.duration, 6, 0.001)             // 100s 暂停被扣除
+    try expectNear(r.cpm, 40, 0.5)                   // 4 键 / 6s
+}
+it("未开始时 pause 无效") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["ab"], clock: clock.closure)
+    engine.pause()
+    try expect(!engine.isPaused)
+    try expectEqual(engine.input("a"), .correct)     // 仍可正常开始
+}
 it("进度比例") {
     let engine = TypingEngine(units: ["ab", "cd"])
     _ = type(engine, "a")

@@ -129,6 +129,10 @@ struct StageNodeView: View {
     let isUnlocked: Bool
     let onTap: () -> Void
 
+    @State private var hovered = false
+
+    private var interactive: Bool { isUnlocked && !dimmed }
+
     var body: some View {
         VStack(spacing: 5) {
             ZStack {
@@ -136,9 +140,9 @@ struct StageNodeView: View {
                     .fill(fillColor)
                     .frame(width: 54, height: 54)
                     .overlay(Circle().strokeBorder(borderColor, lineWidth: 2.5))
-                    .shadow(color: isUnlocked && !dimmed ? tint.opacity(0.4) : .clear,
-                            radius: isUnlocked && !dimmed ? 7 : 0)
-                if isUnlocked && !dimmed {
+                    .shadow(color: interactive ? tint.opacity(hovered ? 0.7 : 0.4) : .clear,
+                            radius: interactive ? (hovered ? 11 : 7) : 0)
+                if interactive {
                     Text("\(stage.index)")
                         .font(.system(size: 20, weight: .bold, design: .rounded))
                         .foregroundStyle(textOnFill)
@@ -163,12 +167,21 @@ struct StageNodeView: View {
             }
             Text(stage.title)
                 .font(.system(size: 10))
-                .foregroundStyle(Theme.textDim)
+                .foregroundStyle(hovered && interactive ? Theme.textPrimary : Theme.textDim)
                 .lineLimit(1)
-                .frame(width: 84)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Color.black.opacity(hovered && interactive ? 0.55 : 0.35)))
+                .frame(width: 92)
         }
         .opacity(dimmed ? 0.45 : 1)
+        .scaleEffect(hovered && interactive ? 1.12 : 1)
+        .animation(.spring(response: 0.2, dampingFraction: 0.6), value: hovered)
         .contentShape(Rectangle())
+        .onHover { hovering in
+            hovered = hovering
+            if hovering && interactive { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+        }
         .onTapGesture(perform: onTap)
         .help(stage.title)
     }

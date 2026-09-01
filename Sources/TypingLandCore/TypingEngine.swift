@@ -59,6 +59,10 @@ public final class TypingEngine {
 
     private var startDate: Date?
     private var endDate: Date?
+    /// 暂停累计时长（从 elapsed 中扣除，保证 CPM 不被离开时间稀释）
+    private var totalPaused: TimeInterval = 0
+    private var pausedAt: Date?
+    public private(set) var isPaused = false
     public private(set) var keystrokes = 0
     public private(set) var correctCount = 0
     public private(set) var wrongCount = 0
@@ -107,18 +111,34 @@ public final class TypingEngine {
         return Double(done) / Double(total)
     }
 
-    /// 距首键的秒数（未开始为 0）
+    /// 距首键的秒数（未开始为 0；暂停期间冻结）
     public var elapsed: TimeInterval {
         guard let start = startDate else { return 0 }
-        let end = endDate ?? clock()
-        return max(0, end.timeIntervalSince(start))
+        let now = isPaused ? pausedAt! : (endDate ?? clock())
+        return max(0, now.timeIntervalSince(start) - totalPaused)
+    }
+
+    // MARK: 暂停
+
+    /// 暂停计时（窗口失焦/切走时调用；未开始或已结束则忽略）
+    public func pause() {
+        guard !isPaused, result == nil, startDate != nil else { return }
+        pausedAt = clock()
+        isPaused = true
+    }
+
+    public func resume() {
+        guard isPaused, let p = pausedAt else { return }
+        totalPaused += clock().timeIntervalSince(p)
+        pausedAt = nil
+        isPaused = false
     }
 
     // MARK: 输入
 
     @discardableResult
     public func input(_ char: Character) -> KeyResult? {
-        guard !isFinished, let expected else { return nil }
+        guard !isPaused, !isFinished, let expected else { return nil }
         let now = clock()
         if startDate == nil { startDate = now }
         keystrokes += 1

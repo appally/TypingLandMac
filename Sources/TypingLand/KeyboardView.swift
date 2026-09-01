@@ -3,10 +3,16 @@ import TypingLandCore
 
 // MARK: - 虚拟键盘
 
-/// 数据驱动的键盘渲染：期望键琥珀色高亮 + 指法底条，需要 Shift 时左侧 Shift 同步高亮。
+/// 数据驱动的键盘渲染：期望键琥珀色高亮 + 指法底条，需要 Shift 时左侧 Shift 同步高亮，
+/// 刚按下的键闪绿（对）/红（错）。
 struct KeyboardView: View {
     let layout: KeyboardLayout
     let expected: Character?
+    /// 最近一次物理按键反馈（version 变化驱动闪烁）
+    var press: (key: KeyDef, correct: Bool, version: Int)?
+
+    @State private var flashKey: KeyDef?
+    @State private var flashCorrect = true
 
     private var target: (key: KeyDef, needsShift: Bool)? {
         expected.flatMap { layout.physicalKey(for: $0) }
@@ -20,7 +26,8 @@ struct KeyboardView: View {
                         KeyCapView(
                             key: key,
                             isExpected: target?.key == key,
-                            shiftActive: target?.needsShift == true && key.label == "shift"
+                            shiftActive: target?.needsShift == true && key.label == "shift",
+                            flashColor: flashKey == key ? (flashCorrect ? .green : .red) : nil
                         )
                     }
                 }
@@ -30,6 +37,15 @@ struct KeyboardView: View {
         }
         .padding(20)
         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+        .onChange(of: press?.version) { _, _ in
+            guard let p = press else { return }
+            flashKey = p.key
+            flashCorrect = p.correct
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(190))
+                if flashKey == p.key { flashKey = nil }
+            }
+        }
     }
 }
 
@@ -38,6 +54,7 @@ struct KeyCapView: View {
     let key: KeyDef
     let isExpected: Bool
     let shiftActive: Bool
+    var flashColor: Color? = nil
 
     private let baseSize: CGFloat = 44
 
@@ -74,14 +91,21 @@ struct KeyCapView: View {
         .background(
             RoundedRectangle(cornerRadius: 7)
                 .fill(fillColor)
+                .shadow(color: flashColor ?? .clear, radius: flashColor == nil ? 0 : 7)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(borderColor, lineWidth: isExpected ? 2.5 : (shiftActive ? 2 : 0.5))
+                .strokeBorder(borderColor, lineWidth: borderWidth)
         )
-        .scaleEffect(isExpected || shiftActive ? 1.06 : 1)
+        .scaleEffect(isExpected || shiftActive || flashColor != nil ? 1.06 : 1)
         .animation(.spring(response: 0.22, dampingFraction: 0.6), value: isExpected)
         .animation(.spring(response: 0.22, dampingFraction: 0.6), value: shiftActive)
+        .animation(.spring(response: 0.15, dampingFraction: 0.5), value: flashColor != nil)
+    }
+
+    private var borderWidth: CGFloat {
+        if flashColor != nil { return 3 }
+        return isExpected ? 2.5 : (shiftActive ? 2 : 0.5)
     }
 
     private var fillColor: Color {
@@ -92,6 +116,7 @@ struct KeyCapView: View {
     }
 
     private var borderColor: Color {
+        if let flashColor { return flashColor }
         if isExpected { return Theme.accent }
         if shiftActive { return Theme.accent.opacity(0.8) }
         return Color.white.opacity(0.08)

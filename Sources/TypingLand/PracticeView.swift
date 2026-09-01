@@ -13,8 +13,11 @@ final class ArenaViewModel {
     let title: String
     let subtitle: String
     let game: GameKind
-    /// 当前连击数（音高上扬用）
-    private var combo = 0
+    /// 当前连击数（音效升调 + 界面 chip 共用）
+    private(set) var combo = 0
+    /// 最近一次物理按键（供键盘闪烁反馈），version 用于驱动 SwiftUI onChange
+    private(set) var lastPress: (key: KeyDef, correct: Bool)?
+    private(set) var pressVersion = 0
 
     var onFinish: ((SessionResult) -> Void)?
     var onEvent: ((KeyResult, TypingEngine) -> Void)?
@@ -34,7 +37,13 @@ final class ArenaViewModel {
     func restart() {
         engine = TypingEngine(units: engine.units, goals: goals)
         combo = 0
+        lastPress = nil
         version += 1
+    }
+
+    /// 窗口失焦 → 冻结计时；回来 → 继续
+    func setPaused(_ paused: Bool) {
+        paused ? engine.pause() : engine.resume()
     }
 
     /// 处理一次按键；command/option 组合键放行给系统
@@ -47,6 +56,13 @@ final class ArenaViewModel {
         guard !char.isNewline, !char.isWhitespace || char == " " else { return .ignored }
 
         let result = engine.input(char)
+        // 记录物理按键供键盘闪烁反馈
+        if let result, let physical = layout.physicalKey(for: char)?.key {
+            var correct = true
+            if case .wrong = result { correct = false }
+            lastPress = (physical, correct)
+            pressVersion += 1
+        }
         switch result {
         case .wrong:
             combo = 0
@@ -107,7 +123,9 @@ struct PracticeView: View {
                 StatsPanel(engine: vm.engine, goals: plan.goals)
             }
             .padding(.horizontal, 24)
-            KeyboardView(layout: vm.layout, expected: vm.engine.expected)
+            KeyboardView(layout: vm.layout,
+                         expected: vm.engine.expected,
+                         press: vm.lastPress.map { (key: $0.key, correct: $0.correct, version: vm.pressVersion) })
                 .padding(.horizontal, 24)
                 .padding(.top, 16)
         }
@@ -130,8 +148,33 @@ struct PracticeView: View {
             }
             focused = true
         }
+        .onChange(of: focused) { _, isFocused in
+            vm.setPaused(!isFocused)
+        }
         .onTapGesture { focused = true }
         .onKeyPress { press in vm.handle(press) }
+        // 焦点丢失遮罩：打字静默失效是最糟糕的体验，必须显式提示
+        .overlay {
+            if !focused && !vm.engine.isFinished {
+                ZStack {
+                    Rectangle().fill(Color.black.opacity(0.55))
+                    VStack(spacing: 14) {
+                        Image(systemName: "keyboard")
+                            .font(.system(size: 44))
+                            .foregroundStyle(Theme.accent)
+                        Text("已暂停 — 点击任意位置继续")
+                            .font(.system(size: 18, weight: .semibold))
+                        Text("离开时计时已冻结")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.textDim)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { focused = true }
+                .transition(.opacity)
+                .animation(.easeOut(duration: 0.15), value: focused)
+            }
+        }
         .sheet(isPresented: $showResult) {
             ResultSheet(result: vm.engine.result, outcome: outcome, stageMode: plan.stageId != nil) {
                 showResult = false
@@ -194,9 +237,11 @@ struct PracticeView: View {
 
             Button("重新开始") {
                 vm.restart()
+                gameScene?.bootstrap(engine: vm.engine)
                 focused = true
             }
             .buttonStyle(.bordered)
+            .keyboardShortcut("r", modifiers: .command)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
@@ -205,9 +250,22 @@ struct PracticeView: View {
     // 打字区：当前单元 + 后续预览
     private var typingArea: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(wordIndexLabel)
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textDim)
+            HStack(alignment: .firstTextBaseline) {
+                Text(wordIndexLabel)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textDim)
+                Spacer()
+                if vm.combo >= 3 {
+                    Label("×\(vm.combo)", systemImage: "flame.fill")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Theme.accent.opacity(0.15)))
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: vm.combo)
             Text(renderCurrentUnit)
                 .font(.system(size: unitFontSize, weight: .medium, design: .monospaced))
                 .lineLimit(1)
@@ -250,7 +308,7 @@ struct PracticeView: View {
         return "第 \(min(engine.unitIndex + 1, engine.units.count)) / \(engine.units.count) 单元"
     }
 
-    /// 当前单元富文本：已打部分绿色、下一字符琥珀、剩余灰色
+    /// 当前单元富文本：已打部分绿色、下一字符琥珀（下划线+浅底=光标感）、剩余灰色
     private var renderCurrentUnit: AttributedString {
         guard let unit = vm.engine.currentUnit else {
             return AttributedString("🎉")
@@ -258,7 +316,10 @@ struct PracticeView: View {
         var str = AttributedString()
         str.append(highlight(String(unit.prefix(vm.engine.charIndex)), color: .green))
         if let expected = vm.engine.expected {
-            str.append(highlight(String(expected), color: Theme.accent, bold: true))
+            var next = highlight(String(expected), color: Theme.accent, bold: true)
+            next.underlineStyle = .single
+            next.backgroundColor = Theme.accent.opacity(0.18)
+            str.append(next)
             let remaining = unit.suffix(max(0, unit.count - vm.engine.charIndex - 1))
             str.append(highlight(String(remaining), color: .primary.opacity(0.45)))
         }
@@ -430,17 +491,30 @@ struct ResultSheet: View {
     let onRetry: () -> Void
     let onExit: () -> Void
 
+    /// 已弹出的星星数（逐颗弹出动画）
+    @State private var starsShown = 0
+
     var body: some View {
         VStack(spacing: 18) {
             Text("练习完成")
                 .font(.system(size: 24, weight: .bold))
 
-            // 星级（自由练习也展示，但不入档）
+            // 星级逐颗弹出
             HStack(spacing: 10) {
                 ForEach(0..<3, id: \.self) { i in
                     Image(systemName: (result?.stars ?? 0) > i ? "star.fill" : "star")
                         .font(.system(size: 34))
                         .foregroundStyle(Theme.accent)
+                        .scaleEffect(i < starsShown ? 1 : 0.1)
+                        .opacity(i < starsShown ? 1 : 0)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.55), value: starsShown)
+                }
+            }
+            .task {
+                let total = result?.stars ?? 0
+                for i in 1...max(total, 1) {
+                    try? await Task.sleep(for: .milliseconds(220))
+                    starsShown = min(i, total)
                 }
             }
 
