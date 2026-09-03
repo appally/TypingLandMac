@@ -151,12 +151,10 @@ public extension PlayerProfile {
     }
 
     /// 用指键统计数据补充最近一条 SessionRecord（由 AppModel 在引擎数据可用后调用）
-    mutating func enrichLastRecord(keyMistypes: [String: Int],
-                                   fingerErrors: [Int: Int],
-                                   fingerHits: [Int: Int]) {
+    mutating func enrichLastRecord(_ diagnostics: SessionDiagnostics) {
         guard !sessionHistory.isEmpty else { return }
         // 由于 SessionRecord 是 let 字段，需要替换整条记录
-        var record = sessionHistory[0]
+        let record = sessionHistory[0]
         let enriched = SessionRecord(
             id: record.id,
             date: record.date,
@@ -171,9 +169,10 @@ public extension PlayerProfile {
             cpm: record.cpm,
             wpm: record.wpm,
             stars: record.stars,
-            keyMistypes: keyMistypes,
-            fingerErrorCounts: fingerErrors,
-            fingerHitCounts: fingerHits
+            keyMistypes: diagnostics.keyMistypes,
+            fingerErrorCounts: diagnostics.fingerErrors,
+            fingerHitCounts: diagnostics.fingerHits,
+            confusionPairs: diagnostics.confusionPairs
         )
         sessionHistory[0] = enriched
     }

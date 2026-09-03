@@ -48,11 +48,11 @@ struct WorldMapView: View {
 
     @ViewBuilder
     private func practiceView(_ plan: SessionPlan) -> some View {
-        PracticeView(plan: plan) { result in
+        PracticeView(plan: plan) { result, diagnostics in
             if let stageId = plan.stageId {
-                appModel.record(result, stageId: stageId)
+                appModel.record(result, stageId: stageId, diagnostics: diagnostics)
             } else {
-                appModel.recordFree(result)
+                appModel.recordFree(result, diagnostics: diagnostics)
             }
         }
     }

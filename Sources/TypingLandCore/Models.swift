@@ -29,6 +29,22 @@ public enum Finger: Int, Codable, CaseIterable, Hashable {
         case .none: return ""
         }
     }
+
+    /// 紧凑名（指法诊断卡片用）
+    public var shortName: String {
+        switch self {
+        case .leftPinky: return "左小"
+        case .leftRing: return "左环"
+        case .leftMiddle: return "左中"
+        case .leftIndex: return "左食"
+        case .rightIndex: return "右食"
+        case .rightMiddle: return "右中"
+        case .rightRing: return "右环"
+        case .rightPinky: return "右小"
+        case .thumb: return "拇指"
+        case .none: return ""
+        }
+    }
 }
 
 /// 单个物理按键。`character` 为空串时表示功能键（用 `label` 渲染）。

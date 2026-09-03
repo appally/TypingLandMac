@@ -64,37 +64,32 @@ final class AppModel {
 
     // MARK: 结算入账
 
-    /// 课程关卡练习：记录星级 + 统计 + 徽章
-    func record(_ result: SessionResult, stageId: Int) -> SessionOutcome? {
+    /// 课程关卡练习：记录星级 + 统计 + 徽章 + 指键诊断
+    func record(_ result: SessionResult, stageId: Int,
+                diagnostics: SessionDiagnostics? = nil) -> SessionOutcome? {
         guard var profile = current else { return nil }
         let outcome = profile.apply(result, stageId: stageId, mode: .stage, curriculum: curriculum)
-        // 补充指键统计数据
-        enrichProfile(&profile, result: result)
+        if let diagnostics {
+            profile.enrichLastRecord(diagnostics)
+        }
         store.update(profile)
         sync()
         persist()
         return outcome
     }
 
-    /// 自由练习：只累计统计与徽章
-    func recordFree(_ result: SessionResult) -> SessionOutcome? {
+    /// 自由练习：只累计统计与徽章 + 指键诊断
+    func recordFree(_ result: SessionResult,
+                    diagnostics: SessionDiagnostics? = nil) -> SessionOutcome? {
         guard var profile = current else { return nil }
         let outcome = profile.apply(result, stageId: nil, mode: .freePractice, curriculum: curriculum)
-        // 补充指键统计数据
-        enrichProfile(&profile, result: result)
+        if let diagnostics {
+            profile.enrichLastRecord(diagnostics)
+        }
         store.update(profile)
         sync()
         persist()
         return outcome
-    }
-
-    // MARK: 指键感知
-
-    /// 从 SessionResult 的隐含数据推算 per-finger 统计
-    /// 注意：引擎层的 mistypes 是 [Character: Int]，需要通过 KeyboardLayout 映射到 Finger
-    private func enrichProfile(_ profile: inout PlayerProfile, result: SessionResult) {
-        // 当前 SessionResult 不含 mistypes，指键数据需要从引擎直接获取
-        // 此处预留接口，Step 1.3 完整实现时由 PracticeView 传入引擎数据
     }
 
     // MARK: 数据导出/导入

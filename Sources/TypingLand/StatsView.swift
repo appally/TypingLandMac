@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import TypingLandCore
 
 /// 成长记录：多邻国个人页样式 —— 等级横幅 + 彩色统计瓦片 + 世界进度 + 徽章图鉴
@@ -9,8 +10,21 @@ struct StatsView: View {
         ScrollView {
             if let profile = appModel.current {
                 VStack(spacing: 20) {
+                    HStack {
+                        Spacer()
+                        Button {
+                            exportCSV(profile)
+                        } label: {
+                            Label("导出 CSV", systemImage: "square.and.arrow.up")
+                                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        }
+                        .buttonStyle(DuoSecondaryButtonStyle())
+                        .frame(width: 150)
+                        .help("把练习历史导出为 CSV（Excel 可打开）")
+                    }
                     levelCard(profile)
                     statTiles(profile)
+                    diagnosticsCard(profile)
                     worldsCard(profile)
                     badgesCard(profile)
                 }
@@ -20,6 +34,124 @@ struct StatsView: View {
             }
         }
         .background(Duo.bg)
+    }
+
+    // MARK: CSV 导出
+
+    private func exportCSV(_ profile: PlayerProfile) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "csv") ?? .plainText]
+        panel.nameFieldStringValue = "typingland-history.csv"
+        panel.message = "导出 \(profile.name) 的练习历史"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // BOM：让 Excel 正确识别 UTF-8 中文表头
+        let csv = "\u{FEFF}" + HistoryExporter.csv(profile: profile)
+        do {
+            try csv.data(using: .utf8)?.write(to: url, options: .atomic)
+        } catch {
+            print("导出失败：\(error.localizedDescription)")
+        }
+    }
+
+    // MARK: 指法诊断
+
+    private func diagnosticsCard(_ profile: PlayerProfile) -> some View {
+        // 聚合全部练习记录
+        var fingerHits: [Int: Int] = [:]
+        var fingerErrors: [Int: Int] = [:]
+        var pairs: [String: Int] = [:]
+        for record in profile.sessionHistory {
+            for (f, n) in record.fingerHitCounts { fingerHits[f, default: 0] += n }
+            for (f, n) in record.fingerErrorCounts { fingerErrors[f, default: 0] += n }
+            for (p, n) in record.confusionPairs { pairs[p, default: 0] += n }
+        }
+
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("指法诊断".uppercased())
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .foregroundStyle(Duo.dim)
+
+            if fingerHits.isEmpty && fingerErrors.isEmpty {
+                Text("完成几次练习后，这里会出现你的指法画像 🔍")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Duo.dim)
+            } else {
+                // 手指准确率条
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("各手指准确率")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Duo.dim)
+                        .textCase(.uppercase)
+                    HStack(spacing: 6) {
+                        ForEach([Finger.leftPinky, .leftRing, .leftMiddle, .leftIndex, .thumb,
+                                 .rightIndex, .rightMiddle, .rightRing, .rightPinky], id: \.self) { finger in
+                            let hits = fingerHits[finger.rawValue] ?? 0
+                            let errs = fingerErrors[finger.rawValue] ?? 0
+                            let total = hits + errs
+                            let acc: Double? = total > 0 ? Double(hits) / Double(total) : nil
+                            VStack(spacing: 4) {
+                                Text(finger.shortName)
+                                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(Duo.text)
+                                Text(acc.map { "\(Int(($0 * 100).rounded()))%" } ?? "—")
+                                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(accuracyColor(acc))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(acc.map { _ in Duo.snow } ?? Color(hex: "#F1F1F5"))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(acc.map { accuracyColor($0).opacity(0.5) } ?? Duo.border,
+                                                  lineWidth: 2)
+                            )
+                        }
+                    }
+                }
+
+                // 混淆键对 Top 5
+                if !pairs.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("混淆键对 TOP 5")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Duo.dim)
+                            .textCase(.uppercase)
+                        let top = pairs.sorted { $0.value > $1.value }.prefix(5)
+                        let maxCount = top.first?.value ?? 1
+                        ForEach(Array(top), id: \.key) { pair, count in
+                            HStack(spacing: 10) {
+                                Text(pair.replacingOccurrences(of: "→", with: " → "))
+                                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                                    .foregroundStyle(Duo.text)
+                                    .frame(width: 90, alignment: .leading)
+                                GeometryReader { proxy in
+                                    Capsule()
+                                        .fill(Duo.red.opacity(0.75))
+                                        .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount))
+                                }
+                                Text("\(count)")
+                                    .font(.system(size: 11, weight: .bold)).monospacedDigit()
+                                    .foregroundStyle(Duo.dim)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+    }
+
+    private func accuracyColor(_ acc: Double?) -> Color {
+        guard let acc else { return Duo.lockedIcon }
+        if acc >= 0.95 { return Duo.green }
+        if acc >= 0.88 { return Duo.yellow }
+        return Duo.red
     }
 
     // MARK: 等级

@@ -443,6 +443,62 @@ it("解析：切分/过滤非 ASCII/长度上限") {
     try expectEqual(TextImport.parse(""), [])
 }
 
+print("指法诊断与导出")
+it("correctByChar 按字符累计") {
+    let engine = TypingEngine(units: ["ab"])
+    _ = type(engine, "ab")
+    try expectEqual(engine.correctByChar["a"], 1)
+    try expectEqual(engine.correctByChar["b"], 1)
+    _ = type(engine, "x")   // 错误不计入
+    try expect(engine.correctByChar["a"] == 1)
+}
+it("诊断入档：enrichLastRecord 写入四类数据") {
+    var profile = PlayerProfile(name: "诊断者")
+    let result = makeResult(correct: 20, wrong: 2, cpm: 30, stars: 1)
+    _ = profile.apply(result, stageId: 101, curriculum: curriculum)
+    let diag = SessionDiagnostics(
+        confusionPairs: ["s→d": 2],
+        keyMistypes: ["s": 2],
+        fingerErrors: [1: 2],
+        fingerHits: [1: 20]
+    )
+    profile.enrichLastRecord(diag)
+    let record = try profile.sessionHistory.first ?? { throw SpecError("应有记录") }()
+    try expectEqual(record.confusionPairs, ["s→d": 2])
+    try expectEqual(record.keyMistypes, ["s": 2])
+    try expectEqual(record.fingerErrorCounts, [1: 2])
+    try expectEqual(record.fingerHitCounts, [1: 20])
+}
+it("旧存档解码：缺少 confusionPairs 等新字段不崩") {
+    let json = """
+    {"id":"\(UUID().uuidString)","date":"2026-09-01T10:00:00Z","mode":"stage",
+     "stageId":101,"stageTitle":"测试关","duration":60,"keystrokes":100,
+     "correct":98,"wrong":2,"accuracy":0.98,"cpm":59,"wpm":11.8,"stars":2}
+    """
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let record = try decoder.decode(SessionRecord.self, from: Data(json.utf8))
+    try expectEqual(record.confusionPairs, [:])
+    try expectEqual(record.keyMistypes, [:])
+    try expectEqual(record.stageId, 101)
+    try expectNear(record.wpm, 11.8, 0.001)
+}
+it("CSV 导出：表头 + 行数 + 字段") {
+    var profile = PlayerProfile(name: "导出者")
+    _ = profile.apply(makeResult(correct: 50, wrong: 5, cpm: 40, stars: 1),
+                      stageId: 101, curriculum: curriculum)
+    _ = profile.apply(makeResult(correct: 30, wrong: 0, cpm: 60, stars: 3),
+                      stageId: nil, mode: .freePractice, curriculum: curriculum)
+    let csv = HistoryExporter.csv(profile: profile)
+    let lines = csv.split(separator: "\n").map(String.init)
+    try expectEqual(lines.count, 3)                       // 表头 + 2 条记录
+    try expect(lines[0].contains("准确率%") && lines[0].contains("CPM"))
+    // 历史新记录在前：第二次 apply（自由练习）在第 1 行
+    try expect(lines[1].contains("freePractice"))
+    try expect(lines[1].contains("3"))                    // 星级
+    try expect(lines[2].contains("stage") && lines[2].contains("101"))
+}
+
 // MARK: - 汇总
 
 print("\n———————————————")

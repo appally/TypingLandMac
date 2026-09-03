@@ -95,6 +95,8 @@ public final class TypingEngine {
     public private(set) var mistypes: [Character: Int] = [:]
     /// 混淆键对统计（“期望→实际”，如 "s→d"）：相邻键混淆分析的数据基础
     public private(set) var mistypedPairs: [String: Int] = [:]
+    /// 每个字符的正确击键计数（指法画像数据源：char → finger 聚合）
+    public private(set) var correctByChar: [Character: Int] = [:]
     /// 当前单元内已输入字符（宽松模式标红渲染用；严格模式下恒等于正确前缀）
     public private(set) var typedChars: [TypedChar] = []
     /// 自开局起每个正确键的时间偏移，用于滑动 CPM
@@ -180,6 +182,7 @@ public final class TypingEngine {
 
         if char == expected {
             correctCount += 1
+            correctByChar[char, default: 0] += 1
             let offset = now.timeIntervalSince(startDate!)
             correctOffsets.append(offset)
             // 记录与上一次正确击键的时间间隔

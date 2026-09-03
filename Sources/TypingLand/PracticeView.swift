@@ -50,6 +50,28 @@ final class ArenaViewModel {
         paused ? engine.pause() : engine.resume()
     }
 
+    /// 结算时收集一局诊断数据（必须在 restart 之前调用）
+    func makeDiagnostics() -> SessionDiagnostics {
+        var keyMistypes: [String: Int] = [:]
+        var fingerErrors: [Int: Int] = [:]
+        for (char, count) in engine.mistypes {
+            keyMistypes[String(char), default: 0] += count
+            if let finger = layout.physicalKey(for: char)?.key.fingerKind, finger != .none {
+                fingerErrors[finger.rawValue, default: 0] += count
+            }
+        }
+        var fingerHits: [Int: Int] = [:]
+        for (char, count) in engine.correctByChar {
+            if let finger = layout.physicalKey(for: char)?.key.fingerKind, finger != .none {
+                fingerHits[finger.rawValue, default: 0] += count
+            }
+        }
+        return SessionDiagnostics(confusionPairs: engine.mistypedPairs,
+                                  keyMistypes: keyMistypes,
+                                  fingerErrors: fingerErrors,
+                                  fingerHits: fingerHits)
+    }
+
     /// 处理一次按键；command/option 组合键放行给系统
     func handle(_ press: KeyPress) -> KeyPress.Result {
         guard !engine.isFinished,
@@ -101,7 +123,7 @@ struct PracticeView: View {
     @Environment(\.dismiss) private var dismiss
 
     let plan: SessionPlan
-    let onSessionEnd: (SessionResult) -> SessionOutcome?
+    let onSessionEnd: (SessionResult, SessionDiagnostics?) -> SessionOutcome?
 
     @State private var vm: ArenaViewModel
     @FocusState private var focused: Bool
@@ -109,7 +131,8 @@ struct PracticeView: View {
     @State private var outcome: SessionOutcome?
     @State private var gameScene: TypingGameScene?
 
-    init(plan: SessionPlan, onSessionEnd: @escaping (SessionResult) -> SessionOutcome?) {
+    init(plan: SessionPlan,
+         onSessionEnd: @escaping (SessionResult, SessionDiagnostics?) -> SessionOutcome?) {
         self.plan = plan
         self.onSessionEnd = onSessionEnd
         _vm = State(initialValue: ArenaViewModel(plan: plan))
@@ -140,7 +163,7 @@ struct PracticeView: View {
         .focused($focused)
         .onAppear {
             vm.onFinish = { session in
-                outcome = onSessionEnd(session)
+                outcome = onSessionEnd(session, vm.makeDiagnostics())
                 showResult = true
             }
             if plan.game != .plain, gameScene == nil, let scene = plan.game.makeScene() {
@@ -441,8 +464,8 @@ struct FreePracticeView: View {
                     .padding(.bottom, 8)
             }
 
-            PracticeView(plan: currentPlan) { result in
-                appModel.recordFree(result)
+            PracticeView(plan: currentPlan) { result, diagnostics in
+                appModel.recordFree(result, diagnostics: diagnostics)
             }
             .id(planKey)   // 切换内容/形式/容错/导入时整体重建
         }
