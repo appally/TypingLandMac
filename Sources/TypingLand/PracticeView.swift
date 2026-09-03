@@ -366,7 +366,7 @@ struct FreePracticeView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 400)
                 Picker("形式", selection: $game) {
-                    ForEach(GameKind.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(GameKind.allCases) { Text($0.displayName).tag($0) }
                 }
                 .pickerStyle(.menu)
                 .frame(width: 180)

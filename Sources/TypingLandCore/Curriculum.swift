@@ -32,6 +32,9 @@ public struct StageData: Codable, Identifiable, Hashable {
 public struct LessonData: Codable, Identifiable, Hashable {
     public let id: String
     public let title: String
+    /// 练习形式 id（appleCatch / whackMoles / sword / balloons / plain）。
+    /// 游戏形式与课时绑定，由课程数据决定，用户不可选。
+    public let game: String?
     public let content: LessonContent
 }
 

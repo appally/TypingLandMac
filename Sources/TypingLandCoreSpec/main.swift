@@ -231,6 +231,23 @@ it("课程结构完整") {
         }
     }
 }
+it("课时绑定的游戏 id 全部合法") {
+    let validGames: Set<String> = ["plain", "appleCatch", "whackMoles", "sword", "balloons"]
+    var bound = 0
+    for stage in curriculum.allStages {
+        for lesson in stage.lessons {
+            if let game = lesson.game {
+                try expect(validGames.contains(game), "关卡 \(stage.id) 课时 \(lesson.id) 引用了未知游戏 \(game)")
+                if game != "plain" { bound += 1 }
+            }
+        }
+    }
+    try expect(bound >= 24, "应有足够课时绑定小游戏（实际 \(bound)）")
+    // 抽查：首关绑定打地鼠、毕业测验用标准
+    try expectEqual(curriculum.stage(id: 101)?.lessons.first?.game, "whackMoles")
+    try expectEqual(curriculum.stage(id: 109)?.lessons.first?.game, "plain")
+    try expectEqual(curriculum.stage(id: 409)?.lessons.first?.game, "plain")
+}
 it("解锁链") {
     let first = curriculum.stage(id: 101)!
     try expect(curriculum.isUnlocked(first, stars: [:]))          // 首关无前置

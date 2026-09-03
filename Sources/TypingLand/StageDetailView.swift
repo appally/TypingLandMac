@@ -7,8 +7,6 @@ struct StageDetailView: View {
     let stage: StageData
     let onStart: (SessionPlan) -> Void
 
-    @State private var game: GameKind = .plain
-
     var body: some View {
         let world = appModel.curriculum.world(of: stage.id)
         let goals = appModel.curriculum.resolvedGoals(for: stage)
@@ -17,19 +15,6 @@ struct StageDetailView: View {
 
         ScrollView {
             VStack(spacing: 20) {
-                // 练习形式选择
-                HStack {
-                    Text("练习形式")
-                        .font(.system(size: 13, weight: .medium))
-                    Picker("练习形式", selection: $game) {
-                        ForEach(GameKind.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 200)
-                    .labelsHidden()
-                    Spacer()
-                }
-                .padding(.horizontal, 4)
                 // 目标卡片
                 HStack(spacing: 28) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -87,6 +72,7 @@ struct StageDetailView: View {
 
     private func lessonRow(_ lesson: LessonData, tint: Color) -> some View {
         let units = appModel.curriculum.makeUnits(for: lesson)
+        let game = GameKind(id: lesson.game)
         let plan = SessionPlan(
             title: stage.title,
             subtitle: lesson.title,
@@ -96,14 +82,14 @@ struct StageDetailView: View {
             game: game
         )
         return HStack(spacing: 16) {
-            Image(systemName: "text.book.closed.fill")
+            Image(systemName: game.icon)
                 .font(.system(size: 22))
                 .foregroundStyle(tint)
                 .frame(width: 40)
             VStack(alignment: .leading, spacing: 4) {
                 Text(lesson.title)
                     .font(.system(size: 16, weight: .semibold))
-                Text(contentSummary(lesson))
+                Text("\(contentSummary(lesson)) · \(game.displayName)")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textDim)
             }
