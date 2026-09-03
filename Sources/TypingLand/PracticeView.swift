@@ -192,20 +192,21 @@ struct PracticeView: View {
 
     private var gameArea: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(wordIndexLabel)
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textDim)
+            Text(wordIndexLabel.uppercased())
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(Duo.dim)
             if let gameScene {
                 GameHostView(scene: gameScene)
                     .frame(height: 360)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.border, lineWidth: 2))
             }
             // 后续单元预览
             HStack(spacing: 16) {
                 ForEach(upcomingUnits, id: \.self) { unit in
                     Text(unit)
                         .font(.system(size: 16, design: .monospaced))
-                        .foregroundStyle(Theme.textDim.opacity(0.7))
+                        .foregroundStyle(Duo.lockedIcon)
                         .lineLimit(1)
                 }
             }
@@ -214,54 +215,55 @@ struct PracticeView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card.opacity(0.35)))
     }
 
-    // 顶栏：标题 + 进度 + 重开
+    // 顶栏：标题 + 分段进度条 + 重开
     private var header: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(vm.title)
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.text)
                 Text(vm.subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textDim)
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.dim)
             }
-            .frame(width: 200, alignment: .leading)
+            .frame(width: 190, alignment: .leading)
 
-            ProgressView(value: vm.engine.progressFraction)
-                .tint(Theme.accent)
-            Text("\(Int((vm.engine.progressFraction * 100).rounded()))%")
-                .font(.system(size: 12).monospacedDigit())
-                .foregroundStyle(Theme.textDim)
+            DuoProgress(value: vm.engine.progressFraction)
 
-            Button("重新开始") {
+            Button {
                 vm.restart()
                 gameScene?.bootstrap(engine: vm.engine)
                 focused = true
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Duo.dim)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
+            .help("重新开始 (⌘R)")
             .keyboardShortcut("r", modifiers: .command)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
     }
 
-    // 打字区：当前单元 + 后续预览
+    // 打字区：白卡 + 当前单元 + 连击火焰
     private var typingArea: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(wordIndexLabel)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textDim)
+                Text(wordIndexLabel.uppercased())
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.dim)
                 Spacer()
                 if vm.combo >= 3 {
                     Label("×\(vm.combo)", systemImage: "flame.fill")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.accent)
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Duo.orange)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 3)
-                        .background(Capsule().fill(Theme.accent.opacity(0.15)))
+                        .background(Capsule().fill(Duo.yellow.opacity(0.25)))
                         .transition(.scale.combined(with: .opacity))
                 }
             }
@@ -270,18 +272,24 @@ struct PracticeView: View {
                 .font(.system(size: unitFontSize, weight: .medium, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
-                .padding(.vertical, 22)
+                .padding(.vertical, 24)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .background(
                     RoundedRectangle(cornerRadius: 14)
-                        .fill(vm.flashWrong ? Color.red.opacity(0.18) : Theme.card)
+                        .fill(Duo.snow)
+                        .shadow(color: vm.flashWrong ? Duo.red.opacity(0.35) : Duo.border,
+                                radius: 0, x: 0, y: 3)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .strokeBorder(vm.flashWrong ? Duo.red : Duo.border, lineWidth: 2)
+                        )
                         .animation(.easeOut(duration: 0.15), value: vm.flashWrong)
                 )
             HStack(spacing: 20) {
                 ForEach(upcomingUnits, id: \.self) { unit in
                     Text(unit)
                         .font(.system(size: 18, design: .monospaced))
-                        .foregroundStyle(Theme.textDim.opacity(0.7))
+                        .foregroundStyle(Duo.lockedIcon)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
@@ -291,7 +299,6 @@ struct PracticeView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card.opacity(0.35)))
     }
 
     /// 句子单元较长时自动缩小字号
@@ -308,20 +315,20 @@ struct PracticeView: View {
         return "第 \(min(engine.unitIndex + 1, engine.units.count)) / \(engine.units.count) 单元"
     }
 
-    /// 当前单元富文本：已打部分绿色、下一字符琥珀（下划线+浅底=光标感）、剩余灰色
+    /// 当前单元富文本：已打绿、下一字符蓝（下划线+浅底=光标感）、剩余灰
     private var renderCurrentUnit: AttributedString {
         guard let unit = vm.engine.currentUnit else {
             return AttributedString("🎉")
         }
         var str = AttributedString()
-        str.append(highlight(String(unit.prefix(vm.engine.charIndex)), color: .green))
+        str.append(highlight(String(unit.prefix(vm.engine.charIndex)), color: Duo.green))
         if let expected = vm.engine.expected {
-            var next = highlight(String(expected), color: Theme.accent, bold: true)
+            var next = highlight(String(expected), color: Duo.blue, bold: true)
             next.underlineStyle = .single
-            next.backgroundColor = Theme.accent.opacity(0.18)
+            next.backgroundColor = Duo.blue.opacity(0.12)
             str.append(next)
             let remaining = unit.suffix(max(0, unit.count - vm.engine.charIndex - 1))
-            str.append(highlight(String(remaining), color: .primary.opacity(0.45)))
+            str.append(highlight(String(remaining), color: Duo.dim.opacity(0.5)))
         }
         return str
     }
@@ -403,7 +410,7 @@ struct FreePracticeView: View {
     }
 }
 
-// MARK: - 统计面板
+// MARK: - 统计面板（多邻国统计瓦片）
 
 struct StatsPanel: View {
     let engine: TypingEngine
@@ -413,67 +420,63 @@ struct StatsPanel: View {
         // TimelineView 每秒刷新，实时重算引擎统计
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let s = engine.liveStats()
-            VStack(alignment: .leading, spacing: 14) {
-                bigMetric(value: s.rollingCPM, title: "滑动 CPM", caption: "最近 10 秒")
-                bigMetric(value: s.overallCPM, title: "全程 CPM", caption: goalText)
+            VStack(spacing: 12) {
+                DuoStatTile(icon: "hare.fill",
+                            value: "\(Int(s.rollingCPM.rounded()))",
+                            label: "滑动 CPM",
+                            color: Duo.blue)
+                DuoStatTile(icon: "speedometer",
+                            value: "\(Int(s.overallCPM.rounded()))",
+                            label: "全程 CPM · 线 \(goals.cpmMax)",
+                            color: s.overallCPM >= Double(goals.cpmMax) ? Duo.green : Duo.orange)
                 HStack(spacing: 12) {
-                    smallMetric(value: accuracyText(s.accuracy), title: "准确率")
-                    smallMetric(value: timeText(s.elapsed), title: "用时")
-                    smallMetric(value: "\(s.wrong)", title: "误击")
+                    DuoStatTile(icon: "target", value: accuracyText(s.accuracy),
+                                label: "准确率", color: Duo.green)
+                    DuoStatTile(icon: "xmark.circle", value: "\(s.wrong)",
+                                label: "误击", color: Duo.red)
                 }
-                mistypeList(s.mistypes)
-            }
-            .padding(20)
-            .frame(width: 250)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-        }
-    }
-
-    private var goalText: String { "星级线 \(goals.cpm1)/\(goals.cpm2)/\(goals.cpmMax)" }
-
-    private func bigMetric(value: Double, title: String, caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(Int(value.rounded()))")
-                .font(.system(size: 42, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(value >= Double(goals.cpm2) ? Theme.accent : Theme.textPrimary)
-            Text(title).font(.system(size: 12, weight: .medium))
-            Text(caption).font(.system(size: 10)).foregroundStyle(Theme.textDim)
-        }
-    }
-
-    private func smallMetric(value: String, title: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
-            Text(title).font(.system(size: 10)).foregroundStyle(Theme.textDim)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func mistypeList(_ mistypes: [(Character, Int)]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("误击键 Top 3").font(.system(size: 12, weight: .medium))
-            if mistypes.isEmpty {
-                Text("暂无误击 ✨").font(.system(size: 12)).foregroundStyle(Theme.textDim)
-            } else {
-                let maxCount = mistypes.first?.1 ?? 1
-                ForEach(mistypes.prefix(3), id: \.0) { char, count in
-                    HStack(spacing: 8) {
-                        Text("“\(char)”")
-                            .font(.system(size: 14, weight: .semibold, design: .monospaced))
-                            .frame(width: 34, alignment: .leading)
-                        GeometryReader { proxy in
-                            Capsule()
-                                .fill(Color.red.opacity(0.7))
-                                .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("误击键 TOP 3")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Duo.dim)
+                            .textCase(.uppercase)
+                        Spacer()
+                        Text(timeText(s.elapsed))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Duo.dim)
+                    }
+                    if s.mistypes.isEmpty {
+                        Text("暂无误击 ✨")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Duo.green)
+                    } else {
+                        let maxCount = s.mistypes.first?.1 ?? 1
+                        ForEach(s.mistypes.prefix(3), id: \.0) { char, count in
+                            HStack(spacing: 8) {
+                                Text("“\(char)”")
+                                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                                    .foregroundStyle(Duo.text)
+                                    .frame(width: 30, alignment: .leading)
+                                GeometryReader { proxy in
+                                    Capsule()
+                                        .fill(Duo.red.opacity(0.75))
+                                        .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount))
+                                }
+                                Text("\(count)")
+                                    .font(.system(size: 10, weight: .bold)).monospacedDigit()
+                                    .foregroundStyle(Duo.dim)
+                            }
                         }
-                        Text("\(count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.textDim)
                     }
                 }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.border, lineWidth: 2))
             }
+            .frame(width: 250)
         }
-        .padding(.top, 4)
     }
 
     private func accuracyText(_ a: Double) -> String { "\(Int((a * 100).rounded()))%" }
@@ -495,16 +498,17 @@ struct ResultSheet: View {
     @State private var starsShown = 0
 
     var body: some View {
-        VStack(spacing: 18) {
-            Text("练习完成")
-                .font(.system(size: 24, weight: .bold))
+        VStack(spacing: 20) {
+            Text("练习完成！")
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .foregroundStyle(Duo.green)
 
             // 星级逐颗弹出
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 ForEach(0..<3, id: \.self) { i in
                     Image(systemName: (result?.stars ?? 0) > i ? "star.fill" : "star")
-                        .font(.system(size: 34))
-                        .foregroundStyle(Theme.accent)
+                        .font(.system(size: 38, weight: .bold))
+                        .foregroundStyle(Duo.yellow)
                         .scaleEffect(i < starsShown ? 1 : 0.1)
                         .opacity(i < starsShown ? 1 : 0)
                         .animation(.spring(response: 0.3, dampingFraction: 0.55), value: starsShown)
@@ -518,69 +522,63 @@ struct ResultSheet: View {
                 }
             }
 
+            // 彩色统计瓦片
             if let r = result {
-                HStack(spacing: 28) {
-                    stat("\(Int(r.cpm.rounded()))", "CPM")
-                    stat("\(Int((r.accuracy * 100).rounded()))%", "准确率")
-                    stat("\(r.correct)", "正确")
-                    stat("\(r.wrong)", "误击")
-                    stat(String(format: "%d:%02d", Int(r.duration) / 60, Int(r.duration) % 60), "用时")
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) {
+                        DuoStatTile(icon: "speedometer", value: "\(Int(r.cpm.rounded()))",
+                                    label: "CPM", color: Duo.blue)
+                        DuoStatTile(icon: "target", value: "\(Int((r.accuracy * 100).rounded()))%",
+                                    label: "准确率", color: Duo.green)
+                    }
+                    HStack(spacing: 12) {
+                        DuoStatTile(icon: "checkmark.circle", value: "\(r.correct)",
+                                    label: "正确", color: Duo.purple)
+                        DuoStatTile(icon: "xmark.circle", value: "\(r.wrong)",
+                                    label: "误击", color: Duo.red)
+                        DuoStatTile(icon: "clock", value: String(format: "%d:%02d", Int(r.duration) / 60, Int(r.duration) % 60),
+                                    label: "用时", color: Duo.orange)
+                    }
                 }
             }
 
             // 记录刷新 / 升级 / 新徽章
             if let o = outcome, stageMode {
-                if o.improved && o.previousBest > 0 {
-                    Label("刷新纪录！（此前最佳 ★\(o.previousBest)）", systemImage: "arrow.up.circle.fill")
-                        .foregroundStyle(.green)
-                }
-                if o.newLevel > o.oldLevel {
-                    Label("升级！Lv.\(o.oldLevel) → Lv.\(o.newLevel)", systemImage: "level.fill")
-                        .foregroundStyle(Theme.accent)
-                        .font(.system(size: 15, weight: .semibold))
-                }
-                if !o.newBadges.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("获得新徽章")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.textDim)
-                        ForEach(o.newBadges) { badge in
-                            HStack(spacing: 8) {
-                                Image(systemName: badge.icon)
-                                    .foregroundStyle(Theme.accent)
-                                Text(badge.name).font(.system(size: 14, weight: .semibold))
-                                Text(badge.detail)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Theme.textDim)
-                            }
+                VStack(spacing: 10) {
+                    if o.improved && o.previousBest > 0 {
+                        Label("刷新纪录！此前最佳 ★\(o.previousBest)", systemImage: "arrow.up.circle.fill")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Duo.green)
+                    }
+                    if o.newLevel > o.oldLevel {
+                        Label("升级！Lv.\(o.oldLevel) → Lv.\(o.newLevel)", systemImage: "level.fill")
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Duo.orange)
+                    }
+                    ForEach(o.newBadges) { badge in
+                        HStack(spacing: 8) {
+                            Image(systemName: badge.icon)
+                                .foregroundStyle(Duo.yellow)
+                            Text(badge.name).font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .foregroundStyle(Duo.text)
+                            Text(badge.detail)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Duo.dim)
                         }
                     }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.accent.opacity(0.1)))
                 }
             }
 
-            HStack(spacing: 14) {
+            Button("继续", action: stageMode ? onExit : onRetry)
+                .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                .keyboardShortcut(.defaultAction)
+            if stageMode {
                 Button("再来一局", action: onRetry)
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
-                if stageMode {
-                    Button("返回关卡", action: onExit)
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                }
+                    .buttonStyle(DuoSecondaryButtonStyle())
             }
         }
-        .padding(36)
+        .padding(32)
         .frame(width: 560)
-    }
-
-    private func stat(_ value: String, _ title: String) -> some View {
-        VStack(spacing: 4) {
-            Text(value).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
-            Text(title).font(.system(size: 11)).foregroundStyle(Theme.textDim)
-        }
+        .background(Duo.bg)
     }
 }

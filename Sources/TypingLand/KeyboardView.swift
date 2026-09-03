@@ -27,7 +27,7 @@ struct KeyboardView: View {
                             key: key,
                             isExpected: target?.key == key,
                             shiftActive: target?.needsShift == true && key.label == "shift",
-                            flashColor: flashKey == key ? (flashCorrect ? .green : .red) : nil
+                            flashColor: flashKey == key ? (flashCorrect ? Duo.green : Duo.red) : nil
                         )
                     }
                 }
@@ -36,7 +36,8 @@ struct KeyboardView: View {
                 .padding(.top, 10)
         }
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
         .onChange(of: press?.version) { _, _ in
             guard let p = press else { return }
             flashKey = p.key
@@ -49,7 +50,7 @@ struct KeyboardView: View {
     }
 }
 
-/// 单个键帽
+/// 单个键帽（多邻国浅色键：白面 + 灰描边 + 硬阴影唇边；期望键蓝色）
 struct KeyCapView: View {
     let key: KeyDef
     let isExpected: Bool
@@ -62,21 +63,21 @@ struct KeyCapView: View {
         VStack(spacing: 2) {
             if key.isSpecial {
                 Text(key.label ?? "")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.textDim)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Duo.lockedIcon)
                     .frame(maxWidth: .infinity)
             } else {
                 // Shift 变体小字（左上角）
                 HStack {
                     Text(key.shift != key.character ? key.shift : "")
-                        .font(.system(size: 9))
-                        .foregroundStyle(Theme.textDim)
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Duo.lockedIcon)
                     Spacer()
                 }
                 .frame(height: 12)
                 Text(key.character)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isExpected ? Color.black : Theme.textPrimary)
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .foregroundStyle(isExpected ? .white : Duo.text)
             }
             Spacer(minLength: 0)
             // 指法色条
@@ -89,13 +90,13 @@ struct KeyCapView: View {
         .padding(.vertical, 4)
         .frame(width: baseSize * key.width, height: baseSize)
         .background(
-            RoundedRectangle(cornerRadius: 7)
+            RoundedRectangle(cornerRadius: 8)
                 .fill(fillColor)
-                .shadow(color: flashColor ?? .clear, radius: flashColor == nil ? 0 : 7)
+                .shadow(color: shadowColor, radius: 0, x: 0, y: 3)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(borderColor, lineWidth: borderWidth)
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(borderColor, lineWidth: 2)
         )
         .scaleEffect(isExpected || shiftActive || flashColor != nil ? 1.06 : 1)
         .animation(.spring(response: 0.22, dampingFraction: 0.6), value: isExpected)
@@ -103,23 +104,25 @@ struct KeyCapView: View {
         .animation(.spring(response: 0.15, dampingFraction: 0.5), value: flashColor != nil)
     }
 
-    private var borderWidth: CGFloat {
-        if flashColor != nil { return 3 }
-        return isExpected ? 2.5 : (shiftActive ? 2 : 0.5)
-    }
-
     private var fillColor: Color {
-        if isExpected { return Theme.accent }
-        if shiftActive { return Theme.accent.opacity(0.55) }
-        if key.isSpecial { return Theme.card.opacity(0.7) }
-        return Theme.keycap
+        if let flashColor { return flashColor.opacity(0.18) }
+        if isExpected { return Duo.blue }
+        if shiftActive { return Duo.blue.opacity(0.35) }
+        if key.isSpecial { return Color(hex: "#F1F1F5") }
+        return Duo.snow
     }
 
     private var borderColor: Color {
         if let flashColor { return flashColor }
-        if isExpected { return Theme.accent }
-        if shiftActive { return Theme.accent.opacity(0.8) }
-        return Color.white.opacity(0.08)
+        if isExpected { return Duo.blue }
+        if shiftActive { return Duo.blue.opacity(0.7) }
+        return Duo.border
+    }
+
+    private var shadowColor: Color {
+        if let flashColor { return flashColor.opacity(0.5) }
+        if isExpected { return Duo.blueEdge }
+        return Duo.border
     }
 }
 
@@ -134,8 +137,8 @@ struct FingerLegend: View {
                         .fill(Theme.fingerColor(finger))
                         .frame(width: 9, height: 9)
                     Text(finger.displayName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.textDim)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Duo.dim)
                 }
             }
         }

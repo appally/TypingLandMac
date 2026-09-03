@@ -11,15 +11,17 @@ struct ProfileSelectView: View {
 
     var body: some View {
         VStack(spacing: 28) {
-            VStack(spacing: 6) {
-                Text("Typing Land")
+            VStack(spacing: 8) {
+                Text("Typing Land".uppercased())
                     .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.green)
                 Text("选择你的玩家档案")
-                    .foregroundStyle(Theme.textDim)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.dim)
             }
-            .padding(.top, 30)
+            .padding(.top, 36)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 18)], spacing: 18) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 18)], spacing: 18) {
                 ForEach(appModel.profiles) { profile in
                     profileCard(profile)
                 }
@@ -27,14 +29,10 @@ struct ProfileSelectView: View {
             }
             .padding(.horizontal, 60)
 
-            if !appModel.profiles.isEmpty {
-                Button("以新档案继续") { addingProfile = true }
-                    .foregroundStyle(Theme.textDim)
-            }
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.background.ignoresSafeArea())
+        .background(Duo.bg.ignoresSafeArea())
         .sheet(isPresented: $addingProfile) {
             newNameSheet
         }
@@ -46,37 +44,57 @@ struct ProfileSelectView: View {
     private func profileCard(_ profile: PlayerProfile) -> some View {
         let level = LevelCurve.level(forCorrect: profile.totalCorrect)
         let starTotal = profile.stageStars.values.reduce(0, +)
-        return VStack(spacing: 10) {
+        return VStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(Theme.accent.gradient)
-                    .frame(width: 64, height: 64)
+                    .fill(Duo.purple)
+                    .frame(width: 66, height: 66)
+                    .shadow(color: Duo.purpleEdge, radius: 0, x: 0, y: 4)
+                Circle().strokeBorder(.white, lineWidth: 4).frame(width: 66, height: 66)
                 Text(String(profile.name.prefix(1)).uppercased())
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
             }
             Text(profile.name)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .foregroundStyle(Duo.text)
                 .lineLimit(1)
-            Text("Lv.\(level) · ★\(starTotal)")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textDim)
+            HStack(spacing: 6) {
+                Text("LV \(level)")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.text)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Capsule().fill(Duo.yellow))
+                Text("★ \(starTotal)")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.text)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Capsule().fill(Duo.border))
+            }
 
-            HStack(spacing: 8) {
-                Button("进入") {
-                    appModel.select(profile.id)
-                    onDone()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.accent)
+            Button("进入") {
+                appModel.select(profile.id)
+                onDone()
+            }
+            .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+            .padding(.top, 4)
+
+            HStack(spacing: 14) {
                 Button("重命名") { renameDialog(profile) }
-                    .buttonStyle(.bordered)
-                Button("删除", role: .destructive) { appModel.delete(profile.id) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.blue)
+                Text("·").foregroundStyle(Duo.border)
+                Button("删除") { appModel.delete(profile.id) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.red)
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
     }
 
     private var addButton: some View {
@@ -86,17 +104,18 @@ struct ProfileSelectView: View {
         } label: {
             VStack(spacing: 10) {
                 Image(systemName: "plus")
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundStyle(Theme.textDim)
-                Text("新玩家")
-                    .foregroundStyle(Theme.textDim)
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(Duo.lockedIcon)
+                Text("新玩家".uppercased())
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.lockedIcon)
             }
             .padding(20)
-            .frame(maxWidth: .infinity, minHeight: 190)
+            .frame(maxWidth: .infinity, minHeight: 220)
             .background(
                 RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6]))
-                    .foregroundStyle(Theme.textDim.opacity(0.5))
+                    .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [7]))
+                    .foregroundStyle(Duo.border)
             )
         }
         .buttonStyle(.plain)
@@ -106,20 +125,23 @@ struct ProfileSelectView: View {
 
     private var newNameSheet: some View {
         VStack(spacing: 18) {
-            Text("新玩家").font(.system(size: 20, weight: .bold))
+            Text("新玩家").font(.system(size: 20, weight: .heavy, design: .rounded))
+                .foregroundStyle(Duo.text)
             TextField("输入名字", text: $newName)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 260)
                 .onSubmit(confirmAdd)
-            HStack {
-                Button("取消", role: .cancel) { addingProfile = false }
-                Button("创建", action: confirmAdd)
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-            }
+            Button("创建", action: confirmAdd)
+                .buttonStyle(DuoButtonStyle())
+                .frame(width: 260)
+            Button("取消", role: .cancel) { addingProfile = false }
+                .buttonStyle(.plain)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Duo.dim)
         }
         .padding(30)
         .frame(width: 380)
+        .background(Duo.bg)
     }
 
     private func confirmAdd() {

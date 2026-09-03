@@ -1,7 +1,7 @@
 import SwiftUI
 import TypingLandCore
 
-/// 关卡详情：目标门槛 + 课时列表 + 开始练习
+/// 关卡详情：多邻国样式 —— 目标横幅 + 课时卡片（游戏图标 + 3D 开始按钮）
 struct StageDetailView: View {
     @Environment(AppModel.self) private var appModel
     let stage: StageData
@@ -10,67 +10,82 @@ struct StageDetailView: View {
     var body: some View {
         let world = appModel.curriculum.world(of: stage.id)
         let goals = appModel.curriculum.resolvedGoals(for: stage)
-        let tint = Color(hex: world?.colorHex ?? "#FF7042")
+        let palette = Duo.worldPalette(world?.colorHex ?? "#7CB342")
         let best = appModel.stars(for: stage)
 
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 18) {
                 // 目标卡片
-                HStack(spacing: 28) {
-                    VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 26) {
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 10) {
                             Text(stage.title)
-                                .font(.system(size: 26, weight: .bold, design: .rounded))
+                                .font(.system(size: 26, weight: .heavy, design: .rounded))
+                                .foregroundStyle(Duo.text)
                             if stage.isBoss {
-                                Image(systemName: "crown.fill").foregroundStyle(.yellow)
+                                Image(systemName: "crown.fill")
+                                    .font(.system(size: 20))
+                                    .foregroundStyle(Duo.yellow)
                             }
                         }
                         Text("\(world?.name ?? "") · 第 \(stage.index) 关")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.textDim)
-                        HStack(spacing: 3) {
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(Duo.dim)
+                        HStack(spacing: 4) {
                             ForEach(0..<3, id: \.self) { i in
                                 Image(systemName: i < best ? "star.fill" : "star")
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(i < best ? .yellow : Theme.textDim.opacity(0.4))
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(i < best ? Duo.yellow : Duo.border)
                             }
-                            if best > 0 { Text("历史最佳").font(.system(size: 11)).foregroundStyle(Theme.textDim) }
+                            if best > 0 {
+                                Text("历史最佳".uppercased())
+                                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(Duo.dim)
+                            }
                         }
                     }
                     Spacer()
-                    goalBadge("准确率", "\(Int(goals.accuracy * 100))%", tint)
-                    goalBadge("★", "≥\(goals.cpm1) CPM", tint)
-                    goalBadge("★★", "≥\(goals.cpm2) CPM", tint)
-                    goalBadge("★★★", "≥\(goals.cpmMax) CPM", tint)
+                    goalChip("准确率", "\(Int(goals.accuracy * 100))%", palette.color)
+                    goalChip("★", "≥\(goals.cpm1)", palette.color)
+                    goalChip("★★", "≥\(goals.cpm2)", palette.color)
+                    goalChip("★★★", "≥\(goals.cpmMax)", palette.color)
                 }
                 .padding(22)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
 
                 // 课时列表
-                VStack(spacing: 12) {
+                VStack(spacing: 14) {
                     ForEach(stage.lessons) { lesson in
-                        lessonRow(lesson, tint: tint)
+                        lessonRow(lesson, palette: palette)
                     }
                 }
             }
-            .padding(24)
+            .padding(28)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
         }
+        .background(Duo.bg)
         .navigationTitle(stage.title)
     }
 
-    private func goalBadge(_ title: String, _ value: String, _ tint: Color) -> some View {
+    private func goalChip(_ title: String, _ value: String, _ tint: Color) -> some View {
         VStack(spacing: 4) {
-            Text(title).font(.system(size: 11)).foregroundStyle(Theme.textDim)
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                .foregroundStyle(Duo.dim)
             Text(value)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .monospacedDigit()
                 .foregroundStyle(tint)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.card.opacity(0.7)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Duo.snow))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Duo.border, lineWidth: 2))
     }
 
-    private func lessonRow(_ lesson: LessonData, tint: Color) -> some View {
+    private func lessonRow(_ lesson: LessonData, palette: (color: Color, edge: Color)) -> some View {
         let units = appModel.curriculum.makeUnits(for: lesson)
         let game = GameKind(id: lesson.game)
         let plan = SessionPlan(
@@ -82,27 +97,43 @@ struct StageDetailView: View {
             game: game
         )
         return HStack(spacing: 16) {
-            Image(systemName: game.icon)
-                .font(.system(size: 22))
-                .foregroundStyle(tint)
-                .frame(width: 40)
-            VStack(alignment: .leading, spacing: 4) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(palette.color)
+                    .frame(width: 52, height: 52)
+                    .shadow(color: palette.edge, radius: 0, x: 0, y: 3)
+                Image(systemName: game.icon)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            VStack(alignment: .leading, spacing: 5) {
                 Text(lesson.title)
-                    .font(.system(size: 16, weight: .semibold))
-                Text("\(contentSummary(lesson)) · \(game.displayName)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textDim)
+                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.text)
+                HStack(spacing: 6) {
+                    Text(contentSummary(lesson))
+                    Text("·")
+                    Text(game.displayName)
+                }
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(Duo.dim)
             }
             Spacer()
             Text("\(units.count) 单元")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textDim)
-            Button("开始练习") { onStart(plan) }
-                .buttonStyle(.borderedProminent)
-                .tint(tint)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Duo.dim)
+            Button("开始") { onStart(plan) }
+                .buttonStyle(DuoButtonStyle(color: palette.color, edge: palette.edge))
+                .frame(width: 110)
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Duo.snow)
+                .shadow(color: Duo.border, radius: 0, x: 0, y: 3)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
     }
 
     private func contentSummary(_ lesson: LessonData) -> String {

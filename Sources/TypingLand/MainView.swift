@@ -36,25 +36,28 @@ struct MainView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Duo.bg.ignoresSafeArea())
     }
 
     private var topBar: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 16) {
             HStack(spacing: 6) {
-                Image(systemName: "keyboard")
-                    .foregroundStyle(Theme.accent)
-                Text("Typing Land")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                Image(systemName: "keyboard.fill")
+                    .foregroundStyle(Duo.green)
+                Text("Typing Land".uppercased())
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.green)
             }
 
-            Picker("模块", selection: $tab) {
+            // 药丸式模块切换
+            HStack(spacing: 8) {
                 ForEach(Tab.allCases) { t in
-                    Label(t.rawValue, systemImage: t.icon).tag(t)
+                    tabPill(t)
                 }
             }
-            .pickerStyle(.segmented)
-            .frame(width: 360)
+            .padding(4)
+            .background(Capsule().fill(Duo.snow))
+            .overlay(Capsule().strokeBorder(Duo.border, lineWidth: 2))
 
             Spacer()
 
@@ -62,13 +65,13 @@ struct MainView: View {
             Button {
                 SoundEngine.shared.isEnabled.toggle()
                 soundOn = SoundEngine.shared.isEnabled
-                // 反馈一下当前状态
                 if soundOn { SoundEngine.shared.play(.correct(streak: 6)) }
             } label: {
                 Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                    .foregroundStyle(soundOn ? Theme.accent : Theme.textDim)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(soundOn ? Duo.green : Duo.lockedIcon)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .help(soundOn ? "关闭音效" : "开启音效")
 
             if let profile = appModel.current {
@@ -82,17 +85,51 @@ struct MainView: View {
                     Button("管理玩家档案…", action: onSwitchProfile)
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "person.crop.circle.fill")
+                        ZStack {
+                            Circle().fill(Duo.purple).frame(width: 26, height: 26)
+                            Text(String(profile.name.prefix(1)).uppercased())
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
                         Text(profile.name)
-                        Text("Lv.\(LevelCurve.level(forCorrect: profile.totalCorrect))")
-                            .foregroundStyle(Theme.accent)
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Duo.text)
+                        Text("LV \(LevelCurve.level(forCorrect: profile.totalCorrect))")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Duo.text)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Duo.yellow))
                     }
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .background(Duo.snow)
+        .overlay(alignment: .bottom) { Rectangle().fill(Duo.border).frame(height: 2) }
+    }
+
+    private func tabPill(_ t: Tab) -> some View {
+        let selected = tab == t
+        return Button {
+            tab = t
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: t.icon)
+                    .font(.system(size: 12, weight: .bold))
+                Text(t.rawValue)
+                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+            }
+            .foregroundStyle(selected ? .white : Duo.dim)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(
+                Capsule().fill(selected ? Duo.green : Duo.snow)
+            )
+        }
+        .buttonStyle(.plain)
     }
 }
