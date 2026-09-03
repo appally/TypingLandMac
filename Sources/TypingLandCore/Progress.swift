@@ -12,6 +12,12 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
     public var totalSeconds: Double
     public var stageStars: [Int: Int]        // 关卡 id → 历史最佳星级
     public var badges: [String]              // 已获得徽章 id
+    public var sessionHistory: [SessionRecord] // 最近练习记录
+    public var dailyStreak: Int              // 当前连续天数
+    public var lastPracticeDate: Date?       // 上次练习日期
+
+    /// 练习历史上限
+    public static let maxHistory = 500
 
     public init(name: String) {
         id = UUID()
@@ -23,6 +29,26 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
         totalSeconds = 0
         stageStars = [:]
         badges = []
+        sessionHistory = []
+        dailyStreak = 0
+        lastPracticeDate = nil
+    }
+
+    /// 向后兼容：旧存档缺少新字段时使用默认值
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        totalCorrect = try c.decode(Int.self, forKey: .totalCorrect)
+        totalKeystrokes = try c.decode(Int.self, forKey: .totalKeystrokes)
+        totalWrong = try c.decode(Int.self, forKey: .totalWrong)
+        totalSeconds = try c.decode(Double.self, forKey: .totalSeconds)
+        stageStars = try c.decode([Int: Int].self, forKey: .stageStars)
+        badges = try c.decode([String].self, forKey: .badges)
+        sessionHistory = try c.decodeIfPresent([SessionRecord].self, forKey: .sessionHistory) ?? []
+        dailyStreak = try c.decodeIfPresent(Int.self, forKey: .dailyStreak) ?? 0
+        lastPracticeDate = try c.decodeIfPresent(Date.self, forKey: .lastPracticeDate)
     }
 
     public var accuracy: Double {
@@ -48,6 +74,7 @@ public extension PlayerProfile {
     /// 自由练习传 stageId = nil。
     mutating func apply(_ result: SessionResult,
                         stageId: Int?,
+                        mode: PracticeMode = .stage,
                         curriculum: CurriculumStore? = nil) -> SessionOutcome {
         let oldLevel = LevelCurve.level(forCorrect: totalCorrect)
 
@@ -73,9 +100,82 @@ public extension PlayerProfile {
         let earned = BadgeEngine.earned(context: context).filter { !badges.contains($0.id) }
         badges.append(contentsOf: earned.map(\.id))
 
+        // 生成练习记录（指键统计由调用方在外部补充）
+        let record = SessionRecord(
+            mode: mode,
+            stageId: stageId,
+            stageTitle: nil,
+            duration: result.duration,
+            keystrokes: result.keystrokes,
+            correct: result.correct,
+            wrong: result.wrong,
+            accuracy: result.accuracy,
+            cpm: result.cpm,
+            wpm: result.wpm,
+            stars: stars
+        )
+        sessionHistory.insert(record, at: 0)
+        if sessionHistory.count > Self.maxHistory {
+            sessionHistory = Array(sessionHistory.prefix(Self.maxHistory))
+        }
+
+        // 更新每日连续天数
+        updateDailyStreak()
+
         return SessionOutcome(stars: stars, previousBest: previousBest,
                               improved: result.stars > previousBest,
                               newBadges: earned, oldLevel: oldLevel, newLevel: newLevel)
+    }
+
+    /// 更新每日连续天数
+    private mutating func updateDailyStreak() {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        if let last = lastPracticeDate {
+            let lastDay = calendar.startOfDay(for: last)
+            let diff = calendar.dateComponents([.day], from: lastDay, to: today).day ?? 0
+            if diff == 0 {
+                // 同一天，不改变 streak
+            } else if diff == 1 {
+                // 连续一天
+                dailyStreak += 1
+            } else {
+                // 断了，重新开始
+                dailyStreak = 1
+            }
+        } else {
+            // 首次练习
+            dailyStreak = 1
+        }
+        lastPracticeDate = Date()
+    }
+
+    /// 用指键统计数据补充最近一条 SessionRecord（由 AppModel 在引擎数据可用后调用）
+    mutating func enrichLastRecord(keyMistypes: [String: Int],
+                                   fingerErrors: [Int: Int],
+                                   fingerHits: [Int: Int]) {
+        guard !sessionHistory.isEmpty else { return }
+        // 由于 SessionRecord 是 let 字段，需要替换整条记录
+        var record = sessionHistory[0]
+        let enriched = SessionRecord(
+            id: record.id,
+            date: record.date,
+            mode: record.mode,
+            stageId: record.stageId,
+            stageTitle: record.stageTitle,
+            duration: record.duration,
+            keystrokes: record.keystrokes,
+            correct: record.correct,
+            wrong: record.wrong,
+            accuracy: record.accuracy,
+            cpm: record.cpm,
+            wpm: record.wpm,
+            stars: record.stars,
+            keyMistypes: keyMistypes,
+            fingerErrorCounts: fingerErrors,
+            fingerHitCounts: fingerHits
+        )
+        sessionHistory[0] = enriched
     }
 }
 
@@ -155,6 +255,49 @@ public struct ProgressStore {
     public mutating func update(_ profile: PlayerProfile) {
         guard let i = profiles.firstIndex(where: { $0.id == profile.id }) else { return }
         profiles[i] = profile
+    }
+
+    // MARK: 数据导出/导入
+
+    /// 导出全部数据为 JSON Data
+    public func exportData() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(SavedFile(profiles: profiles, activeId: activeId))
+    }
+
+    /// 从 JSON Data 导入（replace 模式直接替换，merge 模式按 UUID 合并）
+    public mutating func importData(from data: Data, merge: Bool) throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let imported = try decoder.decode(SavedFile.self, from: data)
+        if merge {
+            for profile in imported.profiles {
+                if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
+                    // 合并：取 sessionHistory 并集、星级取 max、徽章取并集
+                    var existing = profiles[idx]
+                    existing.stageStars = existing.stageStars.merging(profile.stageStars) { max($0, $1) }
+                    existing.badges = Array(Set(existing.badges).union(profile.badges))
+                    existing.sessionHistory = (existing.sessionHistory + profile.sessionHistory)
+                        .sorted { $0.date > $1.date }
+                    if existing.sessionHistory.count > PlayerProfile.maxHistory {
+                        existing.sessionHistory = Array(existing.sessionHistory.prefix(PlayerProfile.maxHistory))
+                    }
+                    existing.totalCorrect = max(existing.totalCorrect, profile.totalCorrect)
+                    existing.totalKeystrokes = max(existing.totalKeystrokes, profile.totalKeystrokes)
+                    existing.totalWrong = max(existing.totalWrong, profile.totalWrong)
+                    existing.totalSeconds = max(existing.totalSeconds, profile.totalSeconds)
+                    existing.dailyStreak = max(existing.dailyStreak, profile.dailyStreak)
+                    profiles[idx] = existing
+                } else {
+                    profiles.append(profile)
+                }
+            }
+        } else {
+            profiles = imported.profiles
+        }
+        activeId = imported.activeId
     }
 }
 

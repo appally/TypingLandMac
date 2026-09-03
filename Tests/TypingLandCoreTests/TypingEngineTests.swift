@@ -197,4 +197,112 @@ final class TypingEngineTests: XCTestCase {
         XCTAssertTrue(pairs.allSatisfy { $0.count == 2 })
         XCTAssertTrue(pairs.allSatisfy { !$0.isEmpty })
     }
+
+    // MARK: WPM
+
+    func testWPMCalculation() {
+        let clock = FakeClock()
+        // 40 correct keys, 29.25s → WPM = 40 / 5 / (29.25/60) ≈ 16.41
+        let engine = TypingEngine(units: [String(repeating: "a", count: 40)], clock: clock.closure)
+        for _ in 0..<40 {
+            engine.input("a")
+            clock.advance(0.75)
+        }
+        guard case .sessionCompleted(let r) = engine.result.map({ KeyResult.sessionCompleted($0) })! else {
+            return XCTFail()
+        }
+        let expectedWPM = Double(40) / 5.0 / (29.25 / 60.0)
+        XCTAssertEqual(r.wpm, expectedWPM, accuracy: 0.5)
+        // WPM = CPM / 5
+        XCTAssertEqual(r.wpm, r.cpm / 5.0, accuracy: 0.01)
+    }
+
+    func testLiveStatsWPM() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["abcd"], clock: clock.closure)
+        for c in "abcd" {
+            engine.input(c)
+            clock.advance(2.5)
+        }
+        let stats = engine.liveStats()
+        XCTAssertEqual(stats.overallWPM, stats.overallCPM / 5.0, accuracy: 0.01)
+        XCTAssertEqual(stats.rollingWPM, stats.rollingCPM / 5.0, accuracy: 0.01)
+    }
+
+    // MARK: 击键时序
+
+    func testCharTimingsRecorded() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["abcde"], clock: clock.closure)
+        for _ in 0..<5 {
+            engine.input("a")
+            clock.advance(1.0)
+        }
+        // 第一个正确键没有间隔，后续 4 个键各有 1.0s 间隔
+        XCTAssertEqual(engine.charTimings.count, 4)
+        XCTAssertTrue(engine.charTimings.allSatisfy { $0 == 1.0 })
+    }
+
+    func testCharTimingsEmptyForSingleChar() {
+        let engine = TypingEngine(units: ["a"])
+        engine.input("a")
+        XCTAssertEqual(engine.charTimings.count, 0)
+    }
+
+    func testCharTimingsNotAffectedByWrongKeys() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["ab"], clock: clock.closure)
+        // 打错两次再打对
+        engine.input("x")  // wrong
+        clock.advance(0.5)
+        engine.input("y")  // wrong
+        clock.advance(0.5)
+        engine.input("a")  // correct (first correct)
+        clock.advance(1.0)
+        engine.input("b")  // correct (second correct)
+        // 只有一个间隔（a→b）
+        XCTAssertEqual(engine.charTimings.count, 1)
+        XCTAssertEqual(engine.charTimings[0], 1.0, accuracy: 0.01)
+    }
+
+    // MARK: 键盘布局 — COLEMAK
+
+    func testLoadCOLEMAKLayout() throws {
+        let layout = try KeyboardLayout.load(named: "KeyboardCOLEMAK")
+        XCTAssertEqual(layout.rows.count, 6)
+        XCTAssertEqual(layout.name, "COLEMAK")
+        // COLEMAK: 'f' 在 'e' 的物理位置（leftMiddle, finger 2）
+        let f = layout.physicalKey(for: "f")
+        XCTAssertEqual(f?.key.character, "f")
+        XCTAssertEqual(f?.key.fingerKind, .leftMiddle)
+        // COLEMAK: 'e' 在 'd' 的物理位置（leftMiddle, finger 2）
+        let e = layout.physicalKey(for: "e")
+        XCTAssertEqual(e?.key.character, "e")
+        XCTAssertEqual(e?.key.fingerKind, .leftMiddle)
+    }
+
+    // MARK: 键盘布局 — DVORAK
+
+    func testLoadDVORAKLayout() throws {
+        let layout = try KeyboardLayout.load(named: "KeyboardDVORAK")
+        XCTAssertEqual(layout.rows.count, 6)
+        XCTAssertEqual(layout.name, "DVORAK")
+        // DVORAK: 'a' 仍在左小指位置
+        let a = layout.physicalKey(for: "a")
+        XCTAssertEqual(a?.key.character, "a")
+        XCTAssertEqual(a?.key.fingerKind, .leftPinky)
+        // DVORAK: 'o' 在 's' 的物理位置（leftRing, finger 1）
+        let o = layout.physicalKey(for: "o")
+        XCTAssertEqual(o?.key.character, "o")
+        XCTAssertEqual(o?.key.fingerKind, .leftRing)
+    }
+
+    // MARK: 布局列表
+
+    func testAvailableLayouts() {
+        XCTAssertEqual(KeyboardLayout.availableLayouts.count, 3)
+        XCTAssertTrue(KeyboardLayout.availableLayouts.contains("KeyboardUS"))
+        XCTAssertTrue(KeyboardLayout.availableLayouts.contains("KeyboardCOLEMAK"))
+        XCTAssertTrue(KeyboardLayout.availableLayouts.contains("KeyboardDVORAK"))
+    }
 }

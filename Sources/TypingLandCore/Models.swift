@@ -105,6 +105,16 @@ public struct KeyboardLayout: Codable, Hashable {
 
     // MARK: 资源加载
 
+    /// 所有可用布局名称
+    public static let availableLayouts = ["KeyboardUS", "KeyboardCOLEMAK", "KeyboardDVORAK"]
+
+    /// 布局的显示名称映射
+    public static let displayNames: [String: String] = [
+        "KeyboardUS": "QWERTY",
+        "KeyboardCOLEMAK": "Colemak",
+        "KeyboardDVORAK": "Dvorak"
+    ]
+
     /// 从 Core 资源包加载布局（不带扩展名），如 "KeyboardUS"
     public static func load(named name: String) throws -> KeyboardLayout {
         guard let url = Bundle.module.url(forResource: name, withExtension: "json") else {

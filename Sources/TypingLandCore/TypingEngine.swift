@@ -5,9 +5,28 @@ import Foundation
 /// 每次按键的反馈
 public enum KeyResult: Equatable {
     case correct
-    case wrong(expected: Character)   // 打错：不推进，等重打（儿童友好策略）
+    case wrong(expected: Character)   // 打错：严格模式不推进；宽松模式标红后继续
     case unitCompleted                // 打完一个词/单元
     case sessionCompleted(SessionResult)
+}
+
+/// 验证策略（借鉴 Open-Typer 的可插拔验证器思想）
+public enum ValidationMode: String, Codable, Hashable, Sendable {
+    /// 严格：打错不推进，等重打（儿童友好）
+    case blockOnError
+    /// 宽松：打错标红继续，结算时统一统计（真实打字体验，句子/导入文本适用）
+    case freeTyping
+}
+
+/// 当前单元内已输入的字符及其正误（宽松模式渲染用）
+public struct TypedChar: Equatable, Sendable {
+    public let char: Character
+    public let correct: Bool
+
+    public init(char: Character, correct: Bool) {
+        self.char = char
+        self.correct = correct
+    }
 }
 
 /// 一局结算
@@ -18,16 +37,18 @@ public struct SessionResult: Equatable {
     public let wrong: Int
     public let accuracy: Double       // 0...1
     public let cpm: Double            // 每分钟正确字符数
+    public let wpm: Double            // 每分钟正确词数（5 字符 = 1 词）
     public let stars: Int
 
     public init(duration: TimeInterval, keystrokes: Int, correct: Int, wrong: Int,
-                accuracy: Double, cpm: Double, stars: Int) {
+                accuracy: Double, cpm: Double, wpm: Double = 0, stars: Int) {
         self.duration = duration
         self.keystrokes = keystrokes
         self.correct = correct
         self.wrong = wrong
         self.accuracy = accuracy
         self.cpm = cpm
+        self.wpm = wpm
         self.stars = stars
     }
 }
@@ -37,6 +58,8 @@ public struct LiveStats {
     public let elapsed: TimeInterval
     public let overallCPM: Double
     public let rollingCPM: Double     // 最近 10 秒滑动窗口
+    public let overallWPM: Double
+    public let rollingWPM: Double     // 最近 10 秒滑动窗口
     public let accuracy: Double
     public let keystrokes: Int
     public let correct: Int
@@ -52,6 +75,8 @@ public final class TypingEngine {
 
     private let clock: () -> Date
     private let goals: StageGoals
+    /// 验证策略：宽松模式下打错也推进
+    public let validationMode: ValidationMode
 
     public private(set) var units: [String]        // 待打单元（词或字符对）
     public private(set) var unitIndex: Int = 0
@@ -68,14 +93,24 @@ public final class TypingEngine {
     public private(set) var wrongCount = 0
     /// 误击统计：键 = 期望字符（“哪个键没打对”比“打成了什么”对教学更有用）
     public private(set) var mistypes: [Character: Int] = [:]
+    /// 混淆键对统计（“期望→实际”，如 "s→d"）：相邻键混淆分析的数据基础
+    public private(set) var mistypedPairs: [String: Int] = [:]
+    /// 当前单元内已输入字符（宽松模式标红渲染用；严格模式下恒等于正确前缀）
+    public private(set) var typedChars: [TypedChar] = []
     /// 自开局起每个正确键的时间偏移，用于滑动 CPM
     private var correctOffsets: [TimeInterval] = []
+    /// 相邻正确键的时间间隔（用于节奏分析）
+    public private(set) var charTimings: [Double] = []
+    /// 上一次正确击键的时间偏移（用于计算间隔）
+    private var lastCorrectOffset: TimeInterval?
 
     public private(set) var result: SessionResult?
 
-    public init(units: [String], goals: StageGoals = StageGoals(), clock: (() -> Date)? = nil) {
+    public init(units: [String], goals: StageGoals = StageGoals(),
+                mode: ValidationMode = .blockOnError, clock: (() -> Date)? = nil) {
         self.units = units.filter { !$0.isEmpty }
         self.goals = goals
+        self.validationMode = mode
         self.clock = clock ?? Date.init
     }
 
@@ -145,25 +180,48 @@ public final class TypingEngine {
 
         if char == expected {
             correctCount += 1
-            correctOffsets.append(now.timeIntervalSince(startDate!))
+            let offset = now.timeIntervalSince(startDate!)
+            correctOffsets.append(offset)
+            // 记录与上一次正确击键的时间间隔
+            if let last = lastCorrectOffset {
+                charTimings.append(offset - last)
+            }
+            lastCorrectOffset = offset
+            typedChars.append(TypedChar(char: char, correct: true))
             charIndex += 1
 
             if charIndex >= units[unitIndex].count {
-                unitIndex += 1
-                charIndex = 0
-                if unitIndex >= units.count {
-                    let r = makeResult(end: now)
-                    result = r
-                    return .sessionCompleted(r)
-                }
-                return .unitCompleted
+                return advanceUnit(now: now)
             }
             return .correct
         } else {
             wrongCount += 1
             mistypes[expected, default: 0] += 1
+            mistypedPairs["\(expected)→\(char)", default: 0] += 1
+
+            if validationMode == .freeTyping {
+                // 宽松模式：标红记录后照常推进
+                typedChars.append(TypedChar(char: char, correct: false))
+                charIndex += 1
+                if charIndex >= units[unitIndex].count {
+                    return advanceUnit(now: now)
+                }
+            }
             return .wrong(expected: expected)
         }
+    }
+
+    /// 单元完成推进（正确打完或宽松模式打满）
+    private func advanceUnit(now: Date) -> KeyResult {
+        unitIndex += 1
+        charIndex = 0
+        typedChars = []
+        if unitIndex >= units.count {
+            let r = makeResult(end: now)
+            result = r
+            return .sessionCompleted(r)
+        }
+        return .unitCompleted
     }
 
     // MARK: 统计
@@ -171,10 +229,14 @@ public final class TypingEngine {
     public func liveStats() -> LiveStats {
         let time = elapsed
         let acc = keystrokes > 0 ? Double(correctCount) / Double(keystrokes) : 1
+        let oCPM = cpm(window: nil, elapsed: time)
+        let rCPM = cpm(window: 10, elapsed: time)
         return LiveStats(
             elapsed: time,
-            overallCPM: cpm(window: nil, elapsed: time),
-            rollingCPM: cpm(window: 10, elapsed: time),
+            overallCPM: oCPM,
+            rollingCPM: rCPM,
+            overallWPM: oCPM / 5.0,
+            rollingWPM: rCPM / 5.0,
             accuracy: acc,
             keystrokes: keystrokes,
             correct: correctCount,
@@ -205,6 +267,7 @@ public final class TypingEngine {
         let duration = elapsed
         let acc = keystrokes > 0 ? Double(correctCount) / Double(keystrokes) : 0
         let overall = duration > 0 ? Double(correctCount) / duration * 60 : 0
+        let wpm = duration > 0 ? Double(correctCount) / 5.0 / (duration / 60.0) : 0
         return SessionResult(
             duration: duration,
             keystrokes: keystrokes,
@@ -212,6 +275,7 @@ public final class TypingEngine {
             wrong: wrongCount,
             accuracy: acc,
             cpm: overall,
+            wpm: wpm,
             stars: goals.stars(accuracy: acc, cpm: overall)
         )
     }

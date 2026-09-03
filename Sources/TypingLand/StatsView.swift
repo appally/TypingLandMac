@@ -72,16 +72,30 @@ struct StatsView: View {
 
     private func statTiles(_ profile: PlayerProfile) -> some View {
         let minutes = Int(profile.totalSeconds / 60)
-        return HStack(spacing: 12) {
-            DuoStatTile(icon: "checkmark.circle", value: "\(profile.totalCorrect)",
-                        label: "累计正确", color: Duo.green)
-            DuoStatTile(icon: "target", value: "\(Int((profile.accuracy * 100).rounded()))%",
-                        label: "总准确率", color: Duo.blue)
-            DuoStatTile(icon: "clock", value: "\(minutes)m",
-                        label: "练习时长", color: Duo.orange)
-            DuoStatTile(icon: "flag.checkered",
-                        value: "\(profile.stageStars.values.filter { $0 >= 1 }.count)",
-                        label: "通关关卡", color: Duo.purple)
+        let avgCPM = profile.totalSeconds > 0 ? Double(profile.totalCorrect) / (profile.totalSeconds / 60) : 0.0
+        let avgWPM = avgCPM / 5.0
+        return VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                DuoStatTile(icon: "checkmark.circle", value: "\(profile.totalCorrect)",
+                            label: "累计正确", color: Duo.green)
+                DuoStatTile(icon: "target", value: "\(Int((profile.accuracy * 100).rounded()))%",
+                            label: "总准确率", color: Duo.blue)
+                DuoStatTile(icon: "clock", value: "\(minutes)m",
+                            label: "练习时长", color: Duo.orange)
+                DuoStatTile(icon: "flag.checkered",
+                            value: "\(profile.stageStars.values.filter { $0 >= 1 }.count)",
+                            label: "通关关卡", color: Duo.purple)
+            }
+            HStack(spacing: 12) {
+                DuoStatTile(icon: "speedometer", value: "\(Int(avgCPM.rounded()))",
+                            label: "平均 CPM", color: Duo.blue)
+                DuoStatTile(icon: "textformat.abc", value: "\(Int(avgWPM.rounded()))",
+                            label: "平均 WPM", color: Duo.green)
+                DuoStatTile(icon: "flame", value: "\(profile.dailyStreak)",
+                            label: "连续天数", color: Duo.orange)
+                DuoStatTile(icon: "list.number", value: "\(profile.sessionHistory.count)",
+                            label: "练习次数", color: Duo.purple)
+            }
         }
     }
 

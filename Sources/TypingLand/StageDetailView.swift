@@ -88,13 +88,19 @@ struct StageDetailView: View {
     private func lessonRow(_ lesson: LessonData, palette: (color: Color, edge: Color)) -> some View {
         let units = appModel.curriculum.makeUnits(for: lesson)
         let game = GameKind(id: lesson.game)
+        // 句子课时用宽松模式：长文本打错标红继续，贴近真实打字
+        var lessonMode: ValidationMode = .blockOnError
+        if case .wordSet(let id, _) = lesson.content, id == "sentences" {
+            lessonMode = .freeTyping
+        }
         let plan = SessionPlan(
             title: stage.title,
             subtitle: lesson.title,
             units: units,
             goals: appModel.curriculum.resolvedGoals(for: stage),
             stageId: stage.id,
-            game: game
+            game: game,
+            mode: lessonMode
         )
         return HStack(spacing: 16) {
             ZStack {

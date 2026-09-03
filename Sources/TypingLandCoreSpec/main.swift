@@ -398,6 +398,51 @@ it("档案存档往返") {
     try expectEqual(final.activeId, p1.id)
 }
 
+print("宽松模式")
+it("宽松模式：打错标红并推进") {
+    let engine = TypingEngine(units: ["ab"], mode: .freeTyping)
+    try expectEqual(engine.input("x"), .wrong(expected: "a"))
+    try expectEqual(engine.typedChars, [TypedChar(char: "x", correct: false)])
+    try expectEqual(engine.expected, "b")                 // 已推进到下一字符
+    try expectEqual(engine.mistypedPairs["a→x"], 1)
+    try expectEqual(engine.mistypes["a"], 1)
+    guard case .sessionCompleted(let r) = engine.input("b") else {
+        throw SpecError("两键应结束会话")
+    }
+    try expectEqual(engine.keystrokes, 2)
+    try expectEqual(r.correct, 1)
+    try expectEqual(r.wrong, 1)
+    try expectNear(r.accuracy, 0.5, 0.001)
+}
+it("严格模式回归：打错不推进且 typedChars 只含正确键") {
+    let engine = TypingEngine(units: ["ab"])              // 默认 blockOnError
+    try expectEqual(engine.validationMode, .blockOnError)
+    try expectEqual(engine.input("x"), .wrong(expected: "a"))
+    try expectEqual(engine.typedChars, [])
+    try expectEqual(engine.expected, "a")
+    _ = type(engine, "ab")
+    try expect(engine.isFinished)
+}
+it("宽松模式统计口径与严格一致") {
+    let engine = TypingEngine(units: ["abcd"], mode: .freeTyping)
+    _ = type(engine, "axcd")   // 3 对 1 错
+    let s = engine.liveStats()
+    try expectEqual(s.correct, 3)
+    try expectEqual(s.wrong, 1)
+    try expectNear(s.accuracy, 0.75, 0.001)
+}
+
+print("文本导入")
+it("解析：切分/过滤非 ASCII/长度上限") {
+    let out = TextImport.parse("hello world 你好 supercalifragilistic ok2! done\tthe\tend")
+    // 你好(非ASCII) 与 supercalifragilistic(17字符) 被过滤
+    try expectEqual(out, ["hello", "world", "ok2!", "done", "the", "end"])
+    let many = TextImport.parse((0..<100).map { _ in "a" }.joined(separator: " "), maxUnits: 10)
+    try expectEqual(many.count, 10)
+    try expectEqual(TextImport.parse("   \n\t \n"), [])
+    try expectEqual(TextImport.parse(""), [])
+}
+
 // MARK: - 汇总
 
 print("\n———————————————")

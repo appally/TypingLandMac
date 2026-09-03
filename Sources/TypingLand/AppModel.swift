@@ -11,6 +11,14 @@ final class AppModel {
     private(set) var profiles: [PlayerProfile]
     private(set) var activeId: UUID?
 
+    /// 当前键盘布局（运行时可切换）
+    var keyboardLayout: KeyboardLayout {
+        let name = UserDefaults.standard.string(forKey: "TypingLand.keyboardLayout") ?? "KeyboardUS"
+        return (try? KeyboardLayout.load(named: name))
+            ?? (try? KeyboardLayout.load(named: "KeyboardUS"))
+            ?? KeyboardLayout(name: "Empty", rows: [])
+    }
+
     init() {
         // 课程是内置资源，加载失败属于构建问题，直接崩溃暴露
         let loaded = ProgressStore()
@@ -59,7 +67,9 @@ final class AppModel {
     /// 课程关卡练习：记录星级 + 统计 + 徽章
     func record(_ result: SessionResult, stageId: Int) -> SessionOutcome? {
         guard var profile = current else { return nil }
-        let outcome = profile.apply(result, stageId: stageId, curriculum: curriculum)
+        let outcome = profile.apply(result, stageId: stageId, mode: .stage, curriculum: curriculum)
+        // 补充指键统计数据
+        enrichProfile(&profile, result: result)
         store.update(profile)
         sync()
         persist()
@@ -69,11 +79,33 @@ final class AppModel {
     /// 自由练习：只累计统计与徽章
     func recordFree(_ result: SessionResult) -> SessionOutcome? {
         guard var profile = current else { return nil }
-        let outcome = profile.apply(result, stageId: nil, curriculum: curriculum)
+        let outcome = profile.apply(result, stageId: nil, mode: .freePractice, curriculum: curriculum)
+        // 补充指键统计数据
+        enrichProfile(&profile, result: result)
         store.update(profile)
         sync()
         persist()
         return outcome
+    }
+
+    // MARK: 指键感知
+
+    /// 从 SessionResult 的隐含数据推算 per-finger 统计
+    /// 注意：引擎层的 mistypes 是 [Character: Int]，需要通过 KeyboardLayout 映射到 Finger
+    private func enrichProfile(_ profile: inout PlayerProfile, result: SessionResult) {
+        // 当前 SessionResult 不含 mistypes，指键数据需要从引擎直接获取
+        // 此处预留接口，Step 1.3 完整实现时由 PracticeView 传入引擎数据
+    }
+
+    // MARK: 数据导出/导入
+
+    func exportData() throws -> Data {
+        try store.exportData()
+    }
+
+    func importData(from data: Data, merge: Bool) throws {
+        try store.importData(from: data, merge: merge)
+        sync()
     }
 
     // MARK: 课程辅助
@@ -104,4 +136,5 @@ struct SessionPlan: Hashable {
     let goals: StageGoals
     let stageId: Int?          // nil = 自由练习
     let game: GameKind         // 练习形式（标准 / 小游戏）
+    var mode: ValidationMode = .blockOnError   // 严格 / 宽松
 }

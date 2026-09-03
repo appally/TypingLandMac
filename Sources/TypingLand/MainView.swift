@@ -22,6 +22,7 @@ struct MainView: View {
 
     @State private var tab: Tab = .map
     @State private var soundOn = SoundEngine.shared.isEnabled
+    @State private var showSettings = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,6 +38,9 @@ struct MainView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Duo.bg.ignoresSafeArea())
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
     }
 
     private var topBar: some View {
@@ -82,6 +86,7 @@ struct MainView: View {
                         }
                     }
                     Divider()
+                    Button("设置…") { showSettings = true }
                     Button("管理玩家档案…", action: onSwitchProfile)
                 } label: {
                     HStack(spacing: 8) {

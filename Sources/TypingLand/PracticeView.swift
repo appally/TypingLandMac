@@ -13,6 +13,7 @@ final class ArenaViewModel {
     let title: String
     let subtitle: String
     let game: GameKind
+    let mode: ValidationMode
     /// 当前连击数（音效升调 + 界面 chip 共用）
     private(set) var combo = 0
     /// 最近一次物理按键（供键盘闪烁反馈），version 用于驱动 SwiftUI onChange
@@ -24,18 +25,21 @@ final class ArenaViewModel {
     var flashWrong = false
 
     init(plan: SessionPlan) {
-        layout = (try? KeyboardLayout.load(named: "KeyboardUS"))
+        let layoutName = UserDefaults.standard.string(forKey: "TypingLand.keyboardLayout") ?? "KeyboardUS"
+        layout = (try? KeyboardLayout.load(named: layoutName))
+            ?? (try? KeyboardLayout.load(named: "KeyboardUS"))
             ?? KeyboardLayout(name: "Empty", rows: [])
         goals = plan.goals
-        engine = TypingEngine(units: plan.units, goals: plan.goals)
+        engine = TypingEngine(units: plan.units, goals: plan.goals, mode: plan.mode)
         title = plan.title
         subtitle = plan.subtitle
         game = plan.game
+        mode = plan.mode
     }
 
-    /// 重开一局（同一组单元、同一目标）
+    /// 重开一局（同一组单元、同一目标、同一验证模式）
     func restart() {
-        engine = TypingEngine(units: engine.units, goals: goals)
+        engine = TypingEngine(units: engine.units, goals: goals, mode: mode)
         combo = 0
         lastPress = nil
         version += 1
@@ -315,13 +319,24 @@ struct PracticeView: View {
         return "第 \(min(engine.unitIndex + 1, engine.units.count)) / \(engine.units.count) 单元"
     }
 
-    /// 当前单元富文本：已打绿、下一字符蓝（下划线+浅底=光标感）、剩余灰
+    /// 当前单元富文本：严格模式已打绿；宽松模式对绿错红；
+    /// 下一字符蓝（下划线+浅底=光标感）、剩余灰
     private var renderCurrentUnit: AttributedString {
         guard let unit = vm.engine.currentUnit else {
             return AttributedString("🎉")
         }
         var str = AttributedString()
-        str.append(highlight(String(unit.prefix(vm.engine.charIndex)), color: Duo.green))
+        if vm.mode == .freeTyping {
+            for typed in vm.engine.typedChars {
+                var seg = highlight(String(typed.char), color: typed.correct ? Duo.green : Duo.red)
+                if !typed.correct {
+                    seg.backgroundColor = Duo.red.opacity(0.12)
+                }
+                str.append(seg)
+            }
+        } else {
+            str.append(highlight(String(unit.prefix(vm.engine.charIndex)), color: Duo.green))
+        }
         if let expected = vm.engine.expected {
             var next = highlight(String(expected), color: Duo.blue, bold: true)
             next.underlineStyle = .single
@@ -363,50 +378,131 @@ struct FreePracticeView: View {
 
     @State private var mode: FreeMode = .homeRow
     @State private var game: GameKind = .plain
+    @State private var tolerance = false
+    /// 导入的自定义文本单元；非空时出现“我的文本”入口
+    @State private var importedUnits: [String]?
+    @State private var useImported = false
+    @State private var importError: String?
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 12) {
                 Picker("内容", selection: $mode) {
                     ForEach(FreeMode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 400)
+                .frame(width: 360)
+                .disabled(useImported)
+
+                if let imported = importedUnits {
+                    Button {
+                        useImported.toggle()
+                    } label: {
+                        Label("我的文本 · \(imported.count) 词", systemImage: "doc.text")
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .foregroundStyle(useImported ? .white : Duo.blue)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(useImported ? Duo.blue : Duo.blue.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Picker("容错", selection: $tolerance) {
+                    Text("严格").tag(false)
+                    Text("宽松").tag(true)
+                }
+                .pickerStyle(.menu)
+                .frame(width: 96)
+                .help("严格：打错须重打；宽松：标红继续，结算统一统计")
+
                 Picker("形式", selection: $game) {
                     ForEach(GameKind.allCases) { Text($0.displayName).tag($0) }
                 }
                 .pickerStyle(.menu)
-                .frame(width: 180)
+                .frame(width: 150)
+
+                Button {
+                    importText()
+                } label: {
+                    Label("导入文本…", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                }
+                .buttonStyle(.bordered)
                 Spacer()
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 14)
 
+            if let importError {
+                Text(importError)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Duo.red)
+                    .padding(.bottom, 8)
+            }
+
             PracticeView(plan: currentPlan) { result in
                 appModel.recordFree(result)
             }
-            .id("\(mode.rawValue)-\(game.rawValue)")   // 切换内容/形式时整体重建
+            .id(planKey)   // 切换内容/形式/容错/导入时整体重建
+        }
+    }
+
+    private var planKey: String {
+        "\(useImported ? "imported" : mode.rawValue)-\(game.rawValue)-\(tolerance)-\(importedUnits?.count ?? 0)"
+    }
+
+    // MARK: 文本导入
+
+    private func importText() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.plainText, .text]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "选择要练习的文本文件（.txt / .md）"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        do {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let units = TextImport.parse(text)
+            guard !units.isEmpty else {
+                importError = "没有可练习的内容（需要 ASCII 单词，每词 ≤ 14 字符）"
+                return
+            }
+            importError = nil
+            importedUnits = units
+            useImported = true
+        } catch {
+            importError = "读取失败：\(error.localizedDescription)"
         }
     }
 
     private var currentPlan: SessionPlan {
         let sets = appModel.curriculum.wordSets
         let units: [String]
-        switch mode {
-        case .homeRow: units = CurriculumStore.session(from: sets["homeShort"] ?? [], count: 15)
-        case .topRow: units = CurriculumStore.session(from: (sets["topShort"] ?? []) + (sets["topMix"] ?? []), count: 15)
-        case .bottomRow: units = CurriculumStore.session(from: (sets["bottomShort"] ?? []) + (sets["bottomMix"] ?? []), count: 15)
-        case .common: units = CurriculumStore.session(from: (sets["commonBasic"] ?? []) + (sets["commonMid"] ?? []), count: 15)
-        case .pairs: units = (0..<15).map { _ in
-            String((0..<2).map { _ in CurriculumStore.baseKeys.randomElement()! })
-        }
+        let subtitle: String
+        if useImported, let imported = importedUnits {
+            units = imported
+            subtitle = "我的文本"
+        } else {
+            switch mode {
+            case .homeRow: units = CurriculumStore.session(from: sets["homeShort"] ?? [], count: 15)
+            case .topRow: units = CurriculumStore.session(from: (sets["topShort"] ?? []) + (sets["topMix"] ?? []), count: 15)
+            case .bottomRow: units = CurriculumStore.session(from: (sets["bottomShort"] ?? []) + (sets["bottomMix"] ?? []), count: 15)
+            case .common: units = CurriculumStore.session(from: (sets["commonBasic"] ?? []) + (sets["commonMid"] ?? []), count: 15)
+            case .pairs: units = (0..<15).map { _ in
+                String((0..<2).map { _ in CurriculumStore.baseKeys.randomElement()! })
+            }
+            }
+            subtitle = mode.rawValue
         }
         return SessionPlan(title: "自由练习",
-                           subtitle: mode.rawValue,
+                           subtitle: subtitle,
                            units: units,
                            goals: StageGoals(),
                            stageId: nil,
-                           game: game)
+                           game: game,
+                           mode: tolerance ? .freeTyping : .blockOnError)
     }
 }
 
@@ -425,6 +521,10 @@ struct StatsPanel: View {
                             value: "\(Int(s.rollingCPM.rounded()))",
                             label: "滑动 CPM",
                             color: Duo.blue)
+                DuoStatTile(icon: "textformat.abc",
+                            value: "\(Int(s.rollingWPM.rounded()))",
+                            label: "滑动 WPM",
+                            color: Duo.green)
                 DuoStatTile(icon: "speedometer",
                             value: "\(Int(s.overallCPM.rounded()))",
                             label: "全程 CPM · 线 \(goals.cpmMax)",
@@ -528,6 +628,8 @@ struct ResultSheet: View {
                     HStack(spacing: 12) {
                         DuoStatTile(icon: "speedometer", value: "\(Int(r.cpm.rounded()))",
                                     label: "CPM", color: Duo.blue)
+                        DuoStatTile(icon: "textformat.abc", value: "\(Int(r.wpm.rounded()))",
+                                    label: "WPM", color: Duo.green)
                         DuoStatTile(icon: "target", value: "\(Int((r.accuracy * 100).rounded()))%",
                                     label: "准确率", color: Duo.green)
                     }
