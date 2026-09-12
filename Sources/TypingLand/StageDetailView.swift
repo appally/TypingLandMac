@@ -45,10 +45,17 @@ struct StageDetailView: View {
                         }
                     }
                     Spacer()
-                    goalChip("准确率", "\(Int(goals.accuracy * 100))%", palette.color)
-                    goalChip("★", "≥\(goals.cpm1)", palette.color)
-                    goalChip("★★", "≥\(goals.cpm2)", palette.color)
-                    goalChip("★★★", "≥\(goals.cpmMax)", palette.color)
+                    VStack(alignment: .trailing, spacing: 6) {
+                        HStack(spacing: 10) {
+                            goalChip("准确率", "\(Int(goals.accuracy * 100))%", palette.color)
+                            goalChip("★", "≥\(goals.cpm1)", palette.color)
+                            goalChip("★★", "≥\(goals.cpm2)", palette.color)
+                            goalChip("★★★", "≥\(goals.cpmMax)", palette.color)
+                        }
+                        Text("准确率达标才有星，速度决定星数")
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Duo.dim)
+                    }
                 }
                 .padding(22)
                 .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))

@@ -179,6 +179,8 @@ final class AppleCatchScene: TypingGameScene {
 
     override func onUnitCompleted() {
         caughtCount += 1
+        // 立即隐藏真实苹果，避免与 0.35s 后的新词入场动画竞态（延迟隐藏会把刚出现的新苹果藏掉）
+        appleNode.isHidden = true
         // 复制一颗苹果做落篮动画
         let ghost = SKNode()
         let body = SKShapeNode(circleOfRadius: 40)
@@ -198,7 +200,6 @@ final class AppleCatchScene: TypingGameScene {
             guard let self else { return }
             caughtLabel.text = "\(caughtCount)"
             burstStars(at: basketPoint)
-            appleNode.isHidden = true   // 换词延迟后由 renderUnit 重新显示
         }
     }
 }

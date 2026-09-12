@@ -52,15 +52,21 @@ class TypingGameScene: SKScene {
     final func bootstrap(engine: TypingEngine) {
         finished = false
         currentUnitID = ""
+        // 清掉上一局残留的延迟换词/表演动作，避免旧引擎状态覆盖新一局显示
+        removeAllActions()
+        // removeAllActions 只作用于场景自身，管不到子节点：通关横幅只做淡入、
+        // 不会自行退场，重开时必须显式移除，否则一直遮挡新一局
+        childNode(withName: "celebrationBanner")?.removeFromParent()
         resetGame()
         renderCurrent(engine)
     }
 
     final func renderCurrent(_ engine: TypingEngine, delay: TimeInterval = 0) {
-        let unit = engine.currentUnit
-        let typed = engine.charIndex
+        // 注意：延迟闭包执行时必须重读引擎状态，否则换词动画期间玩家已打出的
+        // 新前缀会被过期快照覆盖（显示回退、重复入场动画）。
         let apply = { [weak self] in
-            guard let self, let unit, !unit.isEmpty else { return }
+            guard let self, let unit = engine.currentUnit, !unit.isEmpty else { return }
+            let typed = engine.charIndex
             let isNew = unit != self.currentUnitID
             self.currentUnitID = unit
             self.renderUnit(unit, typed: typed, isNew: isNew)
@@ -87,11 +93,11 @@ class TypingGameScene: SKScene {
 
     // MARK: 共用工具
 
-    /// 当前词富文本：已打绿、下一字符琥珀、其余白
+    /// 当前词富文本：已打绿、下一字符琥珀、其余半透明白（进度感更清晰）
     func styled(unit: String, typed: Int, fontSize: CGFloat) -> NSAttributedString {
         let base = [NSAttributedString.Key.font: NSFont.systemFont(ofSize: fontSize, weight: .bold)]
         let str = NSMutableAttributedString(string: unit, attributes: base)
-        str.addAttribute(.foregroundColor, value: SKColor.white,
+        str.addAttribute(.foregroundColor, value: SKColor.white.withAlphaComponent(0.75),
                          range: NSRange(location: 0, length: unit.count))
         if typed > 0 {
             str.addAttribute(.foregroundColor, value: SKColor(red: 0.35, green: 0.95, blue: 0.55, alpha: 1),
@@ -138,6 +144,7 @@ class TypingGameScene: SKScene {
     /// 通用通关庆祝：横幅 + 彩带
     func celebrate(text: String = "🎉 全部完成！") {
         let banner = SKNode()
+        banner.name = "celebrationBanner"   // bootstrap 时按名移除
         let label = SKLabelNode(text: text)
         label.fontName = "HelveticaNeue-Bold"
         label.fontSize = 34

@@ -20,9 +20,10 @@ struct MainView: View {
         }
     }
 
-    @State private var tab: Tab = .map
+    @State private var tab: Tab = Tab(rawValue: UserDefaults.standard.string(forKey: "TypingLand.lastTab") ?? "") ?? .map
     @State private var soundOn = SoundEngine.shared.isEnabled
     @State private var showSettings = false
+    @State private var showProfileMenu = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,13 +39,76 @@ struct MainView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Duo.bg.ignoresSafeArea())
+        // 记住上次停留的模块，下次启动直达
+        .onChange(of: tab) { _, newValue in
+            UserDefaults.standard.set(newValue.rawValue, forKey: "TypingLand.lastTab")
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
+        // 设置页里可能改了音效，回来时同步顶栏图标
+        .onChange(of: showSettings) { _, showing in
+            if !showing { soundOn = SoundEngine.shared.isEnabled }
+        }
     }
 
-    private var topBar: some View {
-        HStack(spacing: 16) {
+    /// 头像菜单弹层：切玩家 / 设置 / 档案管理
+    private func profileMenu(_ profile: PlayerProfile) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(appModel.profiles) { p in
+                Button {
+                    appModel.select(p.id)
+                    showProfileMenu = false
+                } label: {
+                    HStack {
+                        Text(p.name)
+                            .font(.system(size: 13, weight: p.id == profile.id ? .heavy : .medium, design: .rounded))
+                            .foregroundStyle(Duo.text)
+                        Spacer()
+                        if p.id == profile.id {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Duo.green)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(Capsule().fill(p.id == profile.id ? Duo.green.opacity(0.12) : .clear))
+            }
+            Divider().padding(.vertical, 4)
+            Button {
+                showProfileMenu = false
+                showSettings = true
+            } label: {
+                Label("设置…", systemImage: "gearshape")
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(Duo.text)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button {
+                showProfileMenu = false
+                onSwitchProfile()
+            } label: {
+                Label("管理玩家档案…", systemImage: "person.2")
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(Duo.text)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .frame(width: 220)
+    }
+
+    private var topBar: some View {        HStack(spacing: 16) {
             HStack(spacing: 6) {
                 Image(systemName: "keyboard.fill")
                     .foregroundStyle(Duo.green)
@@ -74,20 +138,17 @@ struct MainView: View {
                 Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(soundOn ? Duo.green : Duo.lockedIcon)
+                    .frame(width: 28, height: 28)   // 与右侧头像菜单等高，垂直对齐
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(soundOn ? "关闭音效" : "开启音效")
 
             if let profile = appModel.current {
-                Menu {
-                    ForEach(appModel.profiles) { p in
-                        Button(p.id == profile.id ? "✓ \(p.name)" : p.name) {
-                            appModel.select(p.id)
-                        }
-                    }
-                    Divider()
-                    Button("设置…") { showSettings = true }
-                    Button("管理玩家档案…", action: onSwitchProfile)
+                // macOS 的 Menu 只渲染 label 的第一个 Text（头像/等级胶囊会被吞），
+                // 所以用 Button + popover 自绘菜单
+                Button {
+                    showProfileMenu = true
                 } label: {
                     HStack(spacing: 8) {
                         ZStack {
@@ -105,10 +166,17 @@ struct MainView: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(Capsule().fill(Duo.yellow))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Duo.dim)
                     }
+                    .contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+                .buttonStyle(.plain)
+                .help("切换玩家 / 设置")
+                .popover(isPresented: $showProfileMenu, arrowEdge: .bottom) {
+                    profileMenu(profile)
+                }
             }
         }
         .padding(.horizontal, 24)

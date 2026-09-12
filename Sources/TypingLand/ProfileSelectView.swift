@@ -8,6 +8,11 @@ struct ProfileSelectView: View {
 
     @State private var addingProfile = false
     @State private var newName = ""
+    /// 待确认删除的档案（非空时弹确认）
+    @State private var pendingDelete: PlayerProfile?
+    /// 正在重命名的档案（非空时弹输入层，与新建档案同一套样式）
+    @State private var renamingProfile: PlayerProfile?
+    @State private var renameText = ""
 
     var body: some View {
         VStack(spacing: 28) {
@@ -35,6 +40,24 @@ struct ProfileSelectView: View {
         .background(Duo.bg.ignoresSafeArea())
         .sheet(isPresented: $addingProfile) {
             newNameSheet
+        }
+        .sheet(item: $renamingProfile) { profile in
+            nameSheet(title: "重命名玩家", placeholder: "输入名字", initial: profile.name,
+                      text: $renameText, confirmTitle: "保存") {
+                appModel.rename(profile.id, to: renameText)
+                renamingProfile = nil
+            }
+        }
+        .confirmationDialog("删除玩家档案",
+                            isPresented: Binding(get: { pendingDelete != nil },
+                                                 set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button("删除 “\(pendingDelete?.name ?? "")” 的全部进度", role: .destructive) {
+                if let profile = pendingDelete { appModel.delete(profile.id) }
+                pendingDelete = nil
+            }
+        } message: {
+            Text("将永久删除 \(pendingDelete?.name ?? "") 的等级、星级、徽章和练习历史，无法恢复。")
         }
         .onAppear { newName = "" }
     }
@@ -80,12 +103,15 @@ struct ProfileSelectView: View {
             .padding(.top, 4)
 
             HStack(spacing: 14) {
-                Button("重命名") { renameDialog(profile) }
+                Button("重命名") {
+                    renameText = ""
+                    renamingProfile = profile
+                }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(Duo.blue)
                 Text("·").foregroundStyle(Duo.border)
-                Button("删除") { appModel.delete(profile.id) }
+                Button("删除") { pendingDelete = profile }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(Duo.red)
@@ -124,17 +150,25 @@ struct ProfileSelectView: View {
     // MARK: 新建弹层
 
     private var newNameSheet: some View {
+        nameSheet(title: "新玩家", placeholder: "输入名字", initial: "",
+                  text: $newName, confirmTitle: "创建", onConfirm: confirmAdd)
+    }
+
+    /// 新建 / 重命名共用的名字输入层
+    private func nameSheet(title: String, placeholder: String, initial: String,
+                           text: Binding<String>, confirmTitle: String,
+                           onConfirm: @escaping () -> Void) -> some View {
         VStack(spacing: 18) {
-            Text("新玩家").font(.system(size: 20, weight: .heavy, design: .rounded))
+            Text(title).font(.system(size: 20, weight: .heavy, design: .rounded))
                 .foregroundStyle(Duo.text)
-            TextField("输入名字", text: $newName)
+            TextField(placeholder, text: text)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 260)
-                .onSubmit(confirmAdd)
-            Button("创建", action: confirmAdd)
+                .onSubmit(onConfirm)
+            Button(confirmTitle, action: onConfirm)
                 .buttonStyle(DuoButtonStyle())
                 .frame(width: 260)
-            Button("取消", role: .cancel) { addingProfile = false }
+            Button("取消", role: .cancel) { addingProfile = false; renamingProfile = nil }
                 .buttonStyle(.plain)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(Duo.dim)
@@ -142,25 +176,12 @@ struct ProfileSelectView: View {
         .padding(30)
         .frame(width: 380)
         .background(Duo.bg)
+        .onAppear { text.wrappedValue = initial }
     }
 
     private func confirmAdd() {
         appModel.addProfile(name: newName)
         addingProfile = false
         if appModel.profiles.count == 1 { onDone() }   // 首个档案直接进入
-    }
-
-    private func renameDialog(_ profile: PlayerProfile) {
-        let alert = NSAlert()
-        alert.messageText = "重命名玩家"
-        alert.informativeText = profile.name
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-        input.stringValue = profile.name
-        alert.accessoryView = input
-        alert.addButton(withTitle: "确定")
-        alert.addButton(withTitle: "取消")
-        if alert.runModal() == .alertFirstButtonReturn {
-            appModel.rename(profile.id, to: input.stringValue)
-        }
     }
 }

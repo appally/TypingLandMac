@@ -19,10 +19,14 @@ struct KeyboardView: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            ForEach(Array(layout.rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 6) {
-                    ForEach(row) { key in
+        VStack(spacing: 5) {
+            // 过滤布局数据里的纯占位行（如 US 布局曾有的 13u 空键行）
+            let renderableRows = layout.rows.filter { row in
+                row.contains { !$0.character.isEmpty || $0.label != nil }
+            }
+            ForEach(Array(renderableRows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 5) {
+                    ForEach(row.filter { !$0.character.isEmpty || $0.label != nil }) { key in
                         KeyCapView(
                             key: key,
                             isExpected: target?.key == key,
@@ -33,9 +37,11 @@ struct KeyboardView: View {
                 }
             }
             FingerLegend()
-                .padding(.top, 10)
+                .padding(.top, 6)
         }
-        .padding(20)
+        .frame(maxWidth: .infinity)   // 卡片撑满列宽，与上方练习区边缘对齐（键位居中）
+        .padding(.vertical, 14)
+        .padding(.horizontal, 20)
         .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
         .onChange(of: press?.version) { _, _ in
@@ -57,14 +63,19 @@ struct KeyCapView: View {
     let shiftActive: Bool
     var flashColor: Color? = nil
 
-    private let baseSize: CGFloat = 44
+    private let baseSize: CGFloat = 40
+
+    /// 功能键：无字符的键（shift/delete…），以及空格（character 为空格但有 label）
+    private var isSpecialKey: Bool {
+        key.isSpecial || (key.label?.isEmpty == false)
+    }
 
     var body: some View {
         VStack(spacing: 2) {
-            if key.isSpecial {
+            if isSpecialKey {
                 Text(key.label ?? "")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Duo.lockedIcon)
+                    .foregroundStyle(Duo.dim)
                     .frame(maxWidth: .infinity)
             } else {
                 // Shift 变体小字（左上角）
@@ -108,7 +119,7 @@ struct KeyCapView: View {
         if let flashColor { return flashColor.opacity(0.18) }
         if isExpected { return Duo.blue }
         if shiftActive { return Duo.blue.opacity(0.35) }
-        if key.isSpecial { return Color(hex: "#F1F1F5") }
+        if isSpecialKey { return Color(hex: "#F1F1F5") }
         return Duo.snow
     }
 

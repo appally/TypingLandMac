@@ -153,6 +153,9 @@ final class WhackMolesScene: TypingGameScene {
 
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew {
+            // 取消上一词残留的缩回动画，否则其末尾的 isHidden=true 会把刚弹出的新地鼠藏掉
+            moleNode.removeAction(forKey: "duck")
+            moleNode.alpha = 1
             // 换个洞口弹出
             let next = (0..<holePoints.count).filter { $0 != currentHoleIndex }.randomElement() ?? 0
             currentHoleIndex = next
@@ -204,6 +207,6 @@ final class WhackMolesScene: TypingGameScene {
             .group([.scale(to: 0.3, duration: 0.22), .fadeAlpha(to: 0, duration: 0.22)]),
             .run { [moleNode] in moleNode.isHidden = true },
         ])
-        moleNode.run(duck)
+        moleNode.run(duck, withKey: "duck")
     }
 }

@@ -5,6 +5,9 @@ import TypingLandCore
 /// 成长记录：多邻国个人页样式 —— 等级横幅 + 彩色统计瓦片 + 世界进度 + 徽章图鉴
 struct StatsView: View {
     @Environment(AppModel.self) private var appModel
+    /// 导出结果反馈（成功/失败），几秒后自动消失
+    @State private var exportMessage: String?
+    @State private var exportFailed = false
 
     var body: some View {
         ScrollView {
@@ -21,6 +24,16 @@ struct StatsView: View {
                         .buttonStyle(DuoSecondaryButtonStyle())
                         .frame(width: 150)
                         .help("把练习历史导出为 CSV（Excel 可打开）")
+
+                    if let message = exportMessage {
+                        Label(message, systemImage: exportFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(exportFailed ? Duo.red : Duo.green)
+                            .task(id: message) {
+                                try? await Task.sleep(for: .seconds(4))
+                                exportMessage = nil
+                            }
+                    }
                     }
                     levelCard(profile)
                     statTiles(profile)
@@ -48,8 +61,11 @@ struct StatsView: View {
         let csv = "\u{FEFF}" + HistoryExporter.csv(profile: profile)
         do {
             try csv.data(using: .utf8)?.write(to: url, options: .atomic)
+            exportFailed = false
+            exportMessage = "已导出到 \(url.lastPathComponent)"
         } catch {
-            print("导出失败：\(error.localizedDescription)")
+            exportFailed = true
+            exportMessage = "导出失败：\(error.localizedDescription)"
         }
     }
 

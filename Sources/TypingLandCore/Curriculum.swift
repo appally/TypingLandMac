@@ -78,7 +78,12 @@ public enum LessonContent: Codable, Hashable {
 
 // MARK: - 课程库
 
+/// WordSets.json 的词条目（也用于外部词汇包）
+struct SetEntry: Codable { let id: String; let words: [String] }
+
 /// 加载并索引课程数据；提供解锁判定与课时 → 打字单元的转换。
+/// 内置课程来自 bundle 资源；App Support 下的外部词汇包会叠加进来
+/// （家长用 Scripts/import-vocab.py 生成，第三方词书数据不进仓库）。
 public final class CurriculumStore {
 
     public let worlds: [WorldData]
@@ -88,24 +93,36 @@ public final class CurriculumStore {
     /// 基准键（主键行），pairs 内容的字符来源
     public static let baseKeys = Array("asdfjkl;")
 
-    public convenience init() throws {
-        try self.init(bundle: .module)
+    /// 外部词汇包目录（与 ProgressStore 同根）
+    public static func defaultVocabPacksDirectory() -> URL {
+        ProgressStore.defaultDirectory().appendingPathComponent("VocabPacks", isDirectory: true)
     }
 
-    init(bundle: Bundle) throws {
+    public convenience init() throws {
+        try self.init(vocabPacksDirectory: Self.defaultVocabPacksDirectory())
+    }
+
+    /// vocabPacksDirectory 传 nil 跳过外部词包（测试需要确定性时用）
+    public convenience init(vocabPacksDirectory: URL?) throws {
+        try self.init(bundle: .module, vocabPacksDirectory: vocabPacksDirectory)
+    }
+
+    init(bundle: Bundle, vocabPacksDirectory: URL?) throws {
         struct WorldsFile: Codable { let worlds: [WorldData] }
-        struct SetsFile: Codable {
-            let sets: [SetEntry]
-            struct SetEntry: Codable { let id: String; let words: [String] }
-        }
+        struct SetsFile: Codable { let sets: [SetEntry] }
 
         guard let worldsURL = bundle.url(forResource: "Worlds", withExtension: "json"),
               let setsURL = bundle.url(forResource: "WordSets", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
-        worlds = try JSONDecoder().decode(WorldsFile.self, from: Data(contentsOf: worldsURL)).worlds
-        wordSets = try JSONDecoder().decode(SetsFile.self, from: Data(contentsOf: setsURL))
+        var loadedWorlds = try JSONDecoder().decode(WorldsFile.self, from: Data(contentsOf: worldsURL)).worlds
+        var loadedSets = try JSONDecoder().decode(SetsFile.self, from: Data(contentsOf: setsURL))
             .sets.reduce(into: [:]) { $0[$1.id] = $1.words }
+        if let packsDir = vocabPacksDirectory {
+            Self.mergeVocabPacks(from: packsDir, into: &loadedWorlds, sets: &loadedSets)
+        }
+        worlds = loadedWorlds
+        wordSets = loadedSets
 
         var idx: [Int: (WorldData, StageData)] = [:]
         for world in worlds {
@@ -118,6 +135,53 @@ public final class CurriculumStore {
             }
         }
         stageIndex = idx
+    }
+
+    /// 叠加外部词汇包：目录下所有 .json，按文件名排序依次合并。
+    /// 词包是锦上添花——解析失败、id 冲突、引用悬空一律整包跳过，绝不拖垮启动。
+    private static func mergeVocabPacks(from dir: URL,
+                                        into worlds: inout [WorldData],
+                                        sets: inout [String: [String]]) {
+        struct PackFile: Codable {
+            let format: Int
+            let name: String?
+            let worlds: [WorldData]?
+            let sets: [SetEntry]?
+        }
+        let urls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil))
+            .map { $0.filter { $0.pathExtension.lowercased() == "json" }
+                      .sorted { $0.lastPathComponent < $1.lastPathComponent } } ?? []
+
+        for url in urls {
+            guard let data = try? Data(contentsOf: url),
+                  let pack = try? JSONDecoder().decode(PackFile.self, from: data),
+                  pack.format == 1 else { continue }
+
+            let packStageIds = (pack.worlds ?? []).flatMap { $0.stages.map(\.id) }
+            let packSetIds = (pack.sets ?? []).map(\.id)
+            let existingStages = Set(worlds.flatMap { $0.stages.map(\.id) })
+            // 包内 id 不自撞、不与已有内容冲突，否则整包放弃保证世界完整
+            guard Set(packStageIds).count == packStageIds.count,
+                  Set(packSetIds).count == packSetIds.count,
+                  Set(packStageIds).isDisjoint(with: existingStages),
+                  Set(packSetIds).isDisjoint(with: Set(sets.keys)) else { continue }
+            // 课时引用的词表、前置关卡必须能解析，否则跳过（避免空关卡/永久锁死）
+            let resolvableSets = Set(sets.keys).union(packSetIds)
+            let resolvableStages = existingStages.union(packStageIds)
+            let refsResolvable = (pack.worlds ?? []).allSatisfy { world in
+                world.stages.allSatisfy { stage in
+                    stage.requires.allSatisfy { resolvableStages.contains($0) } &&
+                    stage.lessons.allSatisfy { lesson in
+                        if case .wordSet(let id, _) = lesson.content { return resolvableSets.contains(id) }
+                        return true
+                    }
+                }
+            }
+            guard refsResolvable else { continue }
+
+            worlds.append(contentsOf: pack.worlds ?? [])
+            for entry in pack.sets ?? [] { sets[entry.id] = entry.words }
+        }
     }
 
     // MARK: 查询

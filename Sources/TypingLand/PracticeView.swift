@@ -23,6 +23,8 @@ final class ArenaViewModel {
     var onFinish: ((SessionResult) -> Void)?
     var onEvent: ((KeyResult, TypingEngine) -> Void)?
     var flashWrong = false
+    /// 打出非 ASCII 字符（几乎必然是中文输入法拦截了按键）时提示切换输入法
+    var imeWarning = false { didSet { version += 1 } }
 
     init(plan: SessionPlan) {
         let layoutName = UserDefaults.standard.string(forKey: "TypingLand.keyboardLayout") ?? "KeyboardUS"
@@ -93,6 +95,7 @@ final class ArenaViewModel {
         case .wrong:
             combo = 0
             flashWrong = true
+            if !char.isASCII { imeWarning = true }
             SoundEngine.shared.play(.wrong)
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(150))
@@ -141,26 +144,36 @@ struct PracticeView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            HStack(alignment: .top, spacing: 16) {
-                if plan.game != .plain {
-                    gameArea
-                } else {
-                    typingArea
-                }
-                StatsPanel(engine: vm.engine, goals: plan.goals)
+            if vm.imeWarning {
+                imeBanner
             }
-            .padding(.horizontal, 24)
-            KeyboardView(layout: vm.layout,
-                         expected: vm.engine.expected,
-                         press: vm.lastPress.map { (key: $0.key, correct: $0.correct, version: vm.pressVersion) })
+            // 纵向可滚动兜底：默认窗口下一屏刚好放下，不出现滚动条
+            ScrollView(.vertical) {
+                HStack(alignment: .top, spacing: 16) {
+                    // 左列：练习区与虚拟键盘同宽，边缘对齐
+                    VStack(alignment: .leading, spacing: 12) {
+                        if plan.game != .plain {
+                            gameArea
+                        } else {
+                            typingArea
+                        }
+                        KeyboardView(layout: vm.layout,
+                                     expected: vm.engine.expected,
+                                     press: vm.lastPress.map { (key: $0.key, correct: $0.correct, version: vm.pressVersion) })
+                    }
+                    StatsPanel(engine: vm.engine, goals: plan.goals)
+                }
                 .padding(.horizontal, 24)
-                .padding(.top, 16)
+                .padding(.bottom, 12)
+            }
         }
-        .padding(.top, 18)
-        .padding(.bottom, 20)
+        .padding(.top, 10)
         .background(Theme.background.ignoresSafeArea())
         .focusable(true)
         .focused($focused)
+        // 焦点环只在视图顶部露出一条蓝带（左右底被窗口裁掉），像卡死的加载条；
+        // 失焦状态已有遮罩提示，关掉系统焦点光晕
+        .focusEffectDisabled(true)
         .onAppear {
             vm.onFinish = { session in
                 outcome = onSessionEnd(session, vm.makeDiagnostics())
@@ -179,6 +192,16 @@ struct PracticeView: View {
             vm.setPaused(!isFocused)
         }
         .onTapGesture { focused = true }
+        .onKeyPress(.escape) {
+            // 课程模式 Esc 退出练习；自由练习 Esc = 暂停（复用失焦遮罩，计时冻结）
+            guard !showResult else { return .ignored }
+            if plan.stageId != nil {
+                dismiss()
+            } else {
+                focused = false
+            }
+            return .handled
+        }
         .onKeyPress { press in vm.handle(press) }
         // 焦点丢失遮罩：打字静默失效是最糟糕的体验，必须显式提示
         .overlay {
@@ -210,7 +233,8 @@ struct PracticeView: View {
                 focused = true
             } onExit: {
                 showResult = false
-                dismiss()
+                // 课程模式退出整个练习；自由模式仅关闭结算层（练习内嵌在 Tab 里，无处可退）
+                if plan.stageId != nil { dismiss() }
             }
         }
     }
@@ -218,30 +242,70 @@ struct PracticeView: View {
     // MARK: 游戏区（SpriteKit）
 
     private var gameArea: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(wordIndexLabel.uppercased())
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(Duo.dim)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(wordIndexLabel.uppercased())
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.dim)
+                Spacer()
+                comboChip
+            }
+            // 目标词只在游戏场景里展示（苹果/敌人/气球上），键盘蓝键提示下一键，不再重复
             if let gameScene {
                 GameHostView(scene: gameScene)
-                    .frame(height: 360)
+                    .frame(height: 320)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.border, lineWidth: 2))
             }
-            // 后续单元预览
-            HStack(spacing: 16) {
-                ForEach(upcomingUnits, id: \.self) { unit in
-                    Text(unit)
-                        .font(.system(size: 16, design: .monospaced))
-                        .foregroundStyle(Duo.lockedIcon)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.bottom, 4)
         }
-        .padding(20)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    /// 连击火焰 chip：游戏区 / 打字卡共用
+    @ViewBuilder
+    private var comboChip: some View {
+        if vm.combo >= 3 {
+            Label("×\(vm.combo)", systemImage: "flame.fill")
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .foregroundStyle(Duo.orange)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Duo.yellow.opacity(0.25)))
+                .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    /// 中文输入法提示横幅
+    private var imeBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "globe")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Duo.orange)
+            Text("检测到非英文按键，可能被中文输入法拦截 — 建议切换到 ABC 输入法（⌃ 空格）后继续练习")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Duo.text)
+            Spacer()
+            Button {
+                vm.imeWarning = false
+                focused = true
+            } label: {
+                Text("知道了")
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.blue)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Duo.yellow.opacity(0.15))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Duo.yellow, lineWidth: 2))
+        )
+        .padding(.horizontal, 24)
+        .padding(.bottom, 12)
+        .transition(.opacity)
     }
 
     // 顶栏：标题 + 分段进度条 + 重开
@@ -259,6 +323,18 @@ struct PracticeView: View {
 
             DuoProgress(value: vm.engine.progressFraction)
 
+            if plan.stageId != nil {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Duo.dim)
+                }
+                .buttonStyle(.plain)
+                .help("退出练习 (Esc)")
+            }
+
             Button {
                 vm.restart()
                 gameScene?.bootstrap(engine: vm.engine)
@@ -273,33 +349,25 @@ struct PracticeView: View {
             .keyboardShortcut("r", modifiers: .command)
         }
         .padding(.horizontal, 24)
-        .padding(.bottom, 16)
+        .padding(.bottom, 8)
     }
 
-    // 打字区：白卡 + 当前单元 + 连击火焰
+    // 打字区：白卡 + 当前单元 + 连击火焰（纯打字模式没有场景，卡片就是目标展示）
     private var typingArea: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(wordIndexLabel.uppercased())
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(Duo.dim)
                 Spacer()
-                if vm.combo >= 3 {
-                    Label("×\(vm.combo)", systemImage: "flame.fill")
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Duo.orange)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(Duo.yellow.opacity(0.25)))
-                        .transition(.scale.combined(with: .opacity))
-                }
+                comboChip
             }
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: vm.combo)
             Text(renderCurrentUnit)
                 .font(.system(size: unitFontSize, weight: .medium, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
-                .padding(.vertical, 24)
+                .padding(.vertical, 18)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .background(
                     RoundedRectangle(cornerRadius: 14)
@@ -313,18 +381,17 @@ struct PracticeView: View {
                         .animation(.easeOut(duration: 0.15), value: vm.flashWrong)
                 )
             HStack(spacing: 20) {
-                ForEach(upcomingUnits, id: \.self) { unit in
+                ForEach(Array(upcomingUnits.enumerated()), id: \.offset) { _, unit in
                     Text(unit)
                         .font(.system(size: 18, design: .monospaced))
-                        .foregroundStyle(Duo.lockedIcon)
+                        .foregroundStyle(Duo.dim)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.bottom, 6)
         }
-        .padding(20)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
@@ -345,36 +412,41 @@ struct PracticeView: View {
     /// 当前单元富文本：严格模式已打绿；宽松模式对绿错红；
     /// 下一字符蓝（下划线+浅底=光标感）、剩余灰
     private var renderCurrentUnit: AttributedString {
+        renderUnitText(fontSize: unitFontSize)
+    }
+
+    private func renderUnitText(fontSize: CGFloat) -> AttributedString {
         guard let unit = vm.engine.currentUnit else {
             return AttributedString("🎉")
         }
         var str = AttributedString()
         if vm.mode == .freeTyping {
             for typed in vm.engine.typedChars {
-                var seg = highlight(String(typed.char), color: typed.correct ? Duo.green : Duo.red)
+                var seg = highlight(String(typed.char), fontSize: fontSize,
+                                    color: typed.correct ? Duo.green : Duo.red)
                 if !typed.correct {
                     seg.backgroundColor = Duo.red.opacity(0.12)
                 }
                 str.append(seg)
             }
         } else {
-            str.append(highlight(String(unit.prefix(vm.engine.charIndex)), color: Duo.green))
+            str.append(highlight(String(unit.prefix(vm.engine.charIndex)), fontSize: fontSize, color: Duo.green))
         }
         if let expected = vm.engine.expected {
-            var next = highlight(String(expected), color: Duo.blue, bold: true)
+            var next = highlight(String(expected), fontSize: fontSize, color: Duo.blue, bold: true)
             next.underlineStyle = .single
             next.backgroundColor = Duo.blue.opacity(0.12)
             str.append(next)
             let remaining = unit.suffix(max(0, unit.count - vm.engine.charIndex - 1))
-            str.append(highlight(String(remaining), color: Duo.dim.opacity(0.5)))
+            str.append(highlight(String(remaining), fontSize: fontSize, color: Duo.dim.opacity(0.5)))
         }
         return str
     }
 
-    private func highlight(_ text: String, color: Color, bold: Bool = false) -> AttributedString {
+    private func highlight(_ text: String, fontSize: CGFloat, color: Color, bold: Bool = false) -> AttributedString {
         var str = AttributedString(text)
         str.foregroundColor = color
-        if bold { str.font = .system(size: unitFontSize + 4, weight: .bold, design: .monospaced) }
+        if bold { str.font = .system(size: fontSize + 4, weight: .bold, design: .monospaced) }
         return str
     }
 
@@ -395,13 +467,14 @@ struct FreePracticeView: View {
         case topRow = "上排键"
         case bottomRow = "下排键"
         case common = "常用词"
-        case pairs = "基准键"
+        case pairs = "键位组合"
         var id: String { rawValue }
     }
 
-    @State private var mode: FreeMode = .homeRow
-    @State private var game: GameKind = .plain
-    @State private var tolerance = false
+    // 记住上次选择：内容 / 玩法 / 容错
+    @State private var mode: FreeMode = FreeMode(rawValue: UserDefaults.standard.string(forKey: "TypingLand.freeMode") ?? "") ?? .homeRow
+    @State private var game: GameKind = GameKind(rawValue: UserDefaults.standard.string(forKey: "TypingLand.freeGame") ?? "") ?? .plain
+    @State private var tolerance: Bool = UserDefaults.standard.bool(forKey: "TypingLand.freeTolerance")
     /// 导入的自定义文本单元；非空时出现“我的文本”入口
     @State private var importedUnits: [String]?
     @State private var useImported = false
@@ -432,18 +505,19 @@ struct FreePracticeView: View {
                 }
 
                 Picker("容错", selection: $tolerance) {
-                    Text("严格").tag(false)
-                    Text("宽松").tag(true)
+                    Text("严格（错了重打）").tag(false)
+                    Text("宽松（错了继续）").tag(true)
                 }
                 .pickerStyle(.menu)
-                .frame(width: 96)
+                .frame(width: 190)
                 .help("严格：打错须重打；宽松：标红继续，结算统一统计")
 
-                Picker("形式", selection: $game) {
+                Picker("玩法", selection: $game) {
                     ForEach(GameKind.allCases) { Text($0.displayName).tag($0) }
                 }
                 .pickerStyle(.menu)
                 .frame(width: 150)
+                .help("选择练习时的游戏形式")
 
                 Button {
                     importText()
@@ -468,6 +542,9 @@ struct FreePracticeView: View {
                 appModel.recordFree(result, diagnostics: diagnostics)
             }
             .id(planKey)   // 切换内容/形式/容错/导入时整体重建
+            .onChange(of: mode) { _, v in UserDefaults.standard.set(v.rawValue, forKey: "TypingLand.freeMode") }
+            .onChange(of: game) { _, v in UserDefaults.standard.set(v.rawValue, forKey: "TypingLand.freeGame") }
+            .onChange(of: tolerance) { _, v in UserDefaults.standard.set(v, forKey: "TypingLand.freeTolerance") }
         }
     }
 
@@ -539,21 +616,24 @@ struct StatsPanel: View {
         // TimelineView 每秒刷新，实时重算引擎统计
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let s = engine.liveStats()
-            VStack(spacing: 12) {
+            // 未开始击键时显示“—”，避免一排 0 像坏了
+            let started = s.keystrokes > 0
+            VStack(spacing: 10) {
                 DuoStatTile(icon: "hare.fill",
-                            value: "\(Int(s.rollingCPM.rounded()))",
-                            label: "滑动 CPM",
+                            value: started ? "\(Int(s.rollingCPM.rounded()))" : "—",
+                            label: "即时 CPM",
                             color: Duo.blue)
-                DuoStatTile(icon: "textformat.abc",
-                            value: "\(Int(s.rollingWPM.rounded()))",
-                            label: "滑动 WPM",
+                DuoStatTile(icon: "book.fill",
+                            value: started ? "\(Int(s.rollingWPM.rounded()))" : "—",
+                            label: "即时 WPM",
                             color: Duo.green)
                 DuoStatTile(icon: "speedometer",
-                            value: "\(Int(s.overallCPM.rounded()))",
-                            label: "全程 CPM · 线 \(goals.cpmMax)",
+                            value: started ? "\(Int(s.overallCPM.rounded()))" : "—",
+                            label: "全程 CPM · 目标 \(goals.cpmMax)",
                             color: s.overallCPM >= Double(goals.cpmMax) ? Duo.green : Duo.orange)
                 HStack(spacing: 12) {
-                    DuoStatTile(icon: "target", value: accuracyText(s.accuracy),
+                    DuoStatTile(icon: "target",
+                                value: started ? accuracyText(s.accuracy) : "—",
                                 label: "准确率", color: Duo.green)
                     DuoStatTile(icon: "xmark.circle", value: "\(s.wrong)",
                                 label: "误击", color: Duo.red)
@@ -565,7 +645,7 @@ struct StatsPanel: View {
                             .foregroundStyle(Duo.dim)
                             .textCase(.uppercase)
                         Spacer()
-                        Text(timeText(s.elapsed))
+                        Text("用时 \(timeText(s.elapsed))")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(Duo.dim)
@@ -585,8 +665,10 @@ struct StatsPanel: View {
                                 GeometryReader { proxy in
                                     Capsule()
                                         .fill(Duo.red.opacity(0.75))
-                                        .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount))
+                                        .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount),
+                                               height: 8, alignment: .leading)
                                 }
+                                .frame(height: 8)
                                 Text("\(count)")
                                     .font(.system(size: 10, weight: .bold)).monospacedDigit()
                                     .foregroundStyle(Duo.dim)
@@ -594,7 +676,7 @@ struct StatsPanel: View {
                         }
                     }
                 }
-                .padding(14)
+                .padding(12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.border, lineWidth: 2))
             }
@@ -694,11 +776,17 @@ struct ResultSheet: View {
                 }
             }
 
-            Button("继续", action: stageMode ? onExit : onRetry)
-                .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
-                .keyboardShortcut(.defaultAction)
             if stageMode {
+                Button("继续", action: onExit)
+                    .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                    .keyboardShortcut(.defaultAction)
                 Button("再来一局", action: onRetry)
+                    .buttonStyle(DuoSecondaryButtonStyle())
+            } else {
+                Button("再来一局", action: onRetry)
+                    .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                    .keyboardShortcut(.defaultAction)
+                Button("返回", action: onExit)
                     .buttonStyle(DuoSecondaryButtonStyle())
             }
         }

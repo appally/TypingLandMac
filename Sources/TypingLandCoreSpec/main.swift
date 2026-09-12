@@ -195,7 +195,8 @@ it("结算三颗星") {
 print("键盘布局")
 it("加载 US 布局与字符映射") {
     let layout = try KeyboardLayout.load(named: "KeyboardUS")
-    try expectEqual(layout.rows.count, 6)
+    // 5 行：数字 / QWERTY / 主键行 / 下排键 / 空格（13u 幽灵占位行已移除）
+    try expectEqual(layout.rows.count, 5)
     let f = layout.physicalKey(for: "f")
     try expect(f?.key.character == "f")
     try expect(f?.key.fingerKind == .leftIndex)
@@ -216,7 +217,8 @@ it("US 布局指法抽查") {
 }
 
 print("课程库")
-let curriculum = try CurriculumStore()
+// nil 目录 = 只加载内置课程，不受本机 App Support 已装词包影响
+let curriculum = try CurriculumStore(vocabPacksDirectory: nil)
 it("课程结构完整") {
     try expectEqual(curriculum.worlds.count, 4)
     try expectEqual(curriculum.allStages.count, 36)
@@ -430,6 +432,88 @@ it("宽松模式统计口径与严格一致") {
     try expectEqual(s.correct, 3)
     try expectEqual(s.wrong, 1)
     try expectNear(s.accuracy, 0.75, 0.001)
+}
+
+print("外部词汇包")
+/// 生成一个最小合法词包（世界 5 + 词表 t1），可自定义 stageId/setId
+func makePackJSON(stageId: Int = 901, setId: String = "t1") -> String {
+    """
+    {"format": 1, "name": "测试包",
+     "worlds": [{"id": 5, "name": "词汇大陆", "subtitle": "测试", "colorHex": "#26A69A",
+                  "goalDefaults": {"accuracy": 0.88, "cpm1": 15, "cpm2": 30, "cpmMax": 50},
+                  "stages": [{"id": \(stageId), "index": 1, "x": 0.1, "y": 0.6, "title": "测试关",
+                              "requires": [],
+                              "lessons": [{"id": "l1", "title": "第1组", "game": "plain",
+                                           "content": {"wordSet": {"id": "\(setId)", "count": 2}}}]}]}],
+     "sets": [{"id": "\(setId)", "words": ["cat", "dog"]}],
+     "translations": {"cat": "猫"}}
+    """
+}
+/// 建临时词包目录并写入文件，返回目录 URL（用后手动删除）
+func makePackDir(_ files: [(name: String, content: String)]) throws -> URL {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("vocabpack-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    for file in files {
+        try file.content.write(to: dir.appendingPathComponent(file.name), atomically: true,
+                               encoding: .utf8)
+    }
+    return dir
+}
+it("词包合并：世界 + 词表 + 课时单元 + 首关解锁") {
+    let dir = try makePackDir([("pack.json", makePackJSON())])
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let store = try CurriculumStore(vocabPacksDirectory: dir)
+    try expectEqual(store.worlds.count, 5)                       // 内置 4 + 词包 1
+    try expectEqual(store.wordSets["t1"], ["cat", "dog"])
+    let stage = try store.stage(id: 901) ?? { throw SpecError("词包关卡缺失") }()
+    try expect(store.world(of: 901)?.name == "词汇大陆")
+    try expect(store.isUnlocked(stage, stars: [:]))              // requires 为空 → 直接解锁
+    let units = store.makeUnits(for: stage.lessons[0])
+    try expectEqual(Set(units), Set(["cat", "dog"]))
+    try expectEqual(store.resolvedGoals(for: stage).cpmMax, 50)  // 词包目标生效
+}
+it("损坏词包跳过，不影响启动") {
+    let dir = try makePackDir([("bad.json", "{not json"),
+                               ("wrong-format.json", #"{"format": 99}"#)])
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let store = try CurriculumStore(vocabPacksDirectory: dir)
+    try expectEqual(store.worlds.count, 4)
+    try expectEqual(store.allStages.count, 36)
+}
+it("id 冲突的词包整包跳过") {
+    // 关卡 id 901 与前一文件撞车；目录内按文件名排序，a.json 先加载
+    let dir = try makePackDir([("a.json", makePackJSON()),
+                               ("b.json", makePackJSON(stageId: 901, setId: "t2"))])
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let store = try CurriculumStore(vocabPacksDirectory: dir)
+    try expectEqual(store.worlds.count, 5)                       // 只有 a.json 生效
+    try expect(store.wordSets["t2"] == nil)
+    // 与内置关卡撞 id 同样整包跳过
+    let dir2 = try makePackDir([("c.json", makePackJSON(stageId: 101, setId: "t3"))])
+    defer { try? FileManager.default.removeItem(at: dir2) }
+    let store2 = try CurriculumStore(vocabPacksDirectory: dir2)
+    try expectEqual(store2.worlds.count, 4)
+    try expect(store2.wordSets["t3"] == nil)
+}
+it("课时引用悬空的词包跳过") {
+    var json = makePackJSON()
+    json = json.replacingOccurrences(of: "\"sets\": [{\"id\": \"t1\", \"words\": [\"cat\", \"dog\"]}]",
+                                     with: "\"sets\": []")        // 词表没了，课时还引用 t1
+    let dir = try makePackDir([("dangling.json", json)])
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let store = try CurriculumStore(vocabPacksDirectory: dir)
+    try expectEqual(store.worlds.count, 4)
+}
+it("不存在的词包目录不报错") {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("no-such-vocabpack-\(UUID().uuidString)", isDirectory: true)
+    let store = try CurriculumStore(vocabPacksDirectory: dir)
+    try expectEqual(store.worlds.count, 4)
 }
 
 print("文本导入")

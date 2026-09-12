@@ -184,7 +184,7 @@ struct DuoStatTile: View {
                 .foregroundStyle(Duo.text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
+        .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 14)
                 .fill(Duo.snow)

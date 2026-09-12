@@ -9,7 +9,7 @@
 
 ```bash
 cd TypingLandMac
-swift run                       # 开发运行
+swift run TypingLand            # 开发运行（包内有多个 executable，必须指名）
 swift run TypingLandCoreSpec    # 核心逻辑测试（24 用例）
 bash Scripts/build-app.sh       # 组装 build/TypingLand.app（release + adhoc 签名）
 ```
@@ -25,8 +25,24 @@ bash Scripts/build-app.sh       # 组装 build/TypingLand.app（release + adhoc 
 - **`Color(nsColor: NSColor(red:...))` 在 release（-O）构建下会失效**：
   窗口回落到系统默认底色，深色模式下表现为“一片黑”（debug 正常，极难排查）。
   固定色一律用 SwiftUI 原生 `Color(red:green:blue:)`。见 `Theme.swift`。
-- 诊断技巧：`TYPINGLAND_DIAG=1` 启动会在 2 秒后自截窗口到 `/tmp/typingland_self.png`
+- 诊断技巧：`TYPINGLAND_DIAG=1` 启动会在 2 秒后自截窗口到 `/tmp/typingland_self.png`，
+  4 秒后再截一张 `/tmp/typingland_self2.png`（世界地图此时已滚到最后一个世界，
+  用于验证外部词汇包）；课程加载摘要走 stderr（nohup 重定向下 print 会丢日志）。
   （应用截自己的窗口不需要屏幕录制权限），用于无人工介入的渲染验证。
+
+## 外部词汇包（课文同步词汇）
+
+孩子课本（人教版 PEP）的词汇可以导入为第 5 个世界“词汇大陆”：
+
+```bash
+python3 Scripts/import-vocab.py    # 下载 kajweb/dict 人教小学 3-6 年级 8 册 → 生成词汇包
+```
+
+- 输出到 `~/Library/Application Support/TypingLandMac/VocabPacks/pep-primary.json`，
+  `CurriculumStore` 启动时叠加合并（世界 + 词表）；词包损坏/冲突/引用悬空一律整包跳过，不影响启动
+- 词包里同时带了 `translations`（中文释义）与 `phonetics`（音标），当前 Swift 侧未消费，留给
+  后续“看中文打英文”/听写模式
+- 重新生成、换教材（初中/高中同源词书）都只需改脚本里的 `BOOKS` 表
 
 ## 打包产物
 
@@ -75,6 +91,7 @@ TypingLandMac/
 ├── Package.swift
 ├── Scripts/
 │   ├── make-icon.swift       # 程序化绘制应用图标（AppKit → PNG）
+│   ├── import-vocab.py       # 人教版小学词书 → 外部词汇包（App Support，不进仓库）
 │   └── build-app.sh          # release 构建 → .app 组装 → 签名
 ├── Support/
 │   └── Info.plist
@@ -98,6 +115,8 @@ TypingLandMac/
 - [x] **M4a 音效**：`SoundEngine` 程序化合成（AVAudioPCMBuffer，零音频文件），
       连击升调、按游戏区分单元音色、通关号角，顶栏静音开关（持久化）
 - [x] **M5a 打包**：程序化图标 + .app 组装脚本 + adhoc 签名（本文档）
+- [x] **P2 词汇包**：外部词汇包叠加加载（CurriculumStore + App Support），
+      人教版小学 3-6 年级词书导入脚本，“词汇大陆”世界（40 测试全绿）
 - [ ] **M4 打磨**：12 语言、家长门、证书 PDF
 - [ ] **M5b 分发**：Developer ID 公证 或 Mac App Store（需开发者账号）
 
@@ -105,3 +124,6 @@ TypingLandMac/
 
 本仓库为全新实现：代码、词表、键盘数据、图标、音效均为原创或程序生成。
 不得将 Android APK 中提取的美术/音频/数据文件加入本仓库发布。
+同理，`import-vocab.py` 生成的词书数据（第三方“不背单词”词书导出）只落在
+App Support 供私人学习使用，**不得提交进本仓库或随应用分发**——脚本本身
+不含数据，可以提交。
