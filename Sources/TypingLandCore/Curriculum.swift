@@ -88,6 +88,8 @@ public final class CurriculumStore {
 
     public let worlds: [WorldData]
     public let wordSets: [String: [String]]
+    /// 非 nil 表示课程加载失败（此时为空课程兜底）；调用方应展示错误而不是崩溃
+    public private(set) var loadError: (any Error)?
     private let stageIndex: [Int: (world: WorldData, stage: StageData)]
 
     /// 基准键（主键行），pairs 内容的字符来源
@@ -111,6 +113,7 @@ public final class CurriculumStore {
         struct WorldsFile: Codable { let worlds: [WorldData] }
         struct SetsFile: Codable { let sets: [SetEntry] }
 
+        loadError = nil
         guard let worldsURL = bundle.url(forResource: "Worlds", withExtension: "json"),
               let setsURL = bundle.url(forResource: "WordSets", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
@@ -135,6 +138,26 @@ public final class CurriculumStore {
             }
         }
         stageIndex = idx
+    }
+
+    /// 弹性加载工厂：内置课程损坏/缺失时不抛错，回落到空课程并把原因记在
+    /// `loadError`。启动即崩溃在 App Store 审核期会被拒，兜底交给界面提示。
+    public static func makeResilient(
+        vocabPacksDirectory: URL? = CurriculumStore.defaultVocabPacksDirectory()
+    ) -> CurriculumStore {
+        do {
+            return try CurriculumStore(vocabPacksDirectory: vocabPacksDirectory)
+        } catch {
+            return CurriculumStore(fallbackError: error)
+        }
+    }
+
+    /// 空课程兜底：全部索引为空，loadError 记录失败原因
+    init(fallbackError: any Error) {
+        worlds = []
+        wordSets = [:]
+        stageIndex = [:]
+        loadError = fallbackError
     }
 
     /// 叠加外部词汇包：目录下所有 .json，按文件名排序依次合并。

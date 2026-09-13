@@ -47,6 +47,11 @@ fi
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 
+# 隐私清单（App Store 提交必需：required-reason API 声明，UserDefaults → CA92.1）
+if [ -f Support/PrivacyInfo.xcprivacy ]; then
+    cp Support/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"
+fi
+
 # 签名
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
     | sed -n 's/.*"\(Developer ID Application[^"]*\)".*/\1/p' | head -1)"

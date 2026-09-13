@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Mac App Store 强制要求沙盒。注意：只用于 MAS target 的归档签名，
+	     build-app.sh 的 Developer ID/adhoc 流程不要加（沙盒会把存档迁进容器，
+	     ~/Library/Application Support 下的外部词汇包立即失效） -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- CSV 导出走 NSSavePanel；词汇包日后若改成文件选择器导入也需要它 -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+</dict>
+</plist>

@@ -51,6 +51,8 @@ python3 Scripts/import-vocab.py    # 下载 kajweb/dict 人教小学 3-6 年级 
 - `Contents/MacOS/TypingLand` — release 可执行文件（~1.8MB）
 - `Contents/Resources/TypingLandMac_TypingLandCore.bundle` — 键盘布局 / 课程 JSON
 - `Contents/Resources/AppIcon.icns` — 由 `Scripts/make-icon.swift` 程序化绘制
+- `Contents/Resources/PrivacyInfo.xcprivacy` — 隐私清单（App Store 提交必需，
+  声明 UserDefaults 等 required-reason API；无追踪、无数据收集）
 - `Contents/Info.plist` — 来自 `Support/`（版本号在这里改）
 
 签名策略：检测到 "Developer ID Application" 证书则用它签名（含 `--options runtime --timestamp`），
@@ -79,7 +81,10 @@ spctl --assess --type execute -v build/TypingLand.app
 
 需要：完整版 Xcode（App Store 免费下载）+ Apple Developer Program。
 
-1. `Support/` 增加 `TypingLand.entitlements`：开启 App Sandbox（存档会迁移到容器目录，注意做好兼容）
+1. ~~`Support/` 增加 `TypingLand.entitlements`~~ **已建好**：App Sandbox +
+   用户选定文件读写（CSV 导出/词包导入）。注意沙盒会把存档迁到容器目录，
+   `~/Library/Application Support` 下的外部词汇包将不可读——MAS 版需改成
+   NSOpenPanel 选包拷入容器，或直接砍掉该功能（第三方词书数据本就不许分发）
 2. 用 `xcodegen`（`brew install xcodegen`）从 SwiftPM 包生成 .xcodeproj，或在 Xcode 里 File → Open Package 后新建 App target 引用 Core
 3. Xcode Organizer 上传 / `xcrun altool`；TestFlight for Mac 做内测
 4. 内购用 StoreKit 2（单一买断解锁，对应原版 `typing_sword`），排行用 Game Center

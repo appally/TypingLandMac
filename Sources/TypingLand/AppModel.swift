@@ -6,6 +6,8 @@ import TypingLandCore
 final class AppModel {
 
     let curriculum: CurriculumStore
+    /// 课程加载失败原因（nil = 正常）；空课程兜底，由根视图提示
+    private(set) var curriculumLoadError: (any Error)?
 
     private var store: ProgressStore
     private(set) var profiles: [PlayerProfile]
@@ -20,9 +22,14 @@ final class AppModel {
     }
 
     init() {
-        // 课程是内置资源，加载失败属于构建问题，直接崩溃暴露
         let loaded = ProgressStore()
-        curriculum = try! CurriculumStore()
+        // 内置课程损坏也不闪退：空课程兜底 + 界面提示（启动即崩溃过不了审核）
+        let curriculum = CurriculumStore.makeResilient()
+        self.curriculum = curriculum
+        curriculumLoadError = curriculum.loadError
+        if let error = curriculum.loadError {
+            FileHandle.standardError.write(("!! 课程加载失败，空课程兜底: \(error)\n").data(using: .utf8)!)
+        }
         store = loaded
         profiles = loaded.profiles
         activeId = loaded.activeId
