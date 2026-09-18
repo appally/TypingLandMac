@@ -1,5 +1,5 @@
 /* ============================================================
-   Typing Land 宣传页样式
+   打字星球 TypeStar 宣传页样式
    设计 token 与应用内 Theme.swift 的 Duo 设计系统一一对应：
    白底 + 2px #E5E5E5 描边、亮饱和平涂色、硬阴影 3D 按钮、圆润粗黑字体
    ============================================================ */
@@ -353,6 +353,9 @@ h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); text-align: center; }
   padding: 44px 24px 12px;
   scroll-padding-inline: 24px;
   scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  /* 两端渐隐，提示横向还有内容 */
+  mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
 }
 @media (min-width: 1168px) {
   .game-scroller {
@@ -542,13 +545,22 @@ h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); text-align: center; }
 }
 .footer-note a { color: var(--dim); }
 
-/* ---------- 入场浮现 ---------- */
+/* ---------- 入场浮现 ----------
+   CSS 滚动驱动动画（渐进增强）：支持 animation-timeline 的浏览器在元素
+   进入视口时浮现；不支持的浏览器（旧 Safari/Firefox）直接静态可见，
+   不依赖 JS，搜索引擎渲染与打印永远能拿到完整内容。 */
 @media (prefers-reduced-motion: no-preference) {
-  [data-reveal] {
-    opacity: 0; transform: translateY(18px);
-    transition: opacity .6s cubic-bezier(0.16, 1, 0.3, 1), transform .6s cubic-bezier(0.16, 1, 0.3, 1);
+  @supports (animation-timeline: view()) {
+    [data-reveal] {
+      animation: reveal-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
   }
-  [data-reveal].in { opacity: 1; transform: none; }
+}
+@keyframes reveal-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* ============================================================

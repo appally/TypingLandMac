@@ -1,5 +1,5 @@
 import Foundation
-import TypingLandCore
+import TypeStarCore
 
 // MARK: - 生词本：词书练习中打错的词（近 50 局加权，越近越重，改正后自然淡出）
 // 计算与复习计划集中在这里，背单词 Tab（复习入口）与报告页（只读明细）共用。

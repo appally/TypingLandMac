@@ -1,5 +1,5 @@
 import SwiftUI
-import TypingLandCore
+import TypeStarCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct TypingLandApp: App {
+struct TypeStarApp: App {
     @State private var appModel = AppModel()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
@@ -38,9 +38,23 @@ struct TypingLandApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Typing Land") {
+        WindowGroup("打字星球") {
+            #if DEBUG
+            // 结算层无头截图：TYPINGLAND_SNAP_RESULT=1 直渲一张满星结算层
+            // （伪造成绩，不落库不依赖真实对局），1.6 秒后自截窗口退出
+            if ProcessInfo.processInfo.environment["TYPINGLAND_SNAP_RESULT"] == "1" {
+                ResultSheetDiag()
+            } else if ProcessInfo.processInfo.environment["TYPINGLAND_SNAP_MASCOT"] == "1" {
+                // 吉祥物无头截图：三表情并排大图（视觉回归用）
+                MascotSheetDiag()
+            } else {
+                AppRoot()
+                    .environment(appModel)
+            }
+            #else
             AppRoot()
                 .environment(appModel)
+            #endif
         }
         .windowResizability(.contentMinSize)
 
@@ -48,9 +62,55 @@ struct TypingLandApp: App {
         // Settings 是独立 scene，不继承 WindowGroup 的 environment，词库管理
         // 需要 AppModel（导入/移除后重建课程库），必须显式注入。
         Settings {
-            SettingsView()
+            // 原生窗口自带系统标题栏：不显示自绘头部（标题+关闭按钮），只保留 tab 选择器
+            SettingsView(showsCustomHeader: false)
                 .environment(appModel)
                 .frame(width: 560, height: 620)
         }
     }
 }
+
+#if DEBUG
+/// 结算层布局回归夹具：满星 + 有下一关的典型形态（低星/无下一站的分支
+/// 结构相同，只差按钮文案与星星行，无截图价值）
+@MainActor
+private struct ResultSheetDiag: View {
+    var body: some View {
+        ResultSheet(result: SessionResult(duration: 26, keystrokes: 28, correct: 28, wrong: 0,
+                                          accuracy: 1.0, cpm: 64, wpm: 13, stars: 3,
+                                          consistency: 34),
+                    outcome: nil, stageMode: true,
+                    goals: StageGoals(accuracy: 0.85, cpm1: 20, cpm2: 40, cpmMax: 35),
+                    nextLabel: "下一关", onNext: {},
+                    onRetry: {}, onExit: {})
+            .task {
+                // 星星逐颗弹出约 0.7s，留足动画余量再截
+                try? await Task.sleep(for: .seconds(1.6))
+                AppRoot.captureSelf(to: "/tmp/typingland_result.png")
+                exit(0)
+            }
+    }
+}
+
+/// 吉祥物三表情回归夹具：happy / proud(庆祝星光) / gentle
+@MainActor
+private struct MascotSheetDiag: View {
+    var body: some View {
+        HStack(spacing: 56) {
+            StarMascotView(expression: .happy, wobble: true)
+                .frame(width: 240, height: 240)
+            StarMascotView(expression: .proud, sparkle: true)
+                .frame(width: 240, height: 240)
+            StarMascotView(expression: .gentle)
+                .frame(width: 240, height: 240)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Duo.bg)
+        .task {
+            try? await Task.sleep(for: .seconds(0.8))
+            AppRoot.captureSelf(to: "/tmp/typingland_mascot.png")
+            exit(0)
+        }
+    }
+}
+#endif

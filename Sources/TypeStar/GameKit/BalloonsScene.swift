@@ -1,6 +1,6 @@
 import Foundation
 import SpriteKit
-import TypingLandCore
+import TypeStarCore
 
 /// 「打气球」：气球带着当前词升空，打对一键充气变大一分，
 /// 打完整词气球爆裂成碎片；打错气球晃动着往下坠一点。
@@ -8,6 +8,7 @@ final class BalloonsScene: TypingGameScene {
 
     private var balloonNode = SKNode()
     private var balloonBody = SKShapeNode()
+    private var balloonPill = SKShapeNode()
     private var balloonLabel = SKLabelNode(text: "")
     private var stringNode = SKShapeNode()
     private var poppedCount = 0
@@ -95,6 +96,14 @@ final class BalloonsScene: TypingGameScene {
         stringNode.lineWidth = 2
         balloonNode.addChild(stringNode)
 
+        balloonPill = SKShapeNode(rectOf: CGSize(width: 86, height: 34), cornerRadius: 12)
+        balloonPill.fillColor = SKColor(red: 0.10, green: 0.10, blue: 0.14, alpha: 0.60)
+        balloonPill.strokeColor = SKColor(white: 1.0, alpha: 0.22)
+        balloonPill.lineWidth = 1
+        balloonPill.position = CGPoint(x: 0, y: 0)
+        balloonPill.zPosition = 1.9
+        balloonNode.addChild(balloonPill)
+
         balloonLabel.fontName = "HelveticaNeue-Bold"
         balloonLabel.verticalAlignmentMode = .center
         balloonLabel.zPosition = 2
@@ -113,6 +122,7 @@ final class BalloonsScene: TypingGameScene {
     }
 
     // MARK: 表现钩子
+
 
     #if DEBUG
     var balloonHiddenForTest: Bool { balloonNode.isHidden }
@@ -145,12 +155,22 @@ final class BalloonsScene: TypingGameScene {
             rise.timingMode = .easeOut
             balloonNode.run(rise)
         }
-        balloonLabel.attributedText = styled(unit: unit, typed: typed,
-                                             fontSize: unit.count > 11 ? 16 : (unit.count > 7 ? 21 : 26))
+        let fontSize: CGFloat = unit.count > 11 ? 16 : (unit.count > 7 ? 21 : 26)
+        let pillW = max(80, CGFloat(unit.count) * (fontSize * 0.62) + 24)
+        balloonPill.path = CGPath(roundedRect: CGRect(x: -pillW/2, y: -17, width: pillW, height: 34), cornerWidth: 12, cornerHeight: 12, transform: nil)
+        balloonLabel.attributedText = outlined(styled(unit: unit, typed: typed, fontSize: fontSize))
         // 随进度充气
         let inflate = 1.0 + CGFloat(typed) * 0.05
         balloonNode.removeAction(forKey: "inflate")
         balloonNode.run(.scale(to: inflate, duration: 0.12), withKey: "inflate")
+    }
+
+    private func outlined(_ source: NSAttributedString) -> NSAttributedString {
+        let out = NSMutableAttributedString(attributedString: source)
+        let full = NSRange(location: 0, length: out.length)
+        out.addAttribute(.strokeWidth, value: -3.0, range: full)
+        out.addAttribute(.strokeColor, value: SKColor(red: 0.12, green: 0.12, blue: 0.16, alpha: 0.9), range: full)
+        return out
     }
 
     override func onCorrect() {

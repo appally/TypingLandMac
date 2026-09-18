@@ -1,5 +1,5 @@
 import SwiftUI
-import TypingLandCore
+import TypeStarCore
 
 /// 主界面：课程（世界地图）/ 指法训练 / 背单词 / 成长
 struct MainView: View {
@@ -87,6 +87,15 @@ struct MainView: View {
                 tab = Tab.defaultTab(for: goal)
             }
             #if DEBUG
+            // 诊断钩子：TYPINGLAND_DIAG_SETTINGS=1 启动即弹设置页（无头验证通用 tab 布局用）
+            if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_SETTINGS"] == "1" {
+                showSettings = true
+            }
+            // 诊断钩子：TYPINGLAND_DIAG_TAB=<map|training|books|stats> 直接落到目标 Tab 查看主界面
+            if let diagTab = ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_TAB"],
+               let target = Tab(rawValue: diagTab) {
+                tab = target
+            }
             // 诊断钩子：TYPINGLAND_DIAG_PUSH=training 启动落到指法训练 Tab，
             // 配合 TrainingLauncherView 的同名钩子直达练习场（无头截图用）
             if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] == "training" {
@@ -102,6 +111,9 @@ struct MainView: View {
                 if push == "vocab" {
                     tab = .books
                 }
+                if push == "report" || push == "stats" {
+                    tab = .stats
+                }
             }
             #endif
         }
@@ -116,6 +128,15 @@ struct MainView: View {
         // 设置页里可能改了音效，回来时同步顶栏图标
         .onChange(of: showSettings) { _, showing in
             if !showing { soundOn = SoundEngine.shared.isEnabled }
+        }
+        .background {
+            // ⌘, 打开设置（macOS 经典标准快捷键）
+            Button("") {
+                showSettings = true
+            }
+            .keyboardShortcut(",", modifiers: .command)
+            .opacity(0)
+            .frame(width: 0, height: 0)
         }
     }
 
@@ -143,6 +164,7 @@ struct MainView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .cursor(.pointingHand)
                 .background(Capsule().fill(p.id == profile.id ? Duo.green.opacity(0.12) : .clear))
             }
             Divider().padding(.vertical, 4)
@@ -150,14 +172,21 @@ struct MainView: View {
                 showProfileMenu = false
                 showSettings = true
             } label: {
-                Label("设置…", systemImage: "gearshape")
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(Duo.text)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .contentShape(Rectangle())
+                HStack {
+                    Label("设置…", systemImage: "gearshape")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(Duo.text)
+                    Spacer()
+                    Text("⌘,")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(Duo.dim)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .cursor(.pointingHand)
             Button {
                 showProfileMenu = false
                 onSwitchProfile()
@@ -170,16 +199,18 @@ struct MainView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .cursor(.pointingHand)
         }
         .padding(10)
         .frame(width: 220)
     }
 
-    private var topBar: some View {        HStack(spacing: 16) {
+    private var topBar: some View {
+        HStack(spacing: 16) {
             HStack(spacing: 6) {
-                Image(systemName: "keyboard.fill")
-                    .foregroundStyle(Duo.green)
-                Text("Typing Land".uppercased())
+                BrandPlanetView()
+                    .frame(width: 24, height: 24)
+                Text("打字星球")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .foregroundStyle(Duo.green)
             }
@@ -196,30 +227,23 @@ struct MainView: View {
 
             Spacer()
 
-            // 音效开关
-            Button {
+            // 音效开关（悬停出浅灰圆底，与其他可点元素同一套指针反馈）
+            SoundToggleButton(isOn: soundOn) {
                 SoundEngine.shared.isEnabled.toggle()
                 soundOn = SoundEngine.shared.isEnabled
                 if soundOn { SoundEngine.shared.play(.correct(streak: 6)) }
-            } label: {
-                Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(soundOn ? Duo.green : Duo.lockedIcon)
-                    .frame(width: 28, height: 28)   // 与右侧头像菜单等高，垂直对齐
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help(soundOn ? "关闭音效" : "开启音效")
 
             if let profile = appModel.current {
                 // macOS 的 Menu 只渲染 label 的第一个 Text（头像/等级胶囊会被吞），
                 // 所以用 Button + popover 自绘菜单
+                let avatar = Duo.avatarColor(profile.name)
                 Button {
                     showProfileMenu = true
                 } label: {
                     HStack(spacing: 8) {
                         ZStack {
-                            Circle().fill(Duo.purple).frame(width: 26, height: 26)
+                            Circle().fill(avatar.color).frame(width: 26, height: 26)
                             Text(String(profile.name.prefix(1)).uppercased())
                                 .font(.system(size: 13, weight: .heavy, design: .rounded))
                                 .foregroundStyle(.white)
@@ -240,16 +264,40 @@ struct MainView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .cursor(.pointingHand)
                 .help("切换玩家 / 设置")
                 .popover(isPresented: $showProfileMenu, arrowEdge: .bottom) {
                     profileMenu(profile)
                 }
             }
         }
-        .padding(.horizontal, 24)
+            .padding(.horizontal, 24)
         .padding(.vertical, 12)
         .background(Duo.snow)
         .overlay(alignment: .bottom) { Rectangle().fill(Duo.border).frame(height: 2) }
+    }
+
+    /// 音效开关按钮：悬停浅灰圆底 + 指针手势
+    private struct SoundToggleButton: View {
+        let isOn: Bool
+        let action: () -> Void
+        @State private var hovered = false
+
+        var body: some View {
+            Button(action: action) {
+                Image(systemName: isOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(isOn ? Duo.green : Duo.lockedIcon)
+                    .frame(width: 30, height: 30)   // 与右侧头像菜单等高，垂直对齐
+                    .background(Circle().fill(hovered ? Duo.border.opacity(0.45) : .clear))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .cursor(.pointingHand)
+            .onHover { hovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovered)
+            .help(isOn ? "关闭音效" : "开启音效")
+        }
     }
 
     /// 背单词 Tab 的待复习角标：生词本里的待复习词数（0 = 不显示）
@@ -258,15 +306,53 @@ struct MainView: View {
         return VocabNotebook.mistakes(profile: profile).count
     }
 
+    private func tabShortcutKey(_ t: Tab) -> (key: KeyEquivalent, num: String) {
+        switch t {
+        case .map: return ("1", "1")
+        case .training: return ("2", "2")
+        case .books: return ("3", "3")
+        case .stats: return ("4", "4")
+        }
+    }
+
     private func tabPill(_ t: Tab, badge: Int = 0) -> some View {
-        let selected = tab == t
-        return Button {
-            tab = t
+        TabPill(tab: tab, target: t, badge: badge) { newTab in
+            if newTab == tab {
+                appModel.popToRoot(tab: newTab.rawValue)
+            } else {
+                self.tab = newTab
+            }
+        }
+    }
+}
+
+/// 顶栏模块切换药丸：选中实心绿，悬停浅灰底（桌面端指针反馈）
+private struct TabPill: View {
+    let tab: MainView.Tab
+    let target: MainView.Tab
+    let badge: Int
+    let onSelect: (MainView.Tab) -> Void
+
+    @State private var hovered = false
+
+    private var shortcut: (key: KeyEquivalent, num: String) {
+        switch target {
+        case .map: return ("1", "1")
+        case .training: return ("2", "2")
+        case .books: return ("3", "3")
+        case .stats: return ("4", "4")
+        }
+    }
+
+    var body: some View {
+        let selected = tab == target
+        Button {
+            onSelect(target)
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: t.icon)
+                Image(systemName: target.icon)
                     .font(.system(size: 12, weight: .bold))
-                Text(t.label)
+                Text(target.label)
                     .font(.system(size: 13, weight: .heavy, design: .rounded))
                 if badge > 0 {
                     Text(badge > 99 ? "99+" : "\(badge)")
@@ -282,9 +368,14 @@ struct MainView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .background(
-                Capsule().fill(selected ? Duo.green : Duo.snow)
+                Capsule().fill(selected ? Duo.green : (hovered ? Duo.border.opacity(0.45) : Duo.snow))
             )
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(shortcut.key, modifiers: .command)
+        .cursor(.pointingHand)
+        .onHover { hovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovered)
+        .help("\(target.label) (⌘\(shortcut.num))")
     }
 }

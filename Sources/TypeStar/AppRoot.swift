@@ -1,10 +1,19 @@
 import SwiftUI
-import TypingLandCore
+import TypeStarCore
 
 /// 根视图：无活跃档案 → 档案选择；否则主界面
 struct AppRoot: View {
     @Environment(AppModel.self) private var appModel
-    @State private var showingProfileSelect = false
+    /// 诊断钩子：TYPINGLAND_DIAG_PROFILE=1 强制落在档案选择页（吉祥物等视觉回归截图用）
+    @State private var showingProfileSelect = AppRoot.startsOnProfileSelect
+
+    private static var startsOnProfileSelect: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PROFILE"] == "1"
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         Group {
@@ -23,7 +32,9 @@ struct AppRoot: View {
         #if DEBUG
         // 诊断钩子：TYPINGLAND_DIAG=1 启动时 2 秒后自截窗口到 /tmp/typingland_self.png，
         // 4 秒后再截一张到 /tmp/typingland_self2.png（世界地图此时已滚到底部，
-        // 用于验证外部词汇包世界）；应用截自己的窗口不需要屏幕录制权限。
+        // 用于验证外部词汇包世界）；10 秒第三拍配合 TYPINGLAND_DIAG_AUTOPLAY
+        // 截到结算层，14 秒第四拍截到「下一关」直达换关后的新练习场。
+        // 应用截自己的窗口不需要屏幕录制权限。
         // release 不参与编译：纯诊断用，也避免审核误会。
         .task {
             guard ProcessInfo.processInfo.environment["TYPINGLAND_DIAG"] == "1" else { return }
@@ -32,6 +43,10 @@ struct AppRoot: View {
             Self.captureSelf()
             try? await Task.sleep(for: .seconds(2))
             Self.captureSelf(to: "/tmp/typingland_self2.png")
+            try? await Task.sleep(for: .seconds(6))
+            Self.captureSelf(to: "/tmp/typingland_self3.png")
+            try? await Task.sleep(for: .seconds(4))
+            Self.captureSelf(to: "/tmp/typingland_self4.png")
         }
         #endif
     }
@@ -39,15 +54,23 @@ struct AppRoot: View {
 #if DEBUG
     static func captureSelf(to path: String = "/tmp/typingland_self.png") {
         // 离屏渲染内容视图（CGWindowListCreateImage 已在 macOS 14 废弃）；
-        // 自窗口截屏同样不需要屏幕录制权限
-        guard let window = NSApplication.shared.windows.first,
-              let contentView = window.contentView else { return }
-        let bounds = contentView.bounds
-        guard let rep = contentView.bitmapImageRepForCachingDisplay(in: bounds) else { return }
-        contentView.cacheDisplay(in: bounds, to: rep)
-        guard let png = rep.representation(using: .png, properties: [:]) else { return }
-        try? png.write(to: URL(fileURLWithPath: path))
-        Self.diagLog("自截完成: \(path) \(rep.pixelsWide)x\(rep.pixelsHigh)")
+        // 自窗口截屏同样不需要屏幕录制权限。
+        // cacheDisplay 只渲染单个 contentView，sheet 挂在独立窗口上：
+        // 主窗口保持原路径，其余可见窗口（结算层等）按 -w2/-w3 后缀一并截出
+        var index = 0
+        for window in NSApp.windows where window.isVisible {
+            guard let contentView = window.contentView else { continue }
+            let bounds = contentView.bounds
+            guard let rep = contentView.bitmapImageRepForCachingDisplay(in: bounds) else { continue }
+            contentView.cacheDisplay(in: bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else { continue }
+            let url = index == 0
+                ? URL(fileURLWithPath: path)
+                : URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-w\(index + 1).png"))
+            try? png.write(to: url)
+            Self.diagLog("自截完成: \(url.path) \(rep.pixelsWide)x\(rep.pixelsHigh)")
+            index += 1
+        }
     }
 
     /// 诊断输出走 stderr（无缓冲，nohup 重定向下 print 会丢日志）

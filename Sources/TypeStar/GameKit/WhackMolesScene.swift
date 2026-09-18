@@ -1,6 +1,6 @@
 import Foundation
 import SpriteKit
-import TypingLandCore
+import TypeStarCore
 
 /// 「打地鼠」：地鼠举着当前词从草地洞口弹出，打对一键锤子敲一下，
 /// 打完整词地鼠缩回洞里；打错地鼠左右扭动嘲笑。
@@ -11,11 +11,6 @@ final class WhackMolesScene: TypingGameScene {
     private var wordLabel = SKLabelNode(text: "")
     private var bubbleNode = SKShapeNode()
     private var hammerNode = SKNode()
-    /// 击破计数胶囊（裸数字没有语义，统一用「敲掉 N」）
-    private var scorePill = SKShapeNode()
-    private var scoreLabel = SKLabelNode(text: "敲掉 0")
-
-    private var caughtCount = 0
     private var currentHoleIndex = 1
 
     private var holePoints: [CGPoint] {
@@ -39,8 +34,6 @@ final class WhackMolesScene: TypingGameScene {
         layoutGround()
         layoutHoles()
         moleNode.position = holePoints[currentHoleIndex]
-        scorePill.position = CGPoint(x: 66, y: size.height - 42)
-        scoreLabel.position = scorePill.position
     }
 
     // MARK: 场景
@@ -48,19 +41,6 @@ final class WhackMolesScene: TypingGameScene {
     private func buildField() {
         layoutGround()
         layoutHoles()
-
-        // 击破计数：胶囊底 + 带标签文字（与武士刀「击破 N」同一套表达）
-        let (pill, label) = makeScorePill(label: "敲掉",
-                                          fill: SKColor(red: 0.96, green: 0.99, blue: 0.92, alpha: 0.9),
-                                          border: SKColor(red: 0.45, green: 0.62, blue: 0.30, alpha: 1),
-                                          textColor: SKColor(red: 0.25, green: 0.35, blue: 0.15, alpha: 1))
-        scorePill = pill
-        scoreLabel = label
-        scorePill.position = CGPoint(x: 66, y: size.height - 42)
-        scorePill.name = "score"
-        addChild(scorePill)
-        scoreLabel.position = scorePill.position
-        addChild(scoreLabel)
     }
 
     /// 草地：全宽 + 底部锚定（中心在 0.28h、高 0.56h → 恰好铺满下沿到 0.56h），放大 20% 防边缘露缝
@@ -124,11 +104,11 @@ final class WhackMolesScene: TypingGameScene {
             moleNode.addChild(whisker)
         }
 
-        // 词气泡（挂在头顶）
+        // 词气泡（挂在头顶，暗色背景确保白字/绿字/琥珀字均高对比度清晰可见）
         bubbleNode = SKShapeNode(rectOf: CGSize(width: 190, height: 48), cornerRadius: 14)
-        bubbleNode.fillColor = .white
-        bubbleNode.strokeColor = SKColor(red: 0.80, green: 0.80, blue: 0.82, alpha: 1)
-        bubbleNode.lineWidth = 2
+        bubbleNode.fillColor = SKColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 0.92)
+        bubbleNode.strokeColor = SKColor(white: 1.0, alpha: 0.28)
+        bubbleNode.lineWidth = 1.5
         bubbleNode.position = CGPoint(x: 0, y: 92)
         bubbleNode.zPosition = 5
         moleNode.addChild(bubbleNode)
@@ -169,7 +149,6 @@ final class WhackMolesScene: TypingGameScene {
     var moleHiddenForTest: Bool { moleNode.isHidden }
     var moleAlphaForTest: CGFloat { moleNode.alpha }
     var moleScaleForTest: CGFloat { moleNode.xScale }
-    var scoreTextForTest: String { scoreLabel.text ?? "?" }
     /// 节点动作推进探针（离屏渲染器验证用）
     func runNodeWaitProbe(_ done: @escaping () -> Void) {
         probeDone = done
@@ -183,8 +162,6 @@ final class WhackMolesScene: TypingGameScene {
 
 
     override func resetGame() {
-        caughtCount = 0
-        scoreLabel.text = "敲掉 0"
         moleNode.isHidden = true
     }
 
@@ -206,6 +183,8 @@ final class WhackMolesScene: TypingGameScene {
             moleNode.run(rise)
             dirtPuff(at: CGPoint(x: moleNode.position.x, y: moleNode.position.y - 6))
         }
+        let bubbleW = max(190, CGFloat(unit.count) * 16 + 36)
+        bubbleNode.path = CGPath(roundedRect: CGRect(x: -bubbleW/2, y: -24, width: bubbleW, height: 48), cornerWidth: 14, cornerHeight: 14, transform: nil)
         wordLabel.attributedText = styled(unit: unit, typed: typed,
                                           fontSize: unit.count > 10 ? 20 : 26)
     }
@@ -257,8 +236,6 @@ final class WhackMolesScene: TypingGameScene {
     }
 
     override func onUnitCompleted() {
-        caughtCount += 1
-        scoreLabel.text = "敲掉 \(caughtCount)"
         burstStars(at: moleNode.position, count: 12)
         // 缩回表演交给一次性替身，真身立即隐藏。旧实现把 isHidden=true 挂在缩回
         // 动画的终点回调里，与延迟 0.35s 的新词弹出赛跑——真机上发生过终点回调

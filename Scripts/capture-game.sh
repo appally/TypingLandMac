@@ -4,7 +4,7 @@
 #   gameId: appleCatch | whackMoles | sword | balloons | plain
 # 说明：
 #   - 用改名副本启动，避免与正在运行的正式 App（LaunchServices 同名注册）抢窗口
-#   - 轮询窗口标题确认已推入练习页（主界面标题是 "Typing Land"，练习页是课时名），
+#   - 轮询窗口标题确认已推入练习页（主界面标题是 "打字星球"，练习页是课时名），
 #     偶发推入失败（上一实例未死透时新进程被合并）自动重试一次
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,17 +27,17 @@ done
 launch_diag() {
   # 注意：不能放进 $( ) 取 PID——后台进程会继承替换体的 stdout 管道，
   # 命令替换要等 App 退出才返回（等于永远卡住）。直接在主 shell 启动，用 $! 取 PID。
-  cp ".build/debug/TypingLand" "/tmp/TypingLandDiag"
-  cp -R ".build/debug/TypingLandMac_TypingLandCore.bundle" /tmp/
+  cp ".build/debug/TypeStar" "/tmp/TypeStarDiag"
+  cp -R ".build/debug/TypeStarMac_TypeStarCore.bundle" /tmp/
   TYPINGLAND_DIAG_PUSH=practice \
 TYPINGLAND_DIAG_GAME="$GAME" \
 TYPINGLAND_DIAG_AUTOPLAY=fast \
 TYPINGLAND_DIAG_WINDOW=1280x860 \
-  /tmp/TypingLandDiag >/tmp/typingland-diag.log 2>&1 &
+  /tmp/TypeStarDiag >/tmp/typestar-diag.log 2>&1 &
 }
 
 # 上一轮诊断实例必须死透，否则新进程会被合并进旧实例（环境变量全被忽略）
-pkill -9 -f "/tmp/TypingLandDiag" 2>/dev/null || true
+pkill -9 -f "/tmp/TypeStarDiag" 2>/dev/null || true
 sleep 0.5
 
 # 显示器睡着时截图全是黑图：先 -u 唤醒，再 -d 全程压住睡眠（退出时释放）
@@ -55,7 +55,7 @@ for attempt in 1 2; do
     READOUT=$(build/diag/wintitle "$APP_PID" | head -1)
     WINID=${READOUT%% *}
     TITLE=${READOUT#* }
-    if [ -n "$TITLE" ] && [ "$TITLE" != "Typing Land" ]; then break 2; fi
+    if [ -n "$TITLE" ] && [ "$TITLE" != "打字星球" ]; then break 2; fi
     sleep 0.2
   done
   echo "   … 推入失败（标题: ${TITLE:-无}），重试第 $attempt 次" >&2
@@ -64,7 +64,7 @@ for attempt in 1 2; do
   launch_diag
   APP_PID=$!
 done
-if [ -z "${TITLE:-}" ] || [ "$TITLE" = "Typing Land" ]; then
+if [ -z "${TITLE:-}" ] || [ "$TITLE" = "打字星球" ]; then
   echo "!! 两次都未能推入练习场" >&2
   exit 1
 fi

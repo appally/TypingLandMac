@@ -1,30 +1,27 @@
 import Foundation
 import SpriteKit
-import TypingLandCore
+import TypeStarCore
 
 /// 小游戏场景基类：固定「引擎事件 → 游戏表现」的模板流程，子类只写表现钩子。
 ///
 /// 事件语义（由练习场调用 `handle(result:engine:)`）：
 /// - `.correct`          → `renderUnit(进度+1)` + `onCorrect()`
 /// - `.wrong`            → `onWrong()`
-/// - `.unitCompleted`    → `onUnitCompleted()` + 延迟 `unitAdvanceDelay` 后 `renderUnit(新词)`
+/// - `.unitCompleted`    → `onUnitCompleted()`（真身立即隐藏）+ 同步 `renderUnit(新词)`
 /// - `.sessionCompleted` → `onUnitCompleted()` + `onSessionCompleted()` + 通用庆祝
+///
+/// 状态机是全同步的：任何角色可见性都在事件处理的当帧确定，绝不允许
+/// 「延迟回调再补状态」——历史上 SKAction.wait / 墙钟 Task 两种延迟载体都在
+/// 真机上翻过车（渲染循环停跳 / 主线程饥饿导致换词永不发生，地鼠消失）。
+/// 出场节拍改由一次性替身（幽灵地鼠/落篮苹果/碎片/斩半身）承载，与状态无关。
 class TypingGameScene: SKScene {
 
-    /// 当前单元 id（用于检测换词）
-    var currentUnitID = ""
+    /// 最后渲染的单元下标（用于检测换词）。绝不能用词文本判断——课程里
+    /// 连续单元内容相同很常见（如 F·J 课的 fj,fj,ff…），按文本对比会把
+    /// "新词"误判成"同一词"，藏下去的地鼠就再也不弹出（真机丢地鼠根因）
+    var lastRenderedUnitIndex = -1
     /// 终局后不再响应事件
     var finished = false
-
-    /// 单元完成动画的换词延迟（落篮/爆裂等表演时间），子类可覆盖
-    var unitAdvanceDelay: TimeInterval { 0.35 }
-
-    /// 延迟换词任务（墙钟 Task）。旧实现用 SKAction.wait 承载这个状态转换：
-    /// 它依赖渲染循环推进，SKView 因遮挡冻结、App Nap、机器高负载（真机见过
-    /// 音频 HAL "skipping cycle due to overload"）停跳时，换词永不发生——
-    /// 地鼠藏下去就再也不出来（用户实机复现的丢地鼠 bug）。墙钟 Task 与渲染
-    /// 无关；bootstrap 时显式取消，旧引擎的词不会渲染进新一局。
-    private var pendingUnitApply: Task<Void, Never>?
 
     override init(size: CGSize) {
         super.init(size: size)
@@ -46,7 +43,7 @@ class TypingGameScene: SKScene {
             onWrong()
         case .unitCompleted:
             onUnitCompleted()
-            renderCurrent(engine, delay: unitAdvanceDelay)
+            renderCurrent(engine)
         case .sessionCompleted:
             onUnitCompleted()
             finished = true
@@ -58,10 +55,7 @@ class TypingGameScene: SKScene {
     /// 开局 / 重开
     final func bootstrap(engine: TypingEngine) {
         finished = false
-        currentUnitID = ""
-        // 墙钟换词任务必须显式取消：它是闭包捕获的旧引擎，留着会把旧词渲染进新局
-        pendingUnitApply?.cancel()
-        pendingUnitApply = nil
+        lastRenderedUnitIndex = -1
         // 清掉上一局残留的表演动作，避免旧引擎状态覆盖新一局显示
         removeAllActions()
         // removeAllActions 只作用于场景自身，管不到子节点：通关横幅只做淡入、
@@ -71,32 +65,16 @@ class TypingGameScene: SKScene {
         renderCurrent(engine)
     }
 
-    final func renderCurrent(_ engine: TypingEngine, delay: TimeInterval = 0) {
-        // 注意：延迟闭包执行时必须重读引擎状态，否则换词动画期间玩家已打出的
-        // 新前缀会被过期快照覆盖（显示回退、重复入场动画）。
-        let apply = { [weak self] in
-            guard let self, let unit = engine.currentUnit, !unit.isEmpty else { return }
-            let typed = engine.charIndex
-            let isNew = unit != self.currentUnitID
-            self.currentUnitID = unit
-            self.renderUnit(unit, typed: typed, isNew: isNew)
-        }
-        if delay > 0 {
-            // 同一帧内连过多词时（单字符课 + 快速连打）只保留最后一次换词，
-            // 中间词从未展示过，没必要逐个补演
-            pendingUnitApply?.cancel()
-            pendingUnitApply = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
-                guard !Task.isCancelled else { return }
-                // SKNode 只能在主线程碰；handle 的所有调用方（SwiftUI 事件）都在主线程
-                await MainActor.run {
-                    guard !Task.isCancelled else { return }
-                    apply()
-                }
-            }
-        } else {
-            apply()
-        }
+    /// 同步把引擎当前状态刷到场景。调用时机：开局、每次按键事件。
+    /// 注意闭包内重读引擎状态，不能用事件时刻的快照（同帧可能已推进）。
+    final func renderCurrent(_ engine: TypingEngine) {
+        guard let unit = engine.currentUnit, !unit.isEmpty else { return }
+        let typed = engine.charIndex
+        // 换词判断按单元下标：连续单元内容相同（fj,fj,…）也必须视为新词，
+        // 否则词完成后藏下的角色永不重新出现
+        let isNew = engine.unitIndex != lastRenderedUnitIndex
+        lastRenderedUnitIndex = engine.unitIndex
+        renderUnit(unit, typed: typed, isNew: isNew)
     }
 
     // MARK: 子类钩子（表现层）

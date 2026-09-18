@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 make-vocab-pack.py — 把 kajweb/dict（不背单词词书导出）的词书转换成
-TypingLand「词书馆」词汇包（隐藏世界），写入 App Support。
+打字星球「词书馆」词汇包（隐藏世界），写入 App Support。
 
 用法：
     python3 Scripts/make-vocab-pack.py                    # 试点书单（四级/考研/雅思）
@@ -309,7 +309,7 @@ def install_targets(out_dir: Path | None) -> list[Path]:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="生成 TypingLand 词书馆词汇包")
+    ap = argparse.ArgumentParser(description="生成打字星球词书馆词汇包")
     ap.add_argument("--book", nargs="*", default=None, metavar="KEY",
                     help=f"指定词书 key（可选：{' '.join(BOOKS)}）")
     ap.add_argument("--all", action="store_true", help="生成全部词书")
@@ -341,7 +341,7 @@ def main():
         world_id = BOOKS[key][3]
         print(f"    → {key}.json（{len(data) // 1024} KB，"
               f"world {world_id}，stage {world_id * 1000 + 1} 起）")
-    print("✅ 完成。启动（或重启）TypingLand →「词书馆」即可看到词书。")
+    print("✅ 完成。启动（或重启）打字星球 →「词书馆」即可看到词书。")
 
 
 if __name__ == "__main__":

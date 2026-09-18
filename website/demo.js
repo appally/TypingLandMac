@@ -1,4 +1,4 @@
-/* Typing Land 宣传页 · 「打地鼠」试玩 + 页面小交互
+/* 打字星球 TypeStar 宣传页 · 「打地鼠」试玩 + 页面小交互
    机制复刻应用内 WhackMolesScene：一只地鼠举着当前词，逐键打对后缩回洞里；
    连击升调音效思路复刻 SoundEngine（程序化合成，无音频文件）。 */
 (function () {
@@ -14,22 +14,9 @@
 
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // ---------- 页面小交互：徽章跑马灯复制 + 滚动浮现 ----------
+  // ---------- 页面小交互：徽章跑马灯复制（浮现动画由 CSS 滚动驱动实现） ----------
   var track = document.getElementById("badge-track");
   if (track) track.innerHTML += track.innerHTML;
-
-  var revealEls = document.querySelectorAll("[data-reveal]");
-  if ("IntersectionObserver" in window && !reduceMotion) {
-    // threshold 0：高个子元素（整块卡片高于视口）也能可靠触发
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
-      });
-    }, { threshold: 0, rootMargin: "0px 0px -36px 0px" });
-    revealEls.forEach(function (el) { io.observe(el); });
-  } else {
-    revealEls.forEach(function (el) { el.classList.add("in"); });
-  }
 
   // ---------- Demo ----------
   var holesEl = document.getElementById("demo-holes");

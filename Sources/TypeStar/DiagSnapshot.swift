@@ -2,7 +2,7 @@
 import AppKit
 import Metal
 import SpriteKit
-import TypingLandCore
+import TypeStarCore
 
 /// 无头视觉回归快照（DEBUG 专用）：不依赖屏幕/窗口/锁屏状态，用 SKRenderer 把
 /// 各游戏场景离屏渲染成 PNG。截屏 API 在屏幕睡眠/锁定时会拿到黑图或锁屏壁纸，
@@ -25,7 +25,7 @@ enum DiagSnapshot {
         let out = ProcessInfo.processInfo.environment["TYPINGLAND_SNAP_OUT"]
             ?? "build/diag/snapshots"
         try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-        let units = ["sunflower", "duck", "pond", "mint", "tree"]
+        let units = ["sunflower", "duck", "duck", "mint", "tree"]
         for raw in spec.split(separator: ",") {
             let game = GameKind(id: String(raw))
             guard game != .plain, let scene = game.makeScene() else { continue }
@@ -44,13 +44,12 @@ enum DiagSnapshot {
             print("[stress] 未知游戏 \(gameId)")
             return
         }
-        let units = ["fj", "ff", "jj", "fjf", "ffj", "jjf", "fjj", "fjfj"]
+        let units = ["fj", "fj", "fj", "ff", "ff", "jj", "fjf", "fjf"]
         let engine = TypingEngine(units: units, goals: StageGoals(), mode: .blockOnError)
         scene.bootstrap(engine: engine)
 
         var time: TimeInterval = 0
-        guard let device = MTLCreateSystemDefaultDevice(),
-              let queue = device.makeCommandQueue() else { return }
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
         let renderer = SKRenderer(device: device)
         renderer.scene = scene
 
@@ -119,7 +118,7 @@ enum DiagSnapshot {
         tick(0.3)
         checkVisible("boot")
 
-        var rhythm: [TimeInterval] = [0.35, 0.08, 0.4, 0.12, 0.6, 0.1, 0.3, 0.09, 0.5, 0.15]
+        let rhythm: [TimeInterval] = [0.35, 0.08, 0.4, 0.12, 0.6, 0.1, 0.3, 0.09, 0.5, 0.15]
         var ri = 0
         var wrongCooldown = 0
         outer: for (ui, unit) in units.enumerated() {
@@ -213,7 +212,7 @@ enum DiagSnapshot {
             handle(engine.input(ch), engine: engine, scene: scene)
             pump(0.11)
         }
-        pump(scene.unitAdvanceDelay + 0.3)
+        pump(0.3)   // 全同步状态机：换词当帧已完成，这里只给出场动画留点时间
         writePNG(renderer: renderer, game: game, tag: "3-done", out: out)
     }
 

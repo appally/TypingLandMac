@@ -1,5 +1,5 @@
 import SwiftUI
-import TypingLandCore
+import TypeStarCore
 
 /// 多邻国式学习路径：章节横幅 + 星星进度行 + 平滑蜿蜒节点路径 + 当前关脉冲光环 + START 气泡。
 /// （课程 JSON 里的 x/y 坐标保留作兼容，此视图按节点序号计算蜿蜒槽位。）
@@ -56,12 +56,16 @@ struct WorldMapView: View {
                 .onKeyPress { press in
                     handleMapKey(press, proxy: proxy)
                 }
-                // 诊断模式：1.5 秒后滚到最后一个世界，配合 AppRoot 的第二张自截
+                // 诊断模式：1.5 秒后滚动定位（默认滚到最后一个世界，配合 AppRoot 的第二张自截；
+                // TYPINGLAND_DIAG_MAP=current 改为滚到当前关，截"进行中"的地图视觉）
                 .task {
-                    guard ProcessInfo.processInfo.environment["TYPINGLAND_DIAG"] == "1",
-                          let last = appModel.curriculum.visibleWorlds.last else { return }
+                    guard ProcessInfo.processInfo.environment["TYPINGLAND_DIAG"] == "1" else { return }
                     try? await Task.sleep(for: .seconds(1.5))
-                    proxy.scrollTo(last.id, anchor: .bottom)
+                    if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_MAP"] == "current" {
+                        if let id = currentStageId { proxy.scrollTo("stage-\(id)", anchor: .center) }
+                    } else if let last = appModel.curriculum.visibleWorlds.last {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    }
                 }
                 #if DEBUG
                 // 诊断钩子：TYPINGLAND_DIAG_PUSH=stage 直达当前关详情；=practice 直达该关
@@ -90,7 +94,7 @@ struct WorldMapView: View {
                         units: appModel.curriculum.makeUnits(for: lesson),
                         goals: appModel.curriculum.resolvedGoals(for: stage),
                         stageId: stage.id, game: game, mode: mode,
-                        profileId: appModel.current?.id)))
+                        profileId: appModel.current?.id, lessonId: lesson.id)))
                 }
                 #endif
                 .onAppear {
@@ -113,6 +117,9 @@ struct WorldMapView: View {
                         }
                     }
                 }
+                .onChange(of: appModel.tabResetTick["map"]) { _, _ in
+                    path.removeAll()
+                }
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .stage(let id):
@@ -131,7 +138,12 @@ struct WorldMapView: View {
 
     @ViewBuilder
     private func practiceView(_ plan: SessionPlan) -> some View {
-        PracticeView(plan: plan) { result, diagnostics in
+        let next = appModel.nextStagePlan(after: plan)
+        // .id：直达下一关时强制重建练习场（引擎/场景/计时全部随新计划重来），
+        // 防止同一路径槽位复用旧局 @State
+        PracticeView(plan: plan,
+                     nextLabel: next.map { $0.stageId == plan.stageId ? "下一课" : "下一关" },
+                     onNext: next.map { n in { path[path.count - 1] = .practice(n) } }) { result, diagnostics in
             if let stageId = plan.stageId {
                 appModel.record(result, stageId: stageId, diagnostics: diagnostics,
                                 forProfile: plan.profileId)
@@ -140,6 +152,7 @@ struct WorldMapView: View {
                                     forProfile: plan.profileId)
             }
         }
+        .id(plan.id)
     }
 
     // MARK: 新玩家引导（第一次进入且尚未拿星时显示）
@@ -150,9 +163,10 @@ struct WorldMapView: View {
            profile.sessionHistory.isEmpty,
            profile.stageStars.values.allSatisfy({ $0 == 0 }) {
             HStack(spacing: 14) {
-                Text("👋").font(.system(size: 34))
+                StarMascotView(expression: .gentle)
+                    .frame(width: 46, height: 46)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("欢迎来到 Typing Land！")
+                    Text("欢迎来到打字星球！")
                         .font(.system(size: 16, weight: .heavy, design: .rounded))
                         .foregroundStyle(Duo.text)
                     Text("点击地图上的绿色圆钮开始第一关，打字时跟着下方键盘亮起的键位敲就好。")
@@ -219,7 +233,7 @@ struct WorldMapView: View {
                     proxy.scrollTo("stage-\(id)", anchor: .center)
                 }
             } label: {
-                Image(systemName: "play.fill")
+                Image(systemName: "location.fill")
                     .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 50, height: 50)
@@ -232,7 +246,8 @@ struct WorldMapView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("回到当前关卡")
+            .cursor(.pointingHand)
+            .help("定位到当前关卡")
             .padding(24)
         }
     }
@@ -507,11 +522,15 @@ struct PathNodeView: View {
             .animation(.easeOut(duration: 0.15), value: isKeyboardFocused)
 
             HStack(spacing: 2) {
-                ForEach(0..<3, id: \.self) { i in
-                    // 锁定关的空星用更深的灰，避免灰叠灰看不清
-                    Image(systemName: i < stars ? "star.fill" : "star")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(i < stars ? Duo.yellow : (isUnlocked ? Duo.border : Duo.lockedIcon))
+                if isUnlocked {
+                    ForEach(0..<3, id: \.self) { i in
+                        Image(systemName: i < stars ? "star.fill" : "star")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(i < stars ? Duo.yellow : Duo.border)
+                    }
+                } else {
+                    // 锁定关不画星：一排空星 × 9 关全是灰噪点，锁 ICON 已经说明状态
+                    Color.clear.frame(height: 9)
                 }
             }
         }

@@ -1,5 +1,5 @@
 import SwiftUI
-import TypingLandCore
+import TypeStarCore
 
 /// 掌握度分级 → 界面色/文案（热力图小圆点 + 图例共用）
 extension MasteryLevel {
@@ -39,8 +39,9 @@ struct KeyboardView: View {
 
     /// 键间距；键帽基准尺寸由卡片宽度反推（1u = 一个字母键宽）
     private let gap: CGFloat = 6
-    /// 键帽尺寸上下限：窄窗口不挤成一团，宽窗口不无限膨胀
-    private static let unitRange: ClosedRange<CGFloat> = 34...54
+    /// 键帽尺寸上下限：窄窗口不挤成一团，宽窗口不无限膨胀；
+    /// 上限给大些——键帽是这个应用的核心教具，桌面大窗口下越大越好认
+    private static let unitRange: ClosedRange<CGFloat> = 34...60
 
     @State private var flashKey: KeyDef?
     @State private var flashCorrect = true

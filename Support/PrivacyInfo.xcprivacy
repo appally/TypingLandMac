@@ -9,7 +9,9 @@
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
-	<!-- required-reason API 声明：UserDefaults 用于键盘布局/静音/标签页等本机偏好（CA92.1） -->
+	<!-- required-reason API 声明：UserDefaults 用于键盘布局/静音/标签页等本机偏好（CA92.1）；
+	     Active keyboards 覆盖 PracticeView 输入法检测的 TISCopyCurrentKeyboardInputSource /
+	     TISGetInputSourceProperty（3ECB.1，屏上键盘视图正确显示），漏报会上传时触发 ITMS-91053 -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
@@ -18,6 +20,14 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryActiveKeyboards</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>3ECB.1</string>
 			</array>
 		</dict>
 	</array>

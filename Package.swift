@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "TypingLandMac",
+    name: "TypeStarMac",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "TypingLandCore", targets: ["TypingLandCore"]),
-        .executable(name: "TypingLand", targets: ["TypingLand"]),
+        .library(name: "TypeStarCore", targets: ["TypeStarCore"]),
+        .executable(name: "TypeStar", targets: ["TypeStar"]),
     ],
     targets: [
         // 纯逻辑层：打字引擎、数据模型、课程数据。不依赖任何 UI 框架，可完整单测。
         .target(
-            name: "TypingLandCore",
+            name: "TypeStarCore",
             resources: [
                 .process("KeyboardLayouts"),
                 .process("Curriculum"),
@@ -19,17 +19,17 @@ let package = Package(
         ),
         // 应用层：SwiftUI 界面 + SpriteKit 游戏宿主（M3 起加入）。
         .executableTarget(
-            name: "TypingLand",
-            dependencies: ["TypingLandCore"]
+            name: "TypeStar",
+            dependencies: ["TypeStarCore"]
         ),
         // CLT 无 XCTest 期间的零依赖测试执行器（装好 Xcode 后改用 swift test）。
         .executableTarget(
-            name: "TypingLandCoreSpec",
-            dependencies: ["TypingLandCore"]
+            name: "TypeStarCoreSpec",
+            dependencies: ["TypeStarCore"]
         ),
         .testTarget(
-            name: "TypingLandCoreTests",
-            dependencies: ["TypingLandCore"]
+            name: "TypeStarCoreTests",
+            dependencies: ["TypeStarCore"]
         ),
     ],
     swiftLanguageModes: [.v5]

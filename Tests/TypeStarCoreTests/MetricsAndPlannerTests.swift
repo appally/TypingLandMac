@@ -1,5 +1,5 @@
 import XCTest
-@testable import TypingLandCore
+@testable import TypeStarCore
 
 final class MetricsAndPlannerTests: XCTestCase {
 

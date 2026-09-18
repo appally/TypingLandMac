@@ -1,6 +1,6 @@
 import Foundation
 import SpriteKit
-import TypingLandCore
+import TypeStarCore
 
 /// 「接苹果」：当前词挂在树梢的苹果上，打对一键词变绿一分，
 /// 打完整词苹果落入篮子；打错苹果抖动变红。
@@ -8,6 +8,7 @@ final class AppleCatchScene: TypingGameScene {
 
     private let caughtLabel = SKLabelNode(text: "0")
     private var appleLabel = SKLabelNode(text: "")
+    private var applePill = SKShapeNode()
     private var appleBody = SKShapeNode()
     private var appleNode = SKNode()
     private var basketNode = SKNode()
@@ -143,6 +144,14 @@ final class AppleCatchScene: TypingGameScene {
         leaf.position = CGPoint(x: 14, y: 48)
         appleNode.addChild(leaf)
 
+        applePill = SKShapeNode(rectOf: CGSize(width: 80, height: 32), cornerRadius: 12)
+        applePill.fillColor = SKColor(red: 0.12, green: 0.05, blue: 0.05, alpha: 0.65)
+        applePill.strokeColor = SKColor(white: 1.0, alpha: 0.22)
+        applePill.lineWidth = 1
+        applePill.position = CGPoint(x: 0, y: 0)
+        applePill.zPosition = 0.9
+        appleNode.addChild(applePill)
+
         appleLabel.fontName = "HelveticaNeue-Bold"
         appleLabel.fontColor = .white
         appleLabel.verticalAlignmentMode = .center
@@ -161,6 +170,7 @@ final class AppleCatchScene: TypingGameScene {
     }
 
     // MARK: 表现钩子
+
 
     #if DEBUG
     var appleHiddenForTest: Bool { appleNode.isHidden }
@@ -188,6 +198,8 @@ final class AppleCatchScene: TypingGameScene {
         // 字号按词长收缩：40pt 半径的圆面只装得下这么多字，例句课时一味用大字号
         // 会溢出圆面落到天上；同时加深色描边，字溢出苹果边缘也保持可读
         let fontSize: CGFloat = unit.count > 16 ? 13 : (unit.count > 12 ? 16 : (unit.count > 7 ? 21 : 28))
+        let pillW = max(76, CGFloat(unit.count) * (fontSize * 0.62) + 22)
+        applePill.path = CGPath(roundedRect: CGRect(x: -pillW/2, y: -16, width: pillW, height: 32), cornerWidth: 12, cornerHeight: 12, transform: nil)
         appleLabel.attributedText = outlined(styled(unit: unit, typed: typed, fontSize: fontSize))
     }
 
@@ -229,7 +241,9 @@ final class AppleCatchScene: TypingGameScene {
 
     override func onUnitCompleted() {
         caughtCount += 1
-        // 立即隐藏真实苹果，避免与 0.35s 后的新词入场动画竞态（延迟隐藏会把刚出现的新苹果藏掉）
+        // 计数立即更新（状态不能等动画）；星星是纯装饰，可留在动画时钟
+        caughtLabel.text = "\(caughtCount)"
+        // 立即隐藏真实苹果，新词的苹果同步弹出（全同步状态机）
         appleNode.isHidden = true
         // 复制一颗苹果做落篮动画
         let ghost = SKNode()
@@ -241,14 +255,16 @@ final class AppleCatchScene: TypingGameScene {
         ghost.zPosition = -1
         addChild(ghost)
 
+        // easeOut：替身快速离开弹出点，给同步弹出的新苹果让位（easeIn 会在原地
+        // 磨蹭，和新苹果叠在一起）
         let move = SKAction.move(to: basketPoint, duration: 0.4)
-        move.timingMode = .easeIn
+        move.timingMode = .easeOut
         ghost.run(.group([move, .scale(to: 0.45, duration: 0.4),
                           .sequence([.wait(forDuration: 0.38), .removeFromParent()])]))
 
+        // 纯装饰：星星在替身落篮时迸发（动画时钟停了只是没有星星，不影响状态）
         run(.wait(forDuration: 0.38)) { [weak self] in
             guard let self else { return }
-            caughtLabel.text = "\(caughtCount)"
             burstStars(at: basketPoint)
         }
     }

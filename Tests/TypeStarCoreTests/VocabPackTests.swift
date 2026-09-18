@@ -1,7 +1,7 @@
 import XCTest
-@testable import TypingLandCore
+@testable import TypeStarCore
 
-/// 外部词汇包叠加加载（与 TypingLandCoreSpec 的"外部词汇包"一节等价）
+/// 外部词汇包叠加加载（与 TypeStarCoreSpec 的"外部词汇包"一节等价）
 final class VocabPackTests: XCTestCase {
 
     private func tmpDir() -> URL {

@@ -1,6 +1,6 @@
 import Foundation
 import SpriteKit
-import TypingLandCore
+import TypeStarCore
 
 /// 「武士刀」：道场决斗。敌人举着当前词从右侧逼近，打对一键英雄挥刀斩击、
 /// 敌人挨闪白光被逼退；打完整词敌人被斩成两半；打错敌人突进一步（压迫感）。
@@ -17,6 +17,7 @@ final class SwordScene: TypingGameScene {
     private var enemyNode = SKNode()       // 锚点：脚底中心（移动/突进）
     private var enemyInner = SKNode()      // 待机浮动载体
     private var enemyBody = SKShapeNode()
+    private var enemyPill = SKShapeNode()
     private var enemyLabel = SKLabelNode(text: "")
 
     // 布景
@@ -502,6 +503,14 @@ final class SwordScene: TypingGameScene {
             enemyInner.addChild(fang)
         }
 
+        enemyPill = SKShapeNode(rectOf: CGSize(width: 90, height: 34), cornerRadius: 12)
+        enemyPill.fillColor = SKColor(red: 0.10, green: 0.08, blue: 0.12, alpha: 0.65)
+        enemyPill.strokeColor = SKColor(white: 1.0, alpha: 0.22)
+        enemyPill.lineWidth = 1
+        enemyPill.position = CGPoint(x: 0, y: 32)
+        enemyPill.zPosition = 1.9
+        enemyInner.addChild(enemyPill)
+
         enemyLabel.fontName = "HelveticaNeue-Bold"
         enemyLabel.fontColor = .white
         enemyLabel.verticalAlignmentMode = .center
@@ -524,6 +533,7 @@ final class SwordScene: TypingGameScene {
     }
 
     // MARK: 表现钩子
+
 
     #if DEBUG
     var enemyHiddenForTest: Bool { enemyNode.isHidden }
@@ -557,6 +567,8 @@ final class SwordScene: TypingGameScene {
             enemyNode.run(.sequence([slide, settle]), withKey: "enter")
         }
         let size: CGFloat = unit.count > 12 ? 19 : (unit.count > 8 ? 22 : 26)
+        let pillW = max(86, CGFloat(unit.count) * (size * 0.62) + 24)
+        enemyPill.path = CGPath(roundedRect: CGRect(x: -pillW/2, y: -17, width: pillW, height: 34), cornerWidth: 12, cornerHeight: 12, transform: nil)
         enemyLabel.attributedText = Self.outlined(styled(unit: unit, typed: typed, fontSize: size))
         // 敌人随进度被逼退
         let retreat = enemyHomeX + CGFloat(typed) * 4

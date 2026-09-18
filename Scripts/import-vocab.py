@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 import-vocab.py — 把 kajweb/dict（不背单词词书导出）的人教版小学英语词书
-转换成 TypingLand 词汇包，写入 App Support，由 CurriculumStore 启动时叠加。
+转换成打字星球（TypeStar）词汇包，写入 App Support，由 CurriculumStore 启动时叠加。
 
 用法：
     python3 Scripts/import-vocab.py                 # 下载 + 转换 + 安装
@@ -174,7 +174,7 @@ def build_pack(cache_dir: Path) -> dict:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="导入人教版小学词书为 TypingLand 词汇包")
+    ap = argparse.ArgumentParser(description="导入人教版小学词书为打字星球词汇包")
     ap.add_argument("--out", type=Path, default=None,
                     help="输出目录（默认 App Support/TypingLandMac/VocabPacks）")
     ap.add_argument("--cache", type=Path, default=None,
@@ -192,7 +192,7 @@ def main():
     dest = out_dir / "pep-primary.json"
     dest.write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"✅ 已写入 {dest}（{dest.stat().st_size // 1024} KB）")
-    print("   启动 TypingLand 后世界地图会出现“词汇大陆”。")
+    print("   启动打字星球后世界地图会出现“词汇大陆”。")
 
 
 if __name__ == "__main__":

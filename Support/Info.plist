@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>Typing Land</string>
+	<string>打字星球</string>
 	<key>CFBundleDisplayName</key>
-	<string>Typing Land</string>
+	<string>打字星球</string>
 	<key>CFBundleIdentifier</key>
 	<string>pro.toai.typing</string>
 	<!-- 本地化区域：应用界面为简体中文 -->
@@ -18,7 +18,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleExecutable</key>
-	<string>TypingLand</string>
+	<string>TypeStar</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -38,9 +38,9 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2026 Typing Land. All rights reserved.</string>
+	<string>Copyright © 2026 打字星球 TypeStar. All rights reserved.</string>
 	<!-- 隐私政策页（App Store Connect 提交必填）：应用内"关于"区会显示链接 -->
-	<key>TypingLandPrivacyPolicyURL</key>
+	<key>TypeStarPrivacyPolicyURL</key>
 	<string>https://typing.toai.pro</string>
 </dict>
 </plist>

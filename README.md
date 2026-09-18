@@ -1,7 +1,15 @@
-# Typing Land for macOS — 分发指南
+# 打字星球 TypeStar for macOS — 分发指南
 
 从 Android 版 Typing Land（Unity IL2CPP）重建的原生 Mac 打字教学游戏。
 技术栈：SwiftUI + SpriteKit，macOS 14+。
+
+> **品牌名（2026-09 由 Typing Land 更名）**：中文「打字星球」，英文 **TypeStar**。
+> 工程标识（SPM/XcodeGen 产品与目标名、可执行名、bundle 文件名 `TypeStar.app`）已同步改为
+> TypeStar；以下**数据兼容标识保持不变**，以保住用户存档、设置与签名分发配置：
+> Bundle ID `pro.toai.typing`、存档目录 `TypingLandMac`、缓存目录 `TypingLandVocab`、
+> UserDefaults 键前缀 `TypingLand.*`、隐私清单 Info.plist 键 `TypeStarPrivacyPolicyURL`、
+> 诊断环境变量 `TYPINGLAND_*`。
+> 注意：`Scripts/capture-game.sh` 靠窗口标题判断推入状态，主界面标题为「打字星球」。
 
 ## 快速开始（开发）
 
@@ -9,9 +17,9 @@
 
 ```bash
 cd TypingLandMac
-swift run TypingLand            # 开发运行（包内有多个 executable，必须指名）
-swift run TypingLandCoreSpec    # 核心逻辑测试（24 用例）
-bash Scripts/build-app.sh       # 组装 build/TypingLand.app（release + adhoc 签名）
+swift run TypeStar              # 开发运行（包内有多个 executable，必须指名）
+swift run TypeStarCoreSpec      # 核心逻辑测试（24 用例）
+bash Scripts/build-app.sh       # 组装 build/TypeStar.app（release + adhoc 签名）
 ```
 
 - 不想敲命令：双击仓库根目录的 **`启动开发版.command`**
@@ -25,6 +33,9 @@ bash Scripts/build-app.sh       # 组装 build/TypingLand.app（release + adhoc 
 - **`Color(nsColor: NSColor(red:...))` 在 release（-O）构建下会失效**：
   窗口回落到系统默认底色，深色模式下表现为“一片黑”（debug 正常，极难排查）。
   固定色一律用 SwiftUI 原生 `Color(red:green:blue:)`。见 `Theme.swift`。
+- **`NSGraphicsContext(bitmapImageRep:)` 是标准左下原点坐标系（非翻转）**：
+  旧 `make-icon.swift` 注释声称“翻转坐标系（左上原点）”是错的——对称图案画反了也看不出来。
+  现脚本开头用 `translate+scale` 统一翻成屏幕直觉坐标（y 向下），后续程序化绘制脚本请沿用该约定。
 - 诊断技巧：`TYPINGLAND_DIAG=1` 启动会在 2 秒后自截窗口到 `/tmp/typingland_self.png`，
   4 秒后再截一张 `/tmp/typingland_self2.png`（世界地图此时已滚到最后一个世界，
   用于验证外部词汇包）；课程加载摘要走 stderr（nohup 重定向下 print 会丢日志）。
@@ -85,10 +96,10 @@ python3 Scripts/make-vocab-pack.py --book cet43 gre3   # 指定书（key 见脚�
 
 ## 打包产物
 
-`bash Scripts/build-app.sh [release] [adhoc|devid|mas]` 产出 `build/TypingLand.app`：
+`bash Scripts/build-app.sh [release] [adhoc|devid|mas]` 产出 `build/TypeStar.app`：
 
-- `Contents/MacOS/TypingLand` — release 可执行文件（devid/mas 模式为 universal 双架构）
-- `Contents/Resources/TypingLandMac_TypingLandCore.bundle` — 键盘布局 / 课程 JSON
+- `Contents/MacOS/TypeStar` — release 可执行文件（devid/mas 模式为 universal 双架构）
+- `Contents/Resources/TypeStarMac_TypeStarCore.bundle` — 键盘布局 / 课程 JSON
 - `Contents/Resources/AppIcon.icns` — 由 `Scripts/make-icon.swift` 程序化绘制
 - `Contents/Resources/PrivacyInfo.xcprivacy` — 隐私清单（App Store 提交必需，
   声明 UserDefaults 等 required-reason API；无追踪、无数据收集）
@@ -129,13 +140,16 @@ NOTARY_PROFILE=TYPINGLAND_NOTARY bash Scripts/build-app.sh release devid
    （App Sandbox 勾选），生成描述文件放到 `Support/`，然后
    `bash Scripts/build-app.sh release mas`；上传用 Transporter 或
    `xcrun altool --upload-app`
-3. 沙盒注意：存档会迁到容器目录，`~/Library/Application Support` 下的外部词汇包
-   将不可读——MAS 版需改成 NSOpenPanel 选包拷入容器，或直接砍掉该功能
+3. 沙盒注意：存档会迁到容器目录（`~/Library/Application Support` 下的旧数据
+   MAS 版读不到，老用户用 设置 → 存档备份 导入迁移）；词包导入已走
+   NSOpenPanel 选包拷入容器（设置 →「词库」），MAS 沙盒版功能完整
    （第三方词书数据本就不许分发）
 4. 提交材料：隐私政策已部署 **https://typing.toai.pro**（Cloudflare Pages 项目
    `typing-land`，源文件 `website/`；`Support/Info.plist` 的
-   `TypingLandPrivacyPolicyURL` 已回填，应用内 设置 → 关于 可见链接）；
-   截图可用 goldie 生成 App Store 尺寸
+   `TypeStarPrivacyPolicyURL` 已回填，应用内 设置 → 关于 可见链接）；
+   App Store 截图已就绪：`build/appstore/*.png`（7 张 1280×800，真实窗口截图
+   合成品牌背景，`swift Scripts/make-appstore-shots.swift` 重新生成；
+   素材在 `build/appstore-raw/`，背景插画 `build/appstore-bg.png`）
 5. 内购用 StoreKit 2（单一买断解锁，对应原版 `typing_sword`），排行用 Game Center
 
 ## 分发路径 C：Xcode 图形化发布（推荐日常使用）
@@ -144,21 +158,21 @@ NOTARY_PROFILE=TYPINGLAND_NOTARY bash Scripts/build-app.sh release devid
 （`.gitignore` 已排除 `*.xcodeproj`，改了 `project.yml` 就重新生成）：
 
 ```bash
-xcodegen generate && open TypingLand.xcodeproj
+xcodegen generate && open TypeStar.xcodeproj
 ```
 
-工程结构：App target 直接编译 `Sources/TypingLand`，链接本地包 `TypingLandCore`
+工程结构：App target 直接编译 `Sources/TypeStar`，链接本地包 `TypeStarCore`
 （课程/键盘布局资源由 SPM 自动带出）；Info.plist / entitlements / 资产目录图标 /
 隐私清单全部接好，⌘U 跑 XCTest（62 用例），Product → Archive 走通。
 
 Xcode 发布步骤：
 
-1. 打开工程 → 选中 TypingLand target → **Signing & Capabilities** 勾选团队
+1. 打开工程 → 选中 TypeStar target → **Signing & Capabilities** 勾选团队
    （Developer ID 分发选 WTG6UTV87R；MAS 上传选 App 记录所在团队）
 2. 顶部目标设备选 **My Mac**（或 Any Mac），**Product → Archive**
 3. Organizer → **Distribute App**：
    - **App Store Connect** → 上传（需 Apple Distribution 证书 + MAS 描述文件；
-     沙盒 entitlements 已在 `Support/TypingLand.entitlements` 里）
+     沙盒 entitlements 已在 `Support/TypeStar.entitlements` 里）
    - **Direct Distribution**（Developer ID，Xcode 15+ 直接在 Organizer 里公证，
      不再需要命令行 notarytool）
 
@@ -178,12 +192,12 @@ TypingLandMac/
 ├── Support/
 │   └── Info.plist
 ├── Sources/
-│   ├── TypingLandCore/       # 纯逻辑层：引擎/课程/进度（无 UI 依赖，可完整单测）
+│   ├── TypeStarCore/        # 纯逻辑层：引擎/课程/进度（无 UI 依赖，可完整单测）
 │   │   ├── Curriculum/       #   Worlds.json（4 世界 36 关）+ WordSets.json
 │   │   └── KeyboardLayouts/  #   KeyboardUS.json（含每键手指归属）
-│   ├── TypingLand/           # SwiftUI 应用 + SpriteKit 游戏层
+│   ├── TypeStar/            # SwiftUI 应用 + SpriteKit 游戏层
 │   │   └── GameKit/          #   TypingGameScene 模板 + 4 游戏 + SoundEngine
-│   └── TypingLandCoreSpec/   # 零依赖测试执行器
+│   └── TypeStarCoreSpec/    # 零依赖测试执行器
 └── Tests/                    # XCTest 版用例（需完整版 Xcode）
 ```
 

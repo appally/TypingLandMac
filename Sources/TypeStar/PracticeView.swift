@@ -1,6 +1,6 @@
 import SwiftUI
 import Carbon.HIToolbox
-import TypingLandCore
+import TypeStarCore
 
 // MARK: - 练习场 ViewModel
 
@@ -94,7 +94,7 @@ final class ArenaViewModel {
             }
             guard let self, !Task.isCancelled, let result = self.engine.finish(),
                   case .sessionCompleted(let session) = result else { return }
-            SoundEngine.shared.play(.sessionComplete)
+            SoundEngine.shared.play(.sessionComplete(stars: session.stars))
             self.onFinish?(session)
             self.version += 1
         }
@@ -205,16 +205,18 @@ final class ArenaViewModel {
         switch result {
         case .correct:
             combo += 1
-            SoundEngine.shared.play(.correct(streak: combo))
-            // 里程碑奖励：升调 24 键就封顶了，之后靠每 10 连击的小琶音给新刺激
+            // 里程碑那一下由琶音独自发声：琶音本身就是更强的一次「正确」反馈，
+            // 叠在按键音上只会两音同帧打架（旧版听感混浊）
             if combo % 10 == 0 {
                 SoundEngine.shared.play(.comboMilestone)
+            } else {
+                SoundEngine.shared.play(.correct(streak: combo))
             }
         case .unitCompleted where !wasWrong:
             combo += 1
             SoundEngine.shared.play(.unitComplete(game))
         case .sessionCompleted(let session):
-            SoundEngine.shared.play(.sessionComplete)
+            SoundEngine.shared.play(.sessionComplete(stars: session.stars))
             onFinish?(session)
         default:
             break
@@ -233,6 +235,10 @@ struct PracticeView: View {
     @Environment(\.dismiss) private var dismiss
 
     let plan: SessionPlan
+    /// 结算层「下一关/下一课」直达按钮文案（nil = 无下一站，不显示）
+    var nextLabel: String? = nil
+    /// 点击直达按钮：由入口把导航栈顶的练习目的地替换为下一站计划
+    var onNext: (() -> Void)? = nil
     let onSessionEnd: (SessionResult, SessionDiagnostics?) -> SessionOutcome?
 
     @State private var vm: ArenaViewModel
@@ -241,6 +247,10 @@ struct PracticeView: View {
     @State private var outcome: SessionOutcome?
     /// 已开打后退出需确认（误触 Esc 丢整局太伤）
     @State private var confirmExit = false
+    #if DEBUG
+    /// autoplay 结算后自动触发「下一关」直达的信号（经 onChange 中转拿最新闭包）
+    @State private var diagFireNext = false
+    #endif
     @State private var gameScene: TypingGameScene?
     /// 跨局键位掌握度热力（进场时算一次；局中不重算，避免练习时热力图乱跳）
     @State private var masteryLevels: [Character: MasteryLevel] = [:]
@@ -248,8 +258,12 @@ struct PracticeView: View {
     @State private var imeMonitor = InputSourceMonitor.shared
 
     init(plan: SessionPlan,
+         nextLabel: String? = nil,
+         onNext: (() -> Void)? = nil,
          onSessionEnd: @escaping (SessionResult, SessionDiagnostics?) -> SessionOutcome?) {
         self.plan = plan
+        self.nextLabel = nextLabel
+        self.onNext = onNext
         self.onSessionEnd = onSessionEnd
         _vm = State(initialValue: ArenaViewModel(plan: plan))
     }
@@ -259,26 +273,32 @@ struct PracticeView: View {
         let _ = vm.version
         VStack(spacing: 0) {
             header
-            // 纵向可滚动兜底：默认窗口下一屏刚好放下，不出现滚动条
-            ScrollView(.vertical) {
-                HStack(alignment: .top, spacing: 16) {
-                    // 左列：练习区与虚拟键盘同宽，边缘对齐
-                    VStack(alignment: .leading, spacing: 12) {
-                        if plan.game != .plain {
-                            gameArea
-                        } else {
-                            typingArea
+            // 纵向可滚动兜底：内容超过一屏时滚动；比一屏矮时（大窗口常态）
+            // 整块内容竖向居中，不再顶着上沿留一截空底
+            GeometryReader { geo in
+                ScrollView(.vertical) {
+                    HStack(alignment: .top, spacing: 16) {
+                        // 左列：练习区与虚拟键盘同宽，边缘对齐
+                        VStack(alignment: .leading, spacing: 12) {
+                            if plan.game != .plain {
+                                gameArea
+                            } else {
+                                typingArea
+                            }
+                            KeyboardView(layout: vm.layout,
+                                         // 看义打词/听写不亮下一键提示，否则照着键盘"抄"词失去回忆价值
+                                         expected: vm.drill.hidesKeyHint ? nil : vm.engine.expected,
+                                         press: vm.lastPress.map { (key: $0.key, correct: $0.correct, version: vm.pressVersion) },
+                                         mastery: masteryLevels)
                         }
-                        KeyboardView(layout: vm.layout,
-                                     // 看义打词/听写不亮下一键提示，否则照着键盘"抄"词失去回忆价值
-                                     expected: vm.drill.hidesKeyHint ? nil : vm.engine.expected,
-                                     press: vm.lastPress.map { (key: $0.key, correct: $0.correct, version: vm.pressVersion) },
-                                     mastery: masteryLevels)
+                        StatsPanel(engine: vm.engine, goals: plan.goals)
                     }
-                    StatsPanel(engine: vm.engine, goals: plan.goals)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 8)
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: geo.size.height, alignment: .center)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
             }
             // 输入法提示浮动在内容上方而非推挤布局：练习区纵向已按一屏排满，
             // 推挤会把键盘空格行挤出窗口（键盘是打字时必须始终可见的教学层）。
@@ -297,7 +317,7 @@ struct PracticeView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
-        // 标题栏回显课时名：推入练习场后窗口标题不再是笼统的 "Typing Land"
+        // 标题栏回显课时名：推入练习场后窗口标题不再是笼统的「打字星球」
         .navigationTitle(vm.subtitle)
         // 提示条出现/自动收起时平滑推挤下方内容，不做生硬的突现突消
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: vm.imeWarning)
@@ -307,6 +327,9 @@ struct PracticeView: View {
         // 失焦状态已有遮罩提示，关掉系统焦点光晕
         .focusEffectDisabled(true)
         .onAppear {
+            // 预热音频引擎：首键音效零延迟（AVAudioEngine 冷启动要创建 HAL 通道，
+            // 等第一次正确键才启动会让开局第一声迟到）
+            SoundEngine.shared.prepareForPlayback()
             // 局部常量 + 弱捕获：闭包存回 vm.onFinish，强捕获会成环
             // （vm→闭包→vm），每局泄漏一个 VM+SKScene 图；结算回调只会由 vm 自身触发，
             // 此时弱引用必然存活
@@ -395,6 +418,12 @@ struct PracticeView: View {
                 }
                 try? await Task.sleep(for: .milliseconds(140))
             }
+            // 结算层弹出后自动点一次「下一关」直达：无头验证换关链路
+            // （结算层收起 → 导航栈顶目的地换成下一站 → 新练习场从零开局）。
+            // 经 diagFireNext + onChange 中转，确保拿到成绩入账后的最新 onNext；
+            // 无下一站时 onNext 为 nil，触发也无副作用
+            try? await Task.sleep(for: .seconds(3))
+            diagFireNext = showResult
         }
         #endif
         // 用户按 ⌃空格 切回英文输入法 → 提示条自动收起，不必再点"知道了"
@@ -413,6 +442,13 @@ struct PracticeView: View {
                 dismiss()
             }
             return .handled
+        }
+        .onKeyPress(.tab) {
+            if vm.drill == .dictation, let unit = vm.engine.currentUnit, !vm.engine.isFinished {
+                WordSpeaker.shared.speak(unit)
+                return .handled
+            }
+            return .ignored
         }
         .onKeyPress { press in vm.handle(press) }
         // 焦点丢失遮罩：打字静默失效是最糟糕的体验，必须显式提示
@@ -441,7 +477,13 @@ struct PracticeView: View {
         .sheet(isPresented: $showResult) {
             ResultSheet(result: vm.engine.result, outcome: outcome, stageMode: plan.stageId != nil,
                         goals: plan.stageId != nil ? plan.goals : nil,
-                        wpmSeries: vm.engine.cpmSeries()) {
+                        nextLabel: nextLabel,
+                        // 先收结算层再换路径：入口会把导航栈顶的练习目的地整个换掉，
+                        // 本视图（连同场景与引擎）随之销毁，无需也不能 restart 旧局
+                        onNext: {
+                            showResult = false
+                            onNext?()
+                        }) {
                 showResult = false
                 vm.restart()
                 gameScene?.bootstrap(engine: vm.engine)
@@ -454,6 +496,37 @@ struct PracticeView: View {
         // 结算层盖住画面时暂停场景：repeatForever 动画照跑会以 60fps 白耗电
         .onChange(of: showResult) { _, showing in
             gameScene?.isPaused = showing
+            #if DEBUG
+            // stderr：stdout 重定向到文件时按块缓冲，进程被杀会整段丢失。
+            // nextLabel 必须在这里读：onChange 闭包随每次 body 求值刷新，
+            // 拿到的是成绩入账（星级解锁下一关）之后的最新值
+            if showing, ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_AUTOPLAY"] != nil {
+                FileHandle.standardError.write(
+                    ("[diag] 结算层弹出 stars=\(vm.engine.result?.stars ?? -1) nextLabel=\(nextLabel ?? "无")\n")
+                        .data(using: .utf8)!)
+            }
+            #endif
+        }
+        #if DEBUG
+        // autoplay 的自动点「下一关」走这里：onChange 闭包拿的是最新 onNext
+        //（task 里直接读属性会拿到进场时捕获的旧值）
+        .onChange(of: diagFireNext) { _, fire in
+            guard fire else { return }
+            showResult = false
+            onNext?()
+        }
+        #endif
+        // 墙钟对账（丢角色兜底）：换词状态本应全同步，但真机上出现过事件链/渲染
+        // 停摆导致地鼠藏起来就不再出现。每 0.5s 核对一次，发现场景落后于引擎就
+        // 立即补渲染——主体缺席超过半秒在机制上不再可能
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !vm.engine.isFinished, let scene = gameScene else { continue }
+                if scene.lastRenderedUnitIndex != vm.engine.unitIndex {
+                    scene.renderCurrent(vm.engine)
+                }
+            }
         }
         .confirmationDialog("退出练习？", isPresented: $confirmExit, titleVisibility: .visible) {
             Button("退出（本局不保存）", role: .destructive) { dismiss() }
@@ -609,19 +682,17 @@ struct PracticeView: View {
             .help("重新开始 (⌘R)")
             .keyboardShortcut("r", modifiers: .command)
 
-            if plan.stageId != nil {
-                Button {
-                    if vm.engine.hasStarted && !vm.engine.isFinished {
-                        confirmExit = true
-                    } else {
-                        dismiss()
-                    }
-                } label: {
-                    Image(systemName: "xmark")
+            Button {
+                if vm.engine.hasStarted && !vm.engine.isFinished {
+                    confirmExit = true
+                } else {
+                    dismiss()
                 }
-                .buttonStyle(DuoIconButtonStyle())
-                .help("退出练习 (Esc)")
+            } label: {
+                Image(systemName: "xmark")
             }
+            .buttonStyle(DuoIconButtonStyle())
+            .help("退出练习 (Esc)")
         }
         .padding(.horizontal, 24)
         .padding(.top, 6)
@@ -643,8 +714,6 @@ struct PracticeView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 14)
                         .fill(Duo.snow)
-                        .shadow(color: vm.flashWrong ? Duo.red.opacity(0.35) : Duo.border,
-                                radius: 0, x: 0, y: 3)
                         .overlay(
                             RoundedRectangle(cornerRadius: 14)
                                 .strokeBorder(vm.flashWrong ? Duo.red : Duo.border, lineWidth: 2)
@@ -715,14 +784,24 @@ struct PracticeView: View {
             Button {
                 WordSpeaker.shared.speak(unit)
             } label: {
-                Image(systemName: WordSpeaker.shared.isSpeaking ? "speaker.wave.3.fill" : "speaker.wave.2.fill")
-                    .font(.system(size: vm.drill.hidesTarget ? 20 : 15, weight: .bold))
-                    .foregroundStyle(Duo.blue)
-                    .scaleEffect(WordSpeaker.shared.isSpeaking ? 1.12 : 1.0)
-                    .animation(.easeInOut(duration: 0.2), value: WordSpeaker.shared.isSpeaking)
+                HStack(spacing: 5) {
+                    Image(systemName: WordSpeaker.shared.isSpeaking ? "speaker.wave.3.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: vm.drill.hidesTarget ? 18 : 15, weight: .bold))
+                    if vm.drill == .dictation {
+                        Text("Tab")
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Duo.blue)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(Duo.blue.opacity(0.12)))
+                    }
+                }
+                .foregroundStyle(Duo.blue)
+                .scaleEffect(WordSpeaker.shared.isSpeaking ? 1.12 : 1.0)
+                .animation(.easeInOut(duration: 0.2), value: WordSpeaker.shared.isSpeaking)
             }
             .buttonStyle(.plain)
-            .help(vm.drill == .dictation ? "重新朗读 (听写)" : "朗读单词")
+            .help(vm.drill == .dictation ? "重新朗读 (Tab)" : "朗读单词")
         }
     }
 
@@ -876,7 +955,7 @@ struct StatsPanel: View {
                             value: started ? "\(Int(s.rollingCPM.rounded()))" : "—",
                             label: "即时 CPM",
                             color: Duo.blue)
-                DuoStatTile(icon: "book.fill",
+                DuoStatTile(icon: "character.cursor.ibeam",
                             value: started ? "\(Int(s.rollingWPM.rounded()))" : "—",
                             label: "即时 WPM",
                             color: Duo.green)
@@ -912,7 +991,7 @@ struct StatsPanel: View {
                         let maxCount = s.mistypes.first?.1 ?? 1
                         ForEach(s.mistypes.prefix(3), id: \.0) { char, count in
                             HStack(spacing: 8) {
-                                Text("“\(char)”")
+                                Text(verbatim: "“\(char)”")
                                     .font(.system(size: 13, weight: .heavy, design: .monospaced))
                                     .foregroundStyle(Duo.text)
                                     .frame(width: 30, alignment: .leading)
@@ -950,10 +1029,11 @@ struct ResultSheet: View {
     let result: SessionResult?
     let outcome: SessionOutcome?
     let stageMode: Bool
-    /// 关卡目标（nil = 不显示目标对比，如基准测试/导入文本）
+    /// 关卡目标（nil = 星级提示不带目标数值，如基准测试/导入文本）
     var goals: StageGoals? = nil
-    /// 每秒 CPM 序列（WPM 曲线图数据；空 = 不画）
-    var wpmSeries: [Double] = []
+    /// 「下一关/下一课」直达按钮文案（nil = 无下一站，不显示）
+    var nextLabel: String? = nil
+    var onNext: (() -> Void)? = nil
     let onRetry: () -> Void
     let onExit: () -> Void
 
@@ -983,16 +1063,13 @@ struct ResultSheet: View {
         }
     }
 
-    /// 稳定性瓦片配色：≥80 绿（稳）、≥60 黄、否则红
-    private func consistencyColor(_ v: Double) -> Color {
-        if v >= 80 { return Duo.green }
-        if v >= 60 { return Duo.yellow }
-        return Duo.red
-    }
-
     var body: some View {
         VStack(spacing: 20) {
-            VStack(spacing: 6) {
+            // 小星压阵：满星弯眼庆祝，低星温柔陪伴（失败时刻的情绪兜底）
+            VStack(spacing: 10) {
+                StarMascotView(expression: (result?.stars ?? 0) >= 3 ? .proud : .gentle,
+                               sparkle: (result?.stars ?? 0) >= 3)
+                    .frame(width: 76, height: 76)
                 Text(headline.text)
                     .font(.system(size: 30, weight: .heavy, design: .rounded))
                     .foregroundStyle(headline.color)
@@ -1017,76 +1094,26 @@ struct ResultSheet: View {
                 }
                 .task {
                     let total = result?.stars ?? 0
-                    for i in 1...max(total, 1) {
+                    guard total > 0 else { return }
+                    for i in 1...total {
                         try? await Task.sleep(for: .milliseconds(220))
                         starsShown = min(i, total)
+                        // 每颗星配一声递升「叮」（C6→E6→G6），与弹跳动画同帧
+                        SoundEngine.shared.play(.starPing(index: i - 1))
                     }
                 }
             }
 
-            // WPM 节奏曲线（每秒一桶；太短的局不画）
-            if wpmSeries.count >= 2 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("节奏曲线")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Duo.dim)
-                        .textCase(.uppercase)
-                    Canvas { context, size in
-                        let maxCPM = max(wpmSeries.max() ?? 0, 1)
-                        let barWidth = size.width / CGFloat(wpmSeries.count)
-                        for (i, cpm) in wpmSeries.enumerated() {
-                            let h = size.height * CGFloat(cpm / maxCPM)
-                            let rect = CGRect(x: CGFloat(i) * barWidth + barWidth * 0.12,
-                                              y: size.height - h,
-                                              width: barWidth * 0.76,
-                                              height: h)
-                            context.fill(Path(roundedRect: rect, cornerRadius: min(2.5, barWidth * 0.4)),
-                                         with: .color(Duo.blue.opacity(0.75)))
-                        }
-                    }
-                    .frame(height: 72)
-                    .frame(maxWidth: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Duo.snow))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Duo.border, lineWidth: 2))
-                }
-                .frame(width: 460)
-            }
-
-            // 彩色统计瓦片
+            // 核心三项：速度、准确率、用时（逐键明细在成长页与历史导出里看）
             if let r = result {
-                VStack(spacing: 12) {
-                    HStack(spacing: 12) {
-                        DuoStatTile(icon: "speedometer", value: "\(Int(r.cpm.rounded()))",
-                                    label: "CPM", color: Duo.blue)
-                        DuoStatTile(icon: "textformat.abc", value: "\(Int(r.wpm.rounded()))",
-                                    label: "WPM", color: Duo.green)
-                        DuoStatTile(icon: "target", value: "\(Int((r.accuracy * 100).rounded()))%",
-                                    label: "准确率", color: Duo.green)
-                        DuoStatTile(icon: "waveform.path", value: "\(Int(r.consistency.rounded()))",
-                                    label: "稳定性", color: consistencyColor(r.consistency))
-                    }
-                    HStack(spacing: 12) {
-                        DuoStatTile(icon: "checkmark.circle", value: "\(r.correct)",
-                                    label: "正确", color: Duo.purple)
-                        DuoStatTile(icon: "xmark.circle", value: "\(r.wrong)",
-                                    label: "误击", color: Duo.red)
-                        DuoStatTile(icon: "clock", value: String(format: "%d:%02d", Int(r.duration) / 60, Int(r.duration) % 60),
-                                    label: "用时", color: Duo.orange)
-                    }
-                }
-            }
-
-            // 目标对比：这一局离"有星/满星"差的是准确率还是速度，一眼可读
-            if let r = result, let g = goals {
                 HStack(spacing: 12) {
-                    goalCompare(title: "准确率",
-                                actual: "\(Int((r.accuracy * 100).rounded()))%",
-                                target: "目标 \(Int((g.accuracy * 100).rounded()))%",
-                                pass: r.accuracy >= g.accuracy)
-                    goalCompare(title: "速度",
-                                actual: "\(Int(r.cpm.rounded())) CPM",
-                                target: "★★★ \(g.cpmMax)",
-                                pass: r.cpm >= Double(g.cpmMax))
+                    DuoStatTile(icon: "speedometer", value: "\(Int(r.cpm.rounded()))",
+                                label: "CPM", color: Duo.blue)
+                    DuoStatTile(icon: "target", value: "\(Int((r.accuracy * 100).rounded()))%",
+                                label: "准确率", color: Duo.green)
+                    DuoStatTile(icon: "clock",
+                                value: String(format: "%d:%02d", Int(r.duration) / 60, Int(r.duration) % 60),
+                                label: "用时", color: Duo.orange)
                 }
             }
 
@@ -1117,21 +1144,32 @@ struct ResultSheet: View {
                 }
             }
 
-            if stageMode {
-                if (result?.stars ?? 0) > 0 {
-                    Button("继续", action: onExit)
+            if stageMode, (result?.stars ?? 0) > 0 {
+                if let onNext, let nextLabel {
+                    // 拿到星后最顺的下一步是继续往前打：直达下一站是主按钮
+                    Button(nextLabel, action: onNext)
                         .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
                         .keyboardShortcut(.defaultAction)
-                    Button("再来一局", action: onRetry)
-                        .buttonStyle(DuoSecondaryButtonStyle())
+                    HStack(spacing: 12) {
+                        Button("再来一局", action: onRetry)
+                            .buttonStyle(DuoSecondaryButtonStyle())
+                        Button("返回", action: onExit)
+                            .buttonStyle(DuoSecondaryButtonStyle())
+                    }
                 } else {
-                    // 没拿到星：把"再来一局"提为主按钮——此刻最该做的就是再试一次
-                    Button("再来一局", action: onRetry)
+                    Button("完成", action: onExit)
                         .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
                         .keyboardShortcut(.defaultAction)
-                    Button("继续", action: onExit)
+                    Button("再来一局", action: onRetry)
                         .buttonStyle(DuoSecondaryButtonStyle())
                 }
+            } else if stageMode {
+                // 没拿到星：把"再来一局"提为主按钮——此刻最该做的就是再试一次
+                Button("再来一局", action: onRetry)
+                    .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                    .keyboardShortcut(.defaultAction)
+                Button("返回关卡", action: onExit)
+                    .buttonStyle(DuoSecondaryButtonStyle())
             } else {
                 Button("再来一局", action: onRetry)
                     .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
@@ -1141,32 +1179,20 @@ struct ResultSheet: View {
             }
         }
         .padding(32)
-        .frame(width: 560)
+        .frame(width: 480)
         .background(Duo.bg)
-    }
-
-    /// 单项目标对比卡：实际值 vs 目标值，达标绿勾、未达橙虚线圈
-    private func goalCompare(title: String, actual: String, target: String, pass: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: pass ? "checkmark.circle.fill" : "circle.dashed")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(pass ? Duo.green : Duo.orange)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Duo.dim)
-                    .textCase(.uppercase)
-                Text("\(actual) · \(target)")
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(Duo.text)
+        // 成就音接在星星落定之后（星星动画总时长 + 0.2s 缓冲），且一次结算只播
+        // 最重大的一个——升级 > 徽章（与结算页视觉行序一致，避免音效堆砌）；
+        // 破纪录只靠视觉行表达，不再加声。挂顶层而非星星行：0 星也可能升级/得徽章
+        .task {
+            let stars = result?.stars ?? 0
+            try? await Task.sleep(for: .milliseconds(220 * stars + 200))
+            guard let o = outcome, stageMode else { return }
+            if o.newLevel > o.oldLevel {
+                SoundEngine.shared.play(.levelUp)
+            } else if !o.newBadges.isEmpty {
+                SoundEngine.shared.play(.badgeUnlocked)
             }
-            Spacer()
         }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 14)
-            .strokeBorder(pass ? Duo.green.opacity(0.4) : Duo.border, lineWidth: 2))
     }
 }

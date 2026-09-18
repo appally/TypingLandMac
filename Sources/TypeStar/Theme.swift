@@ -1,10 +1,14 @@
 import SwiftUI
-import TypingLandCore
+import TypeStarCore
 
 // MARK: - 多邻国风格设计系统
 // 核心语法：白色底面 + 2px #E5E5E5 描边卡片、亮饱和平涂色、
 // 硬阴影(y偏移、radius 0)做 3D 唇边按钮、圆润粗黑字体、大圆角。
 
+// 层级规则（与多邻国一致，全 App 必须遵守）：
+//   「面」——卡片、瓦片、列表行：白底 + 2px #E5E5E5 描边，绝不叠硬阴影；
+//   「按钮 / 浮动件」——CTA、返回药丸、toast、气泡：彩色底 + 深色硬唇边（无描边），
+//     或白底 + 描边 + 灰唇边（次级按钮）。到处都是"描边+阴影"双层轮廓会让界面变花。
 enum Duo {
     // 主色板（与深色唇边成对出现）
     static let green = Color(hex: "#58CC02")
@@ -37,14 +41,45 @@ enum Duo {
     static func edge(for color: Color) -> Color { color }
 
     /// 世界主题色 → (主色, 深唇边)。内置世界用人工调好的配对；
-    /// 词书分类色程序化生成唇边（主色加深）
+    /// 词包色（按分类天然同色）先钳制进多邻国色域再生成唇边
     static func worldPalette(_ hex: String) -> (color: Color, edge: Color) {
         switch hex {
         case "#F6A821": return (orange, orangeEdge)
         case "#42A5F5": return (blue, blueEdge)
         case "#AB47BC": return (purple, purpleEdge)
-        default: return (Color(hex: hex), Color(hex: darkenedHex(hex)))
+        default: return vocabPalette(hex)
         }
+    }
+
+    /// 词包色归一：S 钳到 0.55–0.78、B 钳到 0.72–0.92——泥色提纯、荧光压稳，
+    /// 整面书架同处一套饱和度区间；唇边 = 同色相加深（信息带/描边用它承白字）。
+    /// NSColorSpace 没有 HSB 空间，从 sRGB 分量手工换算色相/饱和度/亮度
+    static func vocabPalette(_ hex: String) -> (color: Color, edge: Color) {
+        let base = Color(hex: hex)
+        guard let ns = NSColor(base).usingColorSpace(.sRGB) else {
+            return (base, Color(hex: darkenedHex(hex, factor: 0.72)))
+        }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ns.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let mx = max(r, g, b), mn = min(r, g, b), d = mx - mn
+        var hue: CGFloat = 0
+        if d != 0 {
+            switch mx {
+            case r:  hue = (60 * ((g - b) / d) + 360).truncatingRemainder(dividingBy: 360)
+            case g:  hue = 60 * ((b - r) / d) + 120
+            default: hue = 60 * ((r - g) / d) + 240
+            }
+            hue /= 360
+        }
+        var sat = mx == 0 ? 0 : d / mx
+        var bri = mx
+        sat = min(max(sat, 0.55), 0.78)
+        bri = min(max(bri, 0.72), 0.92)
+        let color = Color(hue: Double(hue), saturation: Double(sat),
+                          brightness: Double(bri), opacity: Double(a))
+        let edge = Color(hue: Double(hue), saturation: Double(min(sat * 1.05, 0.85)),
+                         brightness: Double(bri * 0.72), opacity: Double(a))
+        return (color, edge)
     }
 
     /// #RRGGBB → 加深 18% 的唇边色
@@ -58,12 +93,25 @@ enum Duo {
                       dim(value >> 16 & 0xFF), dim(value >> 8 & 0xFF), dim(value & 0xFF))
     }
 
-    /// 词书分类 → 图标（生成式书封/书架用）
+    /// 头像底色板：按名字散列稳定取色（同一玩家永远同色），替代全员紫色
+    static let avatarPalette: [(color: Color, edge: Color)] = [
+        (purple, purpleEdge), (blue, blueEdge), (green, greenEdge),
+        (orange, orangeEdge), (red, redEdge),
+    ]
+
+    static func avatarColor(_ name: String) -> (color: Color, edge: Color) {
+        let hash = name.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) }
+        return avatarPalette[abs(hash) % avatarPalette.count]
+    }
+
+    /// 词书分类 → 图标（生成式书封/书架/报告页用）。
+    /// 每个分类的图标必须语义可读：studentdesk 在大字号下读作"椅子"，已弃用
     static func categoryIcon(_ category: String?) -> String {
         switch category {
-        case "junior": return "books.vertical.fill"
+        case "junior": return "backpack.fill"
         case "senior": return "graduationcap.fill"
-        case "cet4", "cet6", "kaoyan", "tem": return "studentdesk"
+        case "cet4", "cet6", "tem": return "checkmark.seal.fill"
+        case "kaoyan": return "book.fill"
         case "bec": return "briefcase.fill"
         case "ielts", "toefl", "gre", "sat", "gmat": return "airplane"
         default: return "text.book.closed.fill"
@@ -198,15 +246,17 @@ struct DuoProgress: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Duo.border)
-                Capsule()
-                    .fill(color)
-                    .frame(width: max(10, geo.size.width * CGFloat(min(max(value, 0), 1))))
-                    .overlay(alignment: .trailing) {
-                        // 顶端高光小点，多邻国进度条的"光泽"
-                        Circle().fill(.white.opacity(0.45))
-                            .frame(width: min(8, height - 4), height: min(8, height - 4))
-                            .padding(.trailing, 4)
-                    }
+                if value > 0 {
+                    Capsule()
+                        .fill(color)
+                        .frame(width: max(height, geo.size.width * CGFloat(min(max(value, 0), 1))))
+                        .overlay(alignment: .trailing) {
+                            // 顶端高光小点，多邻国进度条的"光泽"
+                            Circle().fill(.white.opacity(0.45))
+                                .frame(width: min(8, height - 4), height: min(8, height - 4))
+                                .padding(.trailing, 4)
+                        }
+                }
             }
         }
         .frame(height: height)
@@ -239,15 +289,44 @@ struct DuoStatTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Duo.snow)
-                .shadow(color: Duo.border, radius: 0, x: 0, y: 3)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(Duo.border, lineWidth: 2)
-        )
+        .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.border, lineWidth: 2))
+    }
+}
+
+/// 分段选择器（多邻国语言）：白托盘 + 选中项实心药丸。
+/// 替代原生 .segmented（Aqua 灰银质感与整套设计语言打架）。
+struct DuoSegmentedPicker<Option: Hashable>: View {
+    let options: [Option]
+    @Binding var selection: Option
+    /// 选项显示文案
+    let label: (Option) -> String
+    /// 选中药丸的底色（默认品牌绿）
+    var tint: Color = Duo.green
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options, id: \.self) { option in
+                let selected = option == selection
+                Button {
+                    selection = option
+                } label: {
+                    Text(label(option))
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .foregroundStyle(selected ? .white : Duo.dim)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(selected ? tint : .clear))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .cursor(.pointingHand)
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Duo.bg))
+        .overlay(Capsule().strokeBorder(Duo.border, lineWidth: 2))
+        .animation(.spring(response: 0.22, dampingFraction: 0.8), value: selection)
     }
 }
 
@@ -291,6 +370,21 @@ extension Color {
             self.init(red: r, green: g, blue: b)
         } else {
             self.init(white: 0.5)
+        }
+    }
+}
+
+// MARK: - macOS 悬停手型光标（保证退出悬停时恢复系统默认光标，不泄露光标栈）
+
+extension View {
+    @ViewBuilder
+    func cursor(_ cursor: NSCursor) -> some View {
+        if #available(macOS 12, *) {
+            onHover { inside in
+                if inside { cursor.set() } else { NSCursor.arrow.set() }
+            }
+        } else {
+            self
         }
     }
 }

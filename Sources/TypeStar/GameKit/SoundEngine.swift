@@ -17,12 +17,22 @@ final class SoundEngine {
         case comboMilestone
         /// 单元完成：按游戏形式给不同音色
         case unitComplete(GameKind)
-        case sessionComplete
+        /// 整局结算，stars 分档对齐视觉情绪（0 星页面是温柔安慰，不能配庆典号角）：
+        /// 0 星 = 下行两音「没关系」；1–2 星 = 通关号角；3 星 = 号角 + 终止式加厚
+        case sessionComplete(stars: Int)
+        /// 结算页星星逐颗弹出（index 从 0 起，C6→E6→G6 递升）
+        case starPing(index: Int)
+        /// 档案升级（结算页星星音落定之后播）
+        case levelUp
+        /// 新徽章解锁
+        case badgeUnlocked
     }
 
     private enum Wave {
         case sine          // 圆润（叠加少量二次谐波）
-        case square        // 低沉刺耳（错误）
+        /// 闷哑波：三角波为主体（谐波按 1/n² 衰减，柔和）+ 少量方波棱角。
+        /// 旧版纯方波高次谐波刺耳，儿童教育里错误音要「中性偏温和」，不能吓怕犯错
+        case dull
         case noise         // 噪声（爆裂/敲击）
     }
 
@@ -45,6 +55,7 @@ final class SoundEngine {
     private var prepared = false
 
     private static let enabledKey = "TypingLand.soundEnabled"
+    private static let volumeKey = "TypingLand.soundVolume"
 
     var isEnabled: Bool {
         get { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
@@ -55,7 +66,14 @@ final class SoundEngine {
         }
     }
 
-    private var volume: Float = 0.4
+    /// 主音量 0...1（默认 0.4）。设置页滑块实时可调，拖动中即时生效
+    var volume: Float {
+        get { UserDefaults.standard.object(forKey: Self.volumeKey) as? Float ?? 0.4 }
+        set {
+            UserDefaults.standard.set(min(max(newValue, 0), 1), forKey: Self.volumeKey)
+            if engine.isRunning { engine.mainMixerNode.outputVolume = volume }
+        }
+    }
 
     private init() {
         engine.attach(player)
@@ -85,8 +103,8 @@ final class SoundEngine {
     /// 短音效可以互相重叠（连打的即时感）；长音效要独占队列
     private func isShort(_ effect: Effect) -> Bool {
         switch effect {
-        case .correct, .wrong, .comboMilestone: return true
-        case .unitComplete, .sessionComplete: return false
+        case .correct, .wrong, .comboMilestone, .starPing: return true
+        case .unitComplete, .sessionComplete, .levelUp, .badgeUnlocked: return false
         }
     }
 
@@ -101,6 +119,15 @@ final class SoundEngine {
             prepared = false
         }
         return prepared
+    }
+
+    /// 提前启动音频引擎，消除首键音的冷启动延迟（AVAudioEngine.start 需要创建
+    /// HAL 通道，惰性启动会让第一次正确键的音效迟到）。落点在进练习场而非 app
+    /// 启动：全局常驻会占住 HAL 通道阻止 CPU 深睡，练习前预热是省电与即时的平衡。
+    /// 失败静默（无输出设备等），之后 play() 里还会再尝试。
+    func prepareForPlayback() {
+        guard isEnabled, !prepared else { return }
+        prepare()
     }
 
     private func shutdown() {
@@ -121,8 +148,8 @@ final class SoundEngine {
 
         case .wrong:
             return [
-                Note(t: 0, dur: 0.14, f0: 170, f1: 140, amp: 0.26, wave: .square, decay: 2),
-                Note(t: 0, dur: 0.14, f0: 113, amp: 0.18, wave: .square, decay: 2),
+                Note(t: 0, dur: 0.14, f0: 170, f1: 140, amp: 0.26, wave: .dull, decay: 2),
+                Note(t: 0, dur: 0.14, f0: 113, amp: 0.18, wave: .dull, decay: 2),
             ]
 
         case .comboMilestone:
@@ -169,16 +196,64 @@ final class SoundEngine {
                 ]
             }
 
-        case .sessionComplete:
+        case .sessionComplete(let stars):
+            // 结算音必须跟视觉情绪同档：0 星的结算页是 gentle 吉祥物 + 「就差一点！」，
+            // 配庆典号角是情绪错位（孩子打了低星还听到庆祝，挫败感加倍）
+            if stars <= 0 {
+                // 温柔下行小三度（E4→C4），低音区慢衰减 = 「没关系，再试一次」
+                return [
+                    Note(t: 0.00, dur: 0.16, f0: 330, amp: 0.22, wave: .sine, decay: 1.8),
+                    Note(t: 0.14, dur: 0.34, f0: 262, amp: 0.20, wave: .sine, decay: 1.5),
+                ]
+            }
             // 通关号角：琶音 + 低音垫 + 高八度闪音。旧版与单词完成琶音前三音完全相同，
-            // 听感混同；加入 C4 低音垫和 E6 尾音后，"过关"明显比"打完一个词"隆重
-            return [
+            // 听感混同；加入 C4 低音垫和 E6 尾音后，「过关」明显比「打完一个词」隆重
+            var horn: [Note] = [
                 Note(t: 0.00, dur: 0.11, f0: 523, amp: 0.30, wave: .sine),
                 Note(t: 0.10, dur: 0.11, f0: 659, amp: 0.30, wave: .sine),
                 Note(t: 0.20, dur: 0.11, f0: 784, amp: 0.30, wave: .sine),
                 Note(t: 0.32, dur: 0.32, f0: 1_046, amp: 0.34, wave: .sine, decay: 2),
                 Note(t: 0.30, dur: 0.50, f0: 262, amp: 0.22, wave: .sine, decay: 1.6),
                 Note(t: 0.46, dur: 0.14, f0: 1_318, amp: 0.18, wave: .sine, decay: 2.5),
+            ]
+            if stars >= 3 {
+                // 满星加终止式：尾音五度和音加厚 + G6→C7 快速上行双闪（「ta-da!」），
+                // 让满星比普通过关再多一档隆重
+                horn.append(Note(t: 0.32, dur: 0.32, f0: 1_318, amp: 0.14, wave: .sine, decay: 2))
+                horn.append(Note(t: 0.50, dur: 0.30, f0: 1_568, amp: 0.26, wave: .sine, decay: 1.8))
+                horn.append(Note(t: 0.62, dur: 0.42, f0: 2_093, amp: 0.24, wave: .sine, decay: 1.6))
+            }
+            return horn
+
+        case .starPing(let index):
+            // 星星逐颗弹出：C6→E6→G6 递升（与视觉逐颗弹跳对齐），高八度泛音给亮度。
+            // 三颗同构即可——递升旋律本身就是激励，与 comboMilestone（C 大调四连琶音）拉开音区
+            let freqs: [Float] = [1_046, 1_319, 1_568]
+            let f = freqs[min(max(index, 0), freqs.count - 1)]
+            return [
+                Note(t: 0, dur: 0.09, f0: f, amp: 0.26, wave: .sine, decay: 2.5),
+                Note(t: 0, dur: 0.05, f0: f * 2, amp: 0.08, wave: .sine, decay: 3),
+            ]
+
+        case .levelUp:
+            // 升级：五连快速上行 + 低八度垫底的长终止音。比号角多两级台阶，
+            // 听感是「又上了一层」而不只是「这一局打得好」
+            return [
+                Note(t: 0.00, dur: 0.07, f0: 523, amp: 0.26, wave: .sine),
+                Note(t: 0.06, dur: 0.07, f0: 659, amp: 0.26, wave: .sine),
+                Note(t: 0.12, dur: 0.07, f0: 784, amp: 0.26, wave: .sine),
+                Note(t: 0.18, dur: 0.07, f0: 1_046, amp: 0.26, wave: .sine),
+                Note(t: 0.24, dur: 0.40, f0: 1_318, amp: 0.30, wave: .sine, decay: 1.8),
+                Note(t: 0.24, dur: 0.40, f0: 659, amp: 0.16, wave: .sine, decay: 1.8),
+            ]
+
+        case .badgeUnlocked:
+            // 徽章解锁：纯五度上行双音（G6→C7）+ 一点噪声 shimmer，经典「成就弹出」语汇，
+            // 与琶音家族（号角/升级/里程碑）在音色语汇上区分开
+            return [
+                Note(t: 0.00, dur: 0.10, f0: 1_568, amp: 0.26, wave: .sine, decay: 2.5),
+                Note(t: 0.09, dur: 0.22, f0: 2_093, amp: 0.28, wave: .sine, decay: 1.8),
+                Note(t: 0.09, dur: 0.10, f0: 0, amp: 0.06, wave: .noise, decay: 4),
             ]
         }
     }
@@ -215,11 +290,12 @@ final class SoundEngine {
                     let f = note.f1.map { note.f0 + ($0 - note.f0) * x } ?? note.f0
                     phase += 2 * .pi * f / sr
                     sample = sin(phase) + 0.25 * sin(2 * phase)   // 基波 + 二次谐波
-                case .square:
+                case .dull:
                     let f = note.f1.map { note.f0 + ($0 - note.f0) * x } ?? note.f0
                     phase += 2 * .pi * f / sr
                     let s = sin(phase)
-                    sample = (s > 0 ? 1.0 : -1.0) * 0.6 + 0.3 * s
+                    let tri = 2 / .pi * asin(s)                   // 三角波：谐波衰减快，听感柔和
+                    sample = tri * 0.75 + (s > 0 ? 0.25 : -0.25)  // 少量方波成分保留「错误」的棱角
                 case .noise:
                     sample = Float.random(in: -1...1, using: &rng) * 2 * Float.random(in: 0...1, using: &rng)
                 }

@@ -1,5 +1,5 @@
 import SwiftUI
-import TypingLandCore
+import TypeStarCore
 
 /// 成长：多邻国个人页样式的激励面 —— 等级横幅 + 彩色统计瓦片 + 世界进度 + 徽章图鉴。
 /// 数据面（指法诊断/词书进度/生词明细/CSV）拆到报告页：儿童档案过家长门进入，成人档案直达。
@@ -18,7 +18,16 @@ struct StatsView: View {
             ScrollView {
                 if let profile = appModel.current {
                     VStack(spacing: 20) {
-                        HStack {
+                        // 页面头：标题给这一页一个身份，报告入口收进同一行右缘
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("成长记录")
+                                    .font(.system(size: 24, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(Duo.text)
+                                Text("星星、等级和徽章都在这里")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .foregroundStyle(Duo.dim)
+                            }
                             Spacer()
                             reportEntry
                         }
@@ -33,6 +42,9 @@ struct StatsView: View {
                 }
             }
             .background(Duo.bg)
+            .onChange(of: appModel.tabResetTick["stats"]) { _, _ in
+                path.removeAll()
+            }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .report:
@@ -139,7 +151,7 @@ struct StatsView: View {
                             label: "累计正确", color: Duo.green)
                 DuoStatTile(icon: "target", value: accText,
                             label: "总准确率", color: Duo.blue)
-                DuoStatTile(icon: "clock", value: "\(minutes)m",
+                DuoStatTile(icon: "clock", value: minutes > 0 ? "\(minutes) 分钟" : "<1 分钟",
                             label: "练习时长", color: Duo.orange)
                 DuoStatTile(icon: "flag.checkered",
                             value: "\(profile.stageStars.values.filter { $0 >= 1 }.count)",
@@ -148,7 +160,7 @@ struct StatsView: View {
             HStack(spacing: 12) {
                 DuoStatTile(icon: "speedometer", value: cpmText,
                             label: "平均 CPM", color: Duo.blue)
-                DuoStatTile(icon: "textformat.abc", value: wpmText,
+                DuoStatTile(icon: "character.cursor.ibeam", value: wpmText,
                             label: "平均 WPM", color: Duo.green)
                 DuoStatTile(icon: "flame", value: "\(profile.dailyStreak)",
                             label: "连续天数", color: Duo.orange)
@@ -197,6 +209,8 @@ struct StatsView: View {
 
     // MARK: 徽章图鉴
 
+    @State private var selectedBadge: Badge?
+
     private func badgesCard(_ profile: PlayerProfile) -> some View {
         let owned = Set(profile.badges)
         return VStack(alignment: .leading, spacing: 14) {
@@ -213,39 +227,82 @@ struct StatsView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                 ForEach(BadgeEngine.catalog) { badge in
                     let has = owned.contains(badge.id)
-                    VStack(spacing: 6) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(has ? Duo.yellow.opacity(0.2) : Color(hex: "#F1F1F5"))
-                                .frame(width: 46, height: 46)
-                            Image(systemName: badge.icon)
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundStyle(has ? Duo.orange : Duo.lockedIcon)
+                    Button {
+                        selectedBadge = badge
+                    } label: {
+                        VStack(spacing: 6) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(has ? Duo.yellow.opacity(0.2) : Color(hex: "#F1F1F5"))
+                                    .frame(width: 46, height: 46)
+                                Image(systemName: badge.icon)
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundStyle(has ? Duo.orange : Duo.lockedIcon)
+                            }
+                            Text(badge.name)
+                                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                .foregroundStyle(has ? Duo.text : Duo.lockedIcon)
+                            Text(badge.detail)
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(Duo.dim.opacity(0.8))
+                                .multilineTextAlignment(.center)
                         }
-                        Text(badge.name)
-                            .font(.system(size: 12, weight: .heavy, design: .rounded))
-                            .foregroundStyle(has ? Duo.text : Duo.lockedIcon)
-                        Text(badge.detail)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Duo.dim.opacity(0.8))
-                            .multilineTextAlignment(.center)
+                        .padding(12)
+                        .frame(maxWidth: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .strokeBorder(has ? Duo.yellow : Duo.border, lineWidth: 2)
+                        )
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(Duo.snow)
-                            .shadow(color: Duo.border, radius: 0, x: 0, y: 2)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(has ? Duo.yellow : Duo.border, lineWidth: 2)
-                    )
+                    .buttonStyle(.plain)
+                    .cursor(.pointingHand)
+                    .help("点击查看「\(badge.name)」详情")
                 }
             }
         }
         .padding(18)
         .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+        .popover(item: $selectedBadge) { badge in
+            badgeDetailPopover(badge, profile: profile)
+        }
+    }
+
+    private func badgeDetailPopover(_ badge: Badge, profile: PlayerProfile) -> some View {
+        let has = Set(profile.badges).contains(badge.id)
+        return VStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(has ? Duo.yellow.opacity(0.2) : Color(hex: "#F1F1F5"))
+                    .frame(width: 56, height: 56)
+                Image(systemName: badge.icon)
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(has ? Duo.orange : Duo.lockedIcon)
+            }
+            VStack(spacing: 4) {
+                Text(badge.name)
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.text)
+                Text(badge.detail)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.dim)
+                    .multilineTextAlignment(.center)
+            }
+            HStack(spacing: 5) {
+                Image(systemName: has ? "checkmark.seal.fill" : "lock.fill")
+                    .font(.system(size: 11, weight: .heavy))
+                Text(has ? "已解锁获得" : "尚未解锁")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+            }
+            .foregroundStyle(has ? Duo.green : Duo.dim)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(
+                Capsule().fill(has ? Duo.green.opacity(0.12) : Duo.border.opacity(0.3))
+            )
+        }
+        .padding(16)
+        .frame(width: 200)
     }
 }

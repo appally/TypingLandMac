@@ -1,5 +1,5 @@
 import Foundation
-import TypingLandCore
+import TypeStarCore
 
 // MARK: - 迷你测试执行器
 // Command Line Tools 没有 XCTest/swift-testing（需要完整版 Xcode），
@@ -676,9 +676,11 @@ it("finish()：提前结算（基准测试到点场景）") {
     _ = engine.input("a")
     clock.advance(10)
     _ = engine.input("a")
+    clock.advance(0.2)
     _ = engine.input("a")
+    clock.advance(0.2)
     _ = engine.input("a")            // 第一个词打完
-    clock.advance(10)
+    clock.advance(9.6)
     guard case .sessionCompleted(let r) = engine.finish() else { throw SpecError("finish 应结算") }
     try expectEqual(r.correct, 4)
     try expectNear(r.duration, 20, 0.001)

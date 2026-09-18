@@ -467,7 +467,7 @@ public enum BadgeEngine {
         Badge(id: "speed-70", name: "顺风疾驰", detail: "单局 CPM 达到 70", icon: "bolt"),
         Badge(id: "speed-100", name: "闪电手", detail: "单局 CPM 达到 100", icon: "bolt.fill"),
         Badge(id: "stages-10", name: "关卡猎人", detail: "累计通关 10 个关卡", icon: "flag.2.crossed"),
-        Badge(id: "correct-100", name: "百键里程碑", detail: "累计正确 100 键", icon: "100"),
+        Badge(id: "correct-100", name: "百键里程碑", detail: "累计正确 100 键", icon: "medal.star.fill"),
         Badge(id: "correct-1000", name: "千键俱乐部", detail: "累计正确 1000 键", icon: "gauge.with.needle"),
         Badge(id: "correct-5000", name: "五千行者", detail: "累计正确 5000 键", icon: "mountain.2"),
         Badge(id: "level-10", name: "十级 typing 手", detail: "玩家等级达到 10", icon: "arrow.up.circle"),

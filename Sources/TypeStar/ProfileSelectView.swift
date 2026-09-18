@@ -1,5 +1,5 @@
 import SwiftUI
-import TypingLandCore
+import TypeStarCore
 
 /// 玩家档案选择 / 新建 / 管理
 struct ProfileSelectView: View {
@@ -38,32 +38,76 @@ struct ProfileSelectView: View {
     }
 
     var body: some View {
-        VStack(spacing: 28) {
-            VStack(spacing: 8) {
-                Text("Typing Land".uppercased())
-                    .font(.system(size: 40, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Duo.green)
-                Text(appModel.profiles.isEmpty ? "创建一个玩家档案，开始练习吧！" : "选择你的玩家档案")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundStyle(Duo.dim)
-            }
-            .padding(.top, 36)
-
-            if appModel.profiles.isEmpty {
-                // 一个档案都没有时居中展示"新玩家"卡，不进网格（网格会把唯一的卡片靠左排）
-                addButton
-                    .frame(width: 254)
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 18)], spacing: 18) {
-                    ForEach(appModel.profiles) { profile in
-                        profileCard(profile)
+        VStack(spacing: 24) {
+            if appModel.current != nil {
+                HStack {
+                    Button {
+                        onDone()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 12, weight: .heavy))
+                            Text("返回主页")
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        }
+                        .foregroundStyle(Duo.dim)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Duo.snow)
+                                .shadow(color: Duo.border, radius: 0, x: 0, y: 2)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(Duo.border, lineWidth: 1.5)
+                        )
                     }
-                    addButton
+                    .buttonStyle(.plain)
+                    .help("返回当前档案 (Esc)")
+                    .keyboardShortcut(.escape, modifiers: [])
+                    Spacer()
                 }
-                .padding(.horizontal, 60)
+                .padding(.horizontal, 40)
+                .padding(.top, 20)
             }
 
-            Spacer()
+            // 品牌区 + 档案网格整体限宽、在剩余空间里垂直居中：
+            // 宽窗口下不再顶着上沿留一整屏空底
+            Spacer(minLength: 0)
+
+            VStack(spacing: 28) {
+                VStack(spacing: 8) {
+                    StarMascotView(expression: .happy, wobble: true)
+                        .frame(width: 88, height: 88)
+                    Text("打字星球")
+                        .font(.system(size: 40, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Duo.green)
+                    Text(appModel.profiles.isEmpty ? "创建一个玩家档案，开始练习吧！" : "选择你的玩家档案")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(Duo.dim)
+                }
+
+                if appModel.profiles.isEmpty {
+                    // 一个档案都没有时居中展示"新玩家"卡，不进网格（网格会把唯一的卡片靠左排）
+                    addButton
+                        .frame(width: 254)
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 18)], spacing: 18) {
+                        ForEach(appModel.profiles) { profile in
+                            ProfileCard(profile: profile,
+                                        onDone: onDone,
+                                        onRename: { gatedAction = .rename(profile) },
+                                        onDelete: { gatedAction = .delete(profile) })
+                        }
+                        addButton
+                    }
+                }
+            }
+            .frame(maxWidth: 780)
+            .padding(.horizontal, 40)
+
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Duo.bg.ignoresSafeArea())
@@ -107,60 +151,77 @@ struct ProfileSelectView: View {
 
     // MARK: 档案卡片
 
-    private func profileCard(_ profile: PlayerProfile) -> some View {
-        let level = LevelCurve.level(forCorrect: profile.totalCorrect)
-        let starTotal = profile.stageStars.values.reduce(0, +)
-        return VStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Duo.purple)
-                    .frame(width: 66, height: 66)
-                    .shadow(color: Duo.purpleEdge, radius: 0, x: 0, y: 4)
-                Circle().strokeBorder(.white, lineWidth: 4).frame(width: 66, height: 66)
-                Text(String(profile.name.prefix(1)).uppercased())
-                    .font(.system(size: 28, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-            }
-            Text(profile.name)
-                .font(.system(size: 17, weight: .heavy, design: .rounded))
-                .foregroundStyle(Duo.text)
-                .lineLimit(1)
-            HStack(spacing: 6) {
-                Text("LV \(level)")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Duo.text)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(Capsule().fill(Duo.yellow))
-                Text("★ \(starTotal)")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Duo.text)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(Capsule().fill(Duo.border))
-            }
+    /// 档案卡：头像按名字取色（同一玩家处处同色），悬停轻微上浮
+    private struct ProfileCard: View {
+        @Environment(AppModel.self) private var appModel
+        let profile: PlayerProfile
+        var onDone: () -> Void
+        var onRename: () -> Void
+        var onDelete: () -> Void
 
-            Button("进入") {
-                appModel.select(profile.id)
-                onDone()
-            }
-            .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
-            .padding(.top, 4)
+        @State private var hovered = false
 
-            HStack(spacing: 14) {
-                Button("重命名") { gatedAction = .rename(profile) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(Duo.blue)
-                Text("·").foregroundStyle(Duo.border)
-                Button("删除") { gatedAction = .delete(profile) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(Duo.red)
+        var body: some View {
+            let level = LevelCurve.level(forCorrect: profile.totalCorrect)
+            let starTotal = profile.stageStars.values.reduce(0, +)
+            let avatar = Duo.avatarColor(profile.name)
+            return VStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(avatar.color)
+                        .frame(width: 66, height: 66)
+                        .shadow(color: avatar.edge, radius: 0, x: 0, y: 4)
+                    Circle().strokeBorder(.white, lineWidth: 4).frame(width: 66, height: 66)
+                    Text(String(profile.name.prefix(1)).uppercased())
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+                Text(profile.name)
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.text)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text("LV \(level)")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Duo.text)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(Duo.yellow))
+                    Text("★ \(starTotal)")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Duo.text)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(Duo.border))
+                }
+
+                Button("进入") {
+                    appModel.select(profile.id)
+                    onDone()
+                }
+                .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                .padding(.top, 4)
+
+                HStack(spacing: 14) {
+                    Button("重命名", action: onRename)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(Duo.blue)
+                    Text("·").foregroundStyle(Duo.border)
+                    Button("删除", action: onDelete)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(Duo.red)
+                }
             }
+            .padding(20)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
+            .overlay(RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(hovered ? Duo.green.opacity(0.55) : Duo.border, lineWidth: 2))
+            .offset(y: hovered ? -2 : 0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: hovered)
+            .onHover { hovered = $0 }
+            .cursor(.pointingHand)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
     }
 
     private var addButton: some View {
@@ -216,7 +277,7 @@ struct ProfileSelectView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Text("只影响启动时落在哪个页面，之后可在设置里修改")
+                Text("决定启动落点页；「学打字」档案的报告页需家长门。之后可在设置里修改")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .foregroundStyle(Duo.dim)
             }

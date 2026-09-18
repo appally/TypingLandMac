@@ -1,5 +1,5 @@
 #!/bin/bash
-# 组装可分发的 Typing Land.app：
+# 组装可分发的打字星球（TypeStar）.app：
 #   1. release 构建（SwiftPM；devid/mas 模式构建 universal 双架构）
 #   2. 生成图标（缺失或 make-icon.swift 更新时）
 #   3. 拼 .app bundle（可执行文件 + SPM 资源 + Info.plist + icns + 隐私清单）
@@ -23,8 +23,8 @@ cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
 MODE="${2:-adhoc}"
-APP="build/TypingLand.app"
-ENTITLEMENTS="Support/TypingLand.entitlements"
+APP="build/TypeStar.app"
+ENTITLEMENTS="Support/TypeStar.entitlements"
 
 case "$MODE" in
     adhoc|devid|mas) ;;
@@ -66,10 +66,10 @@ fi
 echo "==> 组装 $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$PRODUCT_DIR/TypingLand" "$APP/Contents/MacOS/TypingLand"
+cp "$PRODUCT_DIR/TypeStar" "$APP/Contents/MacOS/TypeStar"
 
 # SwiftPM 资源包（键盘布局 / 课程 JSON）——命名规则：<包名>_<模块名>.bundle
-RESOURCE_BUNDLE="$(ls -d "$PRODUCT_DIR"/*_TypingLandCore.bundle 2>/dev/null | head -1 || true)"
+RESOURCE_BUNDLE="$(ls -d "$PRODUCT_DIR"/*_TypeStarCore.bundle 2>/dev/null | head -1 || true)"
 if [ -n "$RESOURCE_BUNDLE" ]; then
     cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
 else
@@ -118,7 +118,7 @@ if [ "$MODE" = "mas" ]; then
     cp "$PROFILE_PATH" "$APP/Contents/embedded.provisionprofile"
     echo "==> codesign（MAS: ${IDENTITY}，entitlements: ${ENTITLEMENTS}）"
     codesign --force --sign "$IDENTITY" --timestamp \
-        "$APP/Contents/Resources/"*_TypingLandCore.bundle
+        "$APP/Contents/Resources/"*_TypeStarCore.bundle
     codesign --force --sign "$IDENTITY" --timestamp \
         --options runtime --entitlements "$ENTITLEMENTS" "$APP"
 
@@ -131,7 +131,7 @@ elif [ "$MODE" = "devid" ]; then
     fi
     echo "==> codesign（Developer ID: ${IDENTITY}；不加沙盒，外部词汇包依赖真实 App Support）"
     codesign --force --sign "$IDENTITY" --timestamp \
-        "$APP/Contents/Resources/"*_TypingLandCore.bundle
+        "$APP/Contents/Resources/"*_TypeStarCore.bundle
     codesign --force --sign "$IDENTITY" --timestamp \
         --options runtime "$APP"
 
@@ -147,12 +147,12 @@ codesign -d --entitlements - "$APP" 2>/dev/null | sed 's/^/    /' || true
 
 # universal 校验（devid / mas 必须双架构）
 if [ "$MODE" != "adhoc" ]; then
-    echo "==> 架构：$(lipo -info "$APP/Contents/MacOS/TypingLand")"
+    echo "==> 架构：$(lipo -info "$APP/Contents/MacOS/TypeStar")"
 fi
 
 # ---------- 公证（devid 可选：NOTARY_PROFILE=name） ----------
 if [ "$MODE" = "devid" ] && [ -n "${NOTARY_PROFILE:-}" ]; then
-    ZIP="build/TypingLand.app.zip"
+    ZIP="build/TypeStar.app.zip"
     ditto -c -k --keepParent "$APP" "$ZIP"
     echo "==> notarytool 提交公证（profile: ${NOTARY_PROFILE}）"
     xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait

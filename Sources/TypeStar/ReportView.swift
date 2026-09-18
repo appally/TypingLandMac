@@ -1,6 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
-import TypingLandCore
+import TypeStarCore
 
 // MARK: - 报告页：家长 / 数据复盘视角
 // 从旧「成长记录」长页里拆出来的数据面：激励面（等级/徽章/世界进度）留在成长页，
@@ -8,6 +8,7 @@ import TypingLandCore
 
 struct ReportView: View {
     @Environment(AppModel.self) private var appModel
+    @Environment(\.dismiss) private var dismiss
     /// 导出结果反馈（成功/失败），几秒后自动消失
     @State private var exportMessage: String?
     @State private var exportFailed = false
@@ -16,11 +17,36 @@ struct ReportView: View {
         ScrollView {
             if let profile = appModel.current {
                 VStack(spacing: 20) {
+                    // 返回导航与导出栏
                     HStack {
-                        Text("指法诊断 · 词书进度 · 生词明细")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(Duo.dim)
+                        Button {
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 12, weight: .heavy))
+                                Text("返回成长")
+                                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            }
+                            .foregroundStyle(Duo.blue)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(Duo.snow)
+                                    .shadow(color: Duo.border, radius: 0, x: 0, y: 2)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(Duo.border, lineWidth: 1.5)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help("返回成长记录 (Esc)")
+                        .keyboardShortcut(.escape, modifiers: [])
+
                         Spacer()
+
                         Button {
                             exportCSV(profile)
                         } label: {
@@ -40,6 +66,10 @@ struct ReportView: View {
                                     exportMessage = nil
                                 }
                         }
+
+                        // 报告页的小温度：小星安静陪在角落，不抢数据的风头
+                        StarMascotView(expression: .gentle)
+                            .frame(width: 40, height: 40)
                     }
                     diagnosticsCard(profile)
                     if !appModel.curriculum.vocabWorlds.isEmpty {
@@ -183,8 +213,10 @@ struct ReportView: View {
                                 GeometryReader { proxy in
                                     Capsule()
                                         .fill(Duo.red.opacity(0.75))
-                                        .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount))
+                                        .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount),
+                                               height: 8, alignment: .leading)
                                 }
+                                .frame(height: 8)
                                 Text("\(count)")
                                     .font(.system(size: 11, weight: .bold)).monospacedDigit()
                                     .foregroundStyle(Duo.dim)
@@ -215,13 +247,22 @@ struct ReportView: View {
     // MARK: 词书进度（词书馆的隐藏世界）
 
     private func vocabBooksCard(_ profile: PlayerProfile) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        // 分两层呈现：动过的书给进度条行（家长真正关心的），
+        // 没动过的书压缩成词签墙——40 本 0 进度的空灰条只会把数据埋掉
+        let books = appModel.curriculum.vocabWorlds
+        let started = books.filter { appModel.curriculum.bookProgress(of: $0, stars: profile.stageStars).done > 0 }
+        let untouched = books.filter { !Set(started.map(\.id)).contains($0.id) }
+        return VStack(alignment: .leading, spacing: 14) {
             Text("词书进度".uppercased())
                 .font(.system(size: 12, weight: .heavy, design: .rounded))
                 .foregroundStyle(Duo.dim)
-            ForEach(appModel.curriculum.vocabWorlds) { book in
-                let stars = profile.stageStars
-                let progress = appModel.curriculum.bookProgress(of: book, stars: stars)
+            if started.isEmpty {
+                Text("还没有开始任何词书；到「背单词」页挑一本开练。")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Duo.dim)
+            }
+            ForEach(started) { book in
+                let progress = appModel.curriculum.bookProgress(of: book, stars: profile.stageStars)
                 let palette = Duo.worldPalette(book.colorHex)
                 HStack(spacing: 14) {
                     Image(systemName: Duo.categoryIcon(book.category))
@@ -238,6 +279,30 @@ struct ReportView: View {
                         .monospacedDigit()
                         .foregroundStyle(Duo.dim)
                         .frame(width: 52, alignment: .trailing)
+                }
+            }
+            if !untouched.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("未开始 · \(untouched.count) 本")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Duo.dim)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)],
+                              alignment: .leading, spacing: 6) {
+                        ForEach(untouched) { book in
+                            HStack(spacing: 5) {
+                                Circle().fill(Duo.worldPalette(book.colorHex).color.opacity(0.55))
+                                    .frame(width: 7, height: 7)
+                                Text(book.name)
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundStyle(Duo.dim)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Duo.bg))
+                            .overlay(Capsule().strokeBorder(Duo.border, lineWidth: 1.5))
+                        }
+                    }
                 }
             }
         }
