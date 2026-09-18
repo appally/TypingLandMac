@@ -1,26 +1,61 @@
 import SwiftUI
 import TypingLandCore
 
-/// 主界面：世界地图 / 自由练习 / 成长记录
+/// 主界面：课程（世界地图）/ 指法训练 / 背单词 / 成长
 struct MainView: View {
     @Environment(AppModel.self) private var appModel
     let onSwitchProfile: () -> Void
 
+    /// Tab 用稳定英文 id 持久化（"TypingLand.lastTab"），显示名与 id 解耦；
+    /// 旧版直接存中文名，migrated(rawValue:) 做一次性迁移
     enum Tab: String, CaseIterable, Identifiable {
-        case map = "世界地图"
-        case free = "自由练习"
-        case stats = "成长记录"
+        case map = "map"
+        case training = "training"
+        case books = "books"
+        case stats = "stats"
         var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .map: return "课程"
+            case .training: return "指法训练"
+            case .books: return "背单词"
+            case .stats: return "成长"
+            }
+        }
+
         var icon: String {
             switch self {
             case .map: return "map.fill"
-            case .free: return "keyboard"
+            case .training: return "keyboard"
+            case .books: return "books.vertical.fill"
             case .stats: return "chart.bar.fill"
+            }
+        }
+
+        /// 旧版中文 rawValue → 新 id（无法识别返回 nil，调用方按档案学习目标落点）
+        static func migrated(rawValue: String?) -> Tab? {
+            if let tab = Tab(rawValue: rawValue ?? "") { return tab }
+            switch rawValue {
+            case "世界地图": return .map
+            case "自由练习": return .training
+            case "词书馆": return .books
+            case "成长记录": return .stats
+            default: return nil
+            }
+        }
+
+        /// 学习目标 → 启动落点（功能不隔离，只定默认页面）
+        static func defaultTab(for goal: LearningGoal) -> Tab {
+            switch goal {
+            case .typing: return .map
+            case .vocab: return .books
+            case .speed: return .training
             }
         }
     }
 
-    @State private var tab: Tab = Tab(rawValue: UserDefaults.standard.string(forKey: "TypingLand.lastTab") ?? "") ?? .map
+    @State private var tab: Tab = Tab.migrated(rawValue: UserDefaults.standard.string(forKey: "TypingLand.lastTab")) ?? .map
     @State private var soundOn = SoundEngine.shared.isEnabled
     @State private var showSettings = false
     @State private var showProfileMenu = false
@@ -32,7 +67,8 @@ struct MainView: View {
             Group {
                 switch tab {
                 case .map: WorldMapView()
-                case .free: FreePracticeView()
+                case .training: TrainingLauncherView()
+                case .books: BookshelfView()
                 case .stats: StatsView()
                 }
             }
@@ -42,6 +78,37 @@ struct MainView: View {
         // 记住上次停留的模块，下次启动直达
         .onChange(of: tab) { _, newValue in
             UserDefaults.standard.set(newValue.rawValue, forKey: "TypingLand.lastTab")
+        }
+        .onAppear {
+            // 没有（或无法识别的）停留记录时，按当前档案的学习目标落点；
+            // 切换档案同理——每位玩家回到自己的主页面
+            if Tab.migrated(rawValue: UserDefaults.standard.string(forKey: "TypingLand.lastTab")) == nil,
+               let goal = appModel.current?.learningGoal {
+                tab = Tab.defaultTab(for: goal)
+            }
+            #if DEBUG
+            // 诊断钩子：TYPINGLAND_DIAG_PUSH=training 启动落到指法训练 Tab，
+            // 配合 TrainingLauncherView 的同名钩子直达练习场（无头截图用）
+            if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] == "training" {
+                tab = .training
+            }
+            // stage/practice 的推入钩子在 WorldMapView 里：先切到地图页签，
+            // 否则上次停留页签不是地图时（如背单词）钩子所在视图不在屏上，永远不触发；
+            // vocab 的推入钩子在 BookshelfView 里，同理先切到背单词页签
+            if let push = ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] {
+                if push == "stage" || push == "practice" {
+                    tab = .map
+                }
+                if push == "vocab" {
+                    tab = .books
+                }
+            }
+            #endif
+        }
+        .onChange(of: appModel.current?.id) { _, _ in
+            if let goal = appModel.current?.learningGoal {
+                tab = Tab.defaultTab(for: goal)
+            }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -120,7 +187,7 @@ struct MainView: View {
             // 药丸式模块切换
             HStack(spacing: 8) {
                 ForEach(Tab.allCases) { t in
-                    tabPill(t)
+                    tabPill(t, badge: t == .books ? vocabReviewCount : 0)
                 }
             }
             .padding(4)
@@ -185,7 +252,13 @@ struct MainView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Duo.border).frame(height: 2) }
     }
 
-    private func tabPill(_ t: Tab) -> some View {
+    /// 背单词 Tab 的待复习角标：生词本里的待复习词数（0 = 不显示）
+    private var vocabReviewCount: Int {
+        guard let profile = appModel.current else { return 0 }
+        return VocabNotebook.mistakes(profile: profile).count
+    }
+
+    private func tabPill(_ t: Tab, badge: Int = 0) -> some View {
         let selected = tab == t
         return Button {
             tab = t
@@ -193,8 +266,17 @@ struct MainView: View {
             HStack(spacing: 6) {
                 Image(systemName: t.icon)
                     .font(.system(size: 12, weight: .bold))
-                Text(t.rawValue)
+                Text(t.label)
                     .font(.system(size: 13, weight: .heavy, design: .rounded))
+                if badge > 0 {
+                    Text(badge > 99 ? "99+" : "\(badge)")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Duo.red))
+                }
             }
             .foregroundStyle(selected ? .white : Duo.dim)
             .padding(.horizontal, 14)

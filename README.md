@@ -30,64 +30,140 @@ bash Scripts/build-app.sh       # 组装 build/TypingLand.app（release + adhoc 
   用于验证外部词汇包）；课程加载摘要走 stderr（nohup 重定向下 print 会丢日志）。
   （应用截自己的窗口不需要屏幕录制权限），用于无人工介入的渲染验证。
 
-## 外部词汇包（课文同步词汇）
+## 信息架构（2026-09 重构，详见 docs/ia-restructure-plan.md）
 
-孩子课本（人教版 PEP）的词汇可以导入为第 5 个世界“词汇大陆”：
+顶栏四个 Tab 按用户意图命名（稳定 id：`map/training/books/stats`，旧中文 rawValue
+启动时自动迁移）；档案带学习目标（学打字/背单词/提速，新建时选、设置里可改），
+只决定启动落点与报告页家长门，功能不隔离：
+
+- **课程**（世界地图）：儿童主线 4 世界 36 关 + 词汇大陆（课文同步），单线路径
+- **指法训练**：三张意图卡片，零配置直进——键位练习（综合键位 · 标准练习）、
+  弱点特训（掌握度模型，练几次解锁）、基准测试（1 分钟限时）；点卡片即进练习场
+- **背单词**：词书馆书架（分类筛选）+ 顶部生词本复习卡（Tab 角标提示待复习词数）
+- **成长**：激励面（等级/统计/世界进度/徽章）；「家长报告」入口 → 学打字档案过
+  家长门进报告页（指法诊断/词书进度/生词明细/CSV 导出），背单词/提速档案直达
+
+## 词书馆（词汇包：课文同步 + 考试词书）
+
+词汇包分两类入口，同一套 `CurriculumStore` 叠加管线与星级记账：
+
+**① 课文同步（儿童主线）**——人教版 PEP 小学 3-6 年级 8 册，导入为世界地图上的
+第 5 个世界“词汇大陆”：
 
 ```bash
-python3 Scripts/import-vocab.py    # 下载 kajweb/dict 人教小学 3-6 年级 8 册 → 生成词汇包
+python3 Scripts/import-vocab.py    # 下载 kajweb/dict 人教小学 8 册 → 生成词汇包
 ```
 
-- 输出到 `~/Library/Application Support/TypingLandMac/VocabPacks/pep-primary.json`，
-  `CurriculumStore` 启动时叠加合并（世界 + 词表）；词包损坏/冲突/引用悬空一律整包跳过，不影响启动
-- 词包里同时带了 `translations`（中文释义）与 `phonetics`（音标），当前 Swift 侧未消费，留给
-  后续“看中文打英文”/听写模式
-- 重新生成、换教材（初中/高中同源词书）都只需改脚本里的 `BOOKS` 表
+**② 词书馆（考试级词书）**——四六级/考研/雅思/托福/GRE/专四专八/初高中等 40+ 本
+（kajweb/dict，与“不背单词”同源），以 `hidden: true` 隐藏世界叠加，不进世界地图，
+在主界面「背单词」Tab 以书架呈现：
+
+```bash
+python3 Scripts/make-vocab-pack.py              # 试点书单（四级/考研/雅思）
+python3 Scripts/make-vocab-pack.py --all        # 全部词书
+python3 Scripts/make-vocab-pack.py --book cet43 gre3   # 指定书（key 见脚本 BOOKS 表）
+```
+
+- 词包输出到词库目录，每书一个 `.json`；损坏/冲突/引用悬空一律整包跳过，绝不影响启动。
+  脚本默认**双写**两处：普通 `~/Library/Application Support/TypingLandMac/VocabPacks/`
+  （swift run / adhoc 非沙盒构建读这里）+ 沙盒容器
+  `~/Library/Containers/pro.toai.typing/Data/Library/Application Support/TypingLandMac/VocabPacks/`
+  （Xcode / MAS 沙盒构建读这里——沙盒会把 App Support 访问重定向进容器）。
+  设置 →「词库」可查看、导入、移除词包（应用内导入即时生效，MAS 沙盒版也走
+  这条 NSOpenPanel 路径）
+- 词包带 `translations`/`phonetics`/`sentences`（真题例句）逐词元数据，支撑词书馆
+  四种练习形式：**看词打字**（释义辅助）、**看义打词**（显示中文+音标拼英文，
+  README 早年预留的模式）、**听写**（AVSpeechSynthesizer 离线朗读）、**例句**
+  （打真题例句）。看义打词/听写自动宽松模式、关闭键盘下一键提示，防止“照抄”
+- 词书练习中打错的词自动进入**生词本**（近 50 局加权，越久越淡），
+  「背单词」Tab 顶部一键“复习 N 词”（Tab 角标提示待复习数），明细在报告页
+- 词书进度按关卡 id 记在 `stageStars`，与世界主线共用星级/徽章/等级管线；
+  全三星等徽章判定只看可见世界，装词书不抬高儿童主线门槛
+- world/stage id 段位规划：内置 101-409、人教小学 901-908（世界 5）、
+  词书馆世界 61+（stage = world_id × 1000 + List 号，段位表见脚本 BOOKS 注释，
+  新增词书切勿挤占已有 id，否则进度丢失）
 
 ## 打包产物
 
-`bash Scripts/build-app.sh` 产出 `build/TypingLand.app`：
+`bash Scripts/build-app.sh [release] [adhoc|devid|mas]` 产出 `build/TypingLand.app`：
 
-- `Contents/MacOS/TypingLand` — release 可执行文件（~1.8MB）
+- `Contents/MacOS/TypingLand` — release 可执行文件（devid/mas 模式为 universal 双架构）
 - `Contents/Resources/TypingLandMac_TypingLandCore.bundle` — 键盘布局 / 课程 JSON
 - `Contents/Resources/AppIcon.icns` — 由 `Scripts/make-icon.swift` 程序化绘制
 - `Contents/Resources/PrivacyInfo.xcprivacy` — 隐私清单（App Store 提交必需，
   声明 UserDefaults 等 required-reason API；无追踪、无数据收集）
 - `Contents/Info.plist` — 来自 `Support/`（版本号在这里改）
 
-签名策略：检测到 "Developer ID Application" 证书则用它签名（含 `--options runtime --timestamp`），
-否则退回 adhoc（**仅本机可运行，不可分发**）。
+三种分发模式：
 
-## 分发路径 A：Developer ID（官网/直接分发）
+| 模式 | 用途 | 签名 |
+|---|---|---|
+| `adhoc`（默认） | 本机开发测试 | adhoc，无沙盒，单架构 |
+| `devid` | 官网/直接分发 | Developer ID 证书 + Hardened Runtime + universal；`NOTARY_PROFILE=xxx` 附加自动公证装订 |
+| `mas` | Mac App Store | Apple Distribution 证书 + App Sandbox entitlements + universal；需描述文件放 `Support/`（或 `PROVISION_PROFILE=path`） |
 
-需要：Apple Developer Program 会员 + "Developer ID Application" 证书（Keychain 里）。
+其他环境变量：`VERSION=1.0.0` 覆盖版本号、`BUILD=42` 覆盖构建号（MAS 每次上传必须递增）。
+脚本会打印实际生效的 entitlements 与 `lipo` 架构信息，签名校验用 `--strict`。
+
+## 分发路径 A：Developer ID（官网/直接分发）✅ 就绪
+
+本机已有 "Developer ID Application: Liu Yong (WTG6UTV87R)" 证书，直接：
 
 ```bash
-# 1. 装好证书后（自动被脚本识别），构建
-bash Scripts/build-app.sh
+bash Scripts/build-app.sh release devid          # 签名 + universal
 
-# 2. 公证（首次需存 App 专用密码；Team ID: APR9T8WQBK）
+# 公证（首次先存 keychain profile；注意证书在 WTG6UTV87R 团队，别用错 team-id）
 xcrun notarytool store-credentials TYPINGLAND_NOTARY --apple-id 你的AppleID \
-    --team-id APR9T8WQBK --password App专用密码
-xcrun notarytool submit build/TypingLand.app.zip --keychain-profile TYPINGLAND_NOTARY --wait
-#   （zip 先 ditto -c -k --keepParent build/TypingLand.app build/TypingLand.app.zip）
-
-# 3. 装订公证票据 + 校验
-xcrun stapler staple build/TypingLand.app
-spctl --assess --type execute -v build/TypingLand.app
+    --team-id WTG6UTV87R --password App专用密码
+NOTARY_PROFILE=TYPINGLAND_NOTARY bash Scripts/build-app.sh release devid
 ```
 
 ## 分发路径 B：Mac App Store
 
-需要：完整版 Xcode（App Store 免费下载）+ Apple Developer Program。
+脚本已支持 `mas` 模式（沙盒 entitlements / provisionprofile / universal / 两段签名），
+还差两样东西（开发者后台操作）：
 
-1. ~~`Support/` 增加 `TypingLand.entitlements`~~ **已建好**：App Sandbox +
-   用户选定文件读写（CSV 导出/词包导入）。注意沙盒会把存档迁到容器目录，
-   `~/Library/Application Support` 下的外部词汇包将不可读——MAS 版需改成
-   NSOpenPanel 选包拷入容器，或直接砍掉该功能（第三方词书数据本就不许分发）
-2. 用 `xcodegen`（`brew install xcodegen`）从 SwiftPM 包生成 .xcodeproj，或在 Xcode 里 File → Open Package 后新建 App target 引用 Core
-3. Xcode Organizer 上传 / `xcrun altool`；TestFlight for Mac 做内测
-4. 内购用 StoreKit 2（单一买断解锁，对应原版 `typing_sword`），排行用 Game Center
+1. **Apple Distribution 证书**（当前 Keychain 只有 Apple Development + Developer ID），
+   需在证书页为 App Store 分发创建/下载
+2. **Mac Distribution 描述文件**：后台注册显式 App ID `pro.toai.typing`
+   （App Sandbox 勾选），生成描述文件放到 `Support/`，然后
+   `bash Scripts/build-app.sh release mas`；上传用 Transporter 或
+   `xcrun altool --upload-app`
+3. 沙盒注意：存档会迁到容器目录，`~/Library/Application Support` 下的外部词汇包
+   将不可读——MAS 版需改成 NSOpenPanel 选包拷入容器，或直接砍掉该功能
+   （第三方词书数据本就不许分发）
+4. 提交材料：隐私政策已部署 **https://typing.toai.pro**（Cloudflare Pages 项目
+   `typing-land`，源文件 `website/`；`Support/Info.plist` 的
+   `TypingLandPrivacyPolicyURL` 已回填，应用内 设置 → 关于 可见链接）；
+   截图可用 goldie 生成 App Store 尺寸
+5. 内购用 StoreKit 2（单一买断解锁，对应原版 `typing_sword`），排行用 Game Center
+
+## 分发路径 C：Xcode 图形化发布（推荐日常使用）
+
+工程由 [xcodegen](https://github.com/yonaskolb/XcodeGen) 从 `project.yml` 生成
+（`.gitignore` 已排除 `*.xcodeproj`，改了 `project.yml` 就重新生成）：
+
+```bash
+xcodegen generate && open TypingLand.xcodeproj
+```
+
+工程结构：App target 直接编译 `Sources/TypingLand`，链接本地包 `TypingLandCore`
+（课程/键盘布局资源由 SPM 自动带出）；Info.plist / entitlements / 资产目录图标 /
+隐私清单全部接好，⌘U 跑 XCTest（62 用例），Product → Archive 走通。
+
+Xcode 发布步骤：
+
+1. 打开工程 → 选中 TypingLand target → **Signing & Capabilities** 勾选团队
+   （Developer ID 分发选 WTG6UTV87R；MAS 上传选 App 记录所在团队）
+2. 顶部目标设备选 **My Mac**（或 Any Mac），**Product → Archive**
+3. Organizer → **Distribute App**：
+   - **App Store Connect** → 上传（需 Apple Distribution 证书 + MAS 描述文件；
+     沙盒 entitlements 已在 `Support/TypingLand.entitlements` 里）
+   - **Direct Distribution**（Developer ID，Xcode 15+ 直接在 Organizer 里公证，
+     不再需要命令行 notarytool）
+
+> 两种方式源代码完全同源：Xcode 工程与 `Scripts/build-app.sh` 二选一即可，
+> `project.yml` 与脚本引用同一份 `Support/` 配置。
 
 ## 目录结构
 
@@ -97,6 +173,7 @@ TypingLandMac/
 ├── Scripts/
 │   ├── make-icon.swift       # 程序化绘制应用图标（AppKit → PNG）
 │   ├── import-vocab.py       # 人教版小学词书 → 外部词汇包（App Support，不进仓库）
+│   ├── make-vocab-pack.py    # 考试级词书（四六级/考研/雅思…40+ 本）→ 词书馆词汇包
 │   └── build-app.sh          # release 构建 → .app 组装 → 签名
 ├── Support/
 │   └── Info.plist
@@ -122,13 +199,43 @@ TypingLandMac/
 - [x] **M5a 打包**：程序化图标 + .app 组装脚本 + adhoc 签名（本文档）
 - [x] **P2 词汇包**：外部词汇包叠加加载（CurriculumStore + App Support），
       人教版小学 3-6 年级词书导入脚本，“词汇大陆”世界（40 测试全绿）
+- [x] **P4 词书馆**：考试级词书 40+ 本（隐藏世界 + 书架 Tab）；看词打字/看义打词/
+      听写/例句四种练习形式（释义/音标/真题例句逐词元数据，AVSpeechSynthesizer
+      离线朗读）；生词本（逐词错误加权统计 + 一键复习）；设置页词库管理
+      （导入/移除即时生效）；生成式书封（程序化绘制，不用真实教材封面照片）；
+      make-vocab-pack.py 全目录词书管线（raw 断流自动重试 + jsDelivr 镜像回退）
+- [x] **P3 打字科学**（借鉴 type.review，MIT）：双字转移计时（引擎采集 + 存档持久化，
+      40ms–12s 异常值过滤）；键位掌握度模型（按局 EMA + 历史最佳双轴，置信度 = 目标/实际）；
+      键盘热力图着色 + 成长页手指均速；弱点特训模式（.adaptive，从练过的键出发重点打最弱键）；
+      基准测试（.benchmark，1/3 分钟限时，首键起算、失焦不计时）；节奏稳定性指标 + 结算页
+      WPM 曲线；存档健壮性（三态加载 / 版本号迁移器 / 损坏自动备份 / 保存失败可见）。
+      57 测试全绿
 - [ ] **M4 打磨**：12 语言、家长门、证书 PDF
 - [ ] **M5b 分发**：Developer ID 公证 或 Mac App Store（需开发者账号）
+
+## 产品官网（website/）
+
+纯静态宣传页（设计方案见 `docs/promo-website-design.md`），零依赖零构建：
+
+```bash
+cd website && python3 -m http.server 8741   # 预览 http://127.0.0.1:8741
+```
+
+- `index.html`：单页九区块（Hero / 浏览器试玩 / 课程世界 / 小游戏 / 学习科学 /
+  成长 / 家长 / 下载 / FAQ），视觉 token 与 `Theme.swift` 的 Duo 设计系统一一对应
+- `demo.js`：可玩的「打地鼠」打字试玩，机制复刻 `WhackMolesScene`
+  （一次一只地鼠举词、连击升调 WebAudio 音效、三星结算）；
+  `?t=秒数` 可缩短局时（回归测试用，上限 30）
+- `privacy.html`：隐私政策（App Store 提交同款文案，含 ICP 备案）
+- OG 分享图程序化生成：`swift Scripts/make-og.swift website/assets/og.png`
+- 部署：任意静态托管（建议 GitHub Pages）；下载按钮当前指向 GitHub Releases，
+  Developer ID 公证完成后换成 DMG 资产直链
 
 ## 版权注意
 
 本仓库为全新实现：代码、词表、键盘数据、图标、音效均为原创或程序生成。
 不得将 Android APK 中提取的美术/音频/数据文件加入本仓库发布。
-同理，`import-vocab.py` 生成的词书数据（第三方“不背单词”词书导出）只落在
-App Support 供私人学习使用，**不得提交进本仓库或随应用分发**——脚本本身
-不含数据，可以提交。
+同理，`import-vocab.py` / `make-vocab-pack.py` 生成的词书数据（第三方“不背单词”
+词书导出，其中词书内容版权归原出版方）只落在 App Support 供私人学习使用，
+**不得提交进本仓库或随应用分发**——脚本本身不含数据，可以提交；
+应用内不提供词书批量下载，导入走用户自选文件（NSOpenPanel）。

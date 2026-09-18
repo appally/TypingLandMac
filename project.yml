@@ -1,0 +1,73 @@
+# Xcode 工程生成器配置：`xcodegen generate` 产出 TypingLand.xcodeproj
+# 用途：Mac App Store / Developer ID 的 Xcode 发布路径（Product → Archive → Organizer）。
+# 与 Scripts/build-app.sh（纯命令行打包）并存，二选一；源代码只有一份，无重复维护。
+name: TypingLand
+options:
+  bundleIdPrefix: pro.toai
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "14.0"
+
+# 本地 SwiftPM 包：TypingLandCore（含课程/键盘布局资源，SPM 自动产出资源包，
+# Bundle.module 在包内解析，Xcode 构建下无需任何额外处理）
+packages:
+  TypingLandCore:
+    path: .
+
+settings:
+  base:
+    # Swift 5 语言模式（5.10 不是合法的 SWIFT_VERSION 值，换机器/CI 生成工程时会报错）
+    SWIFT_VERSION: "5.0"
+
+targets:
+  TypingLand:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/TypingLand
+      # 应用图标（make-icon.swift 程序化生成的 1024 单尺寸）与隐私清单进 Resources
+      - path: Support/Assets.xcassets
+      - path: Support/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: TypingLandCore
+        product: TypingLandCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pro.toai.typing
+        # 与 Support/Info.plist 保持单一来源；Xcode 归档时以其为 Info.plist
+        INFOPLIST_FILE: Support/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        # MAS 强制沙盒；Developer ID 归档时在 Xcode 里取消勾选即可
+        CODE_SIGN_ENTITLEMENTS: Support/TypingLand.entitlements
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.0.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        # 资产目录图标 → AppIcon.icns
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # 团队在 Xcode → Signing & Capabilities 里选（本机有 WTG6UTV87R 的 Developer ID
+        # 与 APR9T8WQBK 的 Apple Development；MAS 上传用哪个团队视 App 记录而定）
+        CODE_SIGN_STYLE: Automatic
+
+  TypingLandCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/TypingLandCoreTests
+    dependencies:
+      - package: TypingLandCore
+        product: TypingLandCore
+
+schemes:
+  TypingLand:
+    build:
+      targets:
+        TypingLand: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - TypingLandCoreTests
+    archive:
+      config: Release

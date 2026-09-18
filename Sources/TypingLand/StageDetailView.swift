@@ -48,11 +48,11 @@ struct StageDetailView: View {
                     VStack(alignment: .trailing, spacing: 6) {
                         HStack(spacing: 10) {
                             goalChip("准确率", "\(Int(goals.accuracy * 100))%", palette.color)
-                            goalChip("★", "≥\(goals.cpm1)", palette.color)
-                            goalChip("★★", "≥\(goals.cpm2)", palette.color)
-                            goalChip("★★★", "≥\(goals.cpmMax)", palette.color)
+                            goalChip("一星", "≥\(goals.cpm1)", palette.color)
+                            goalChip("两星", "≥\(goals.cpm2)", palette.color)
+                            goalChip("三星", "≥\(goals.cpmMax)", palette.color)
                         }
-                        Text("准确率达标才有星，速度决定星数")
+                        Text("准确率达标才有星；星列数值为速度门槛（字/分）")
                             .font(.system(size: 10, weight: .heavy, design: .rounded))
                             .foregroundStyle(Duo.dim)
                     }
@@ -107,7 +107,8 @@ struct StageDetailView: View {
             goals: appModel.curriculum.resolvedGoals(for: stage),
             stageId: stage.id,
             game: game,
-            mode: lessonMode
+            mode: lessonMode,
+            profileId: appModel.current?.id
         )
         return HStack(spacing: 16) {
             ZStack {
@@ -132,13 +133,12 @@ struct StageDetailView: View {
                 .foregroundStyle(Duo.dim)
             }
             Spacer()
-            Text("\(units.count) 单元")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(Duo.dim)
+            // 空课时（词表缺失/词包被整包跳过）不许开始：进去既无法打字也无法结算，只能卡死
             Button("开始") { onStart(plan) }
                 .buttonStyle(DuoButtonStyle(color: palette.color, edge: palette.edge))
                 .frame(width: 110)
+                .disabled(units.isEmpty)
+                .opacity(units.isEmpty ? 0.4 : 1)
         }
         .padding(16)
         .background(

@@ -18,12 +18,13 @@ struct AppRoot: View {
                 MainView(onSwitchProfile: { showingProfileSelect = true })
             }
         }
+        .overlay(alignment: .top) { noticeBanners }
         .frame(minWidth: 1180, minHeight: 780)
         #if DEBUG
         // 诊断钩子：TYPINGLAND_DIAG=1 启动时 2 秒后自截窗口到 /tmp/typingland_self.png，
         // 4 秒后再截一张到 /tmp/typingland_self2.png（世界地图此时已滚到底部，
-        // 用于验证外部词汇包世界；应用截自己的窗口不需要屏幕录制权限）。
-        // release 不参与编译：CGWindowListCreateImage 已废弃，也避免审核误会。
+        // 用于验证外部词汇包世界）；应用截自己的窗口不需要屏幕录制权限。
+        // release 不参与编译：纯诊断用，也避免审核误会。
         .task {
             guard ProcessInfo.processInfo.environment["TYPINGLAND_DIAG"] == "1" else { return }
             Self.diagLog("课程世界: \(appModel.curriculum.worlds.map { "\($0.id).\($0.name)" }.joined(separator: " "))")
@@ -37,12 +38,13 @@ struct AppRoot: View {
 
 #if DEBUG
     static func captureSelf(to path: String = "/tmp/typingland_self.png") {
+        // 离屏渲染内容视图（CGWindowListCreateImage 已在 macOS 14 废弃）；
+        // 自窗口截屏同样不需要屏幕录制权限
         guard let window = NSApplication.shared.windows.first,
-              let image = CGWindowListCreateImage(
-                  .null, .optionOnScreenOnly, CGWindowID(window.windowNumber),
-                  [.bestResolution])
-        else { return }
-        let rep = NSBitmapImageRep(cgImage: image)
+              let contentView = window.contentView else { return }
+        let bounds = contentView.bounds
+        guard let rep = contentView.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        contentView.cacheDisplay(in: bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: URL(fileURLWithPath: path))
         Self.diagLog("自截完成: \(path) \(rep.pixelsWide)x\(rep.pixelsHigh)")
@@ -53,6 +55,65 @@ struct AppRoot: View {
         FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
     }
     #endif
+}
+
+// MARK: - 全局提示横幅
+
+/// 存档相关故障横幅：保存失败（红）与损坏存档提示（黄）。
+/// 数据丢失类故障必须显式可见，不能只写日志。
+extension AppRoot {
+
+    @ViewBuilder
+    private var noticeBanners: some View {
+        VStack(spacing: 8) {
+            if let saveError = appModel.saveError {
+                banner(text: saveError, icon: "externaldrive.badge.exclamationmark",
+                       tint: Duo.red, dismissible: true)
+            }
+            if let notice = appModel.archiveCorruptNotice {
+                banner(text: notice, icon: "clock.arrow.circlepath",
+                       tint: Duo.yellow, dismissible: true)
+            }
+        }
+        .padding(.top, 10)
+        .padding(.horizontal, 24)
+    }
+
+    private func banner(text: String, icon: String, tint: Color, dismissible: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Duo.text)
+                .multilineTextAlignment(.leading)
+            Spacer()
+            if dismissible {
+                Button {
+                    if tint == Duo.red {
+                        // 保存失败横幅可临时关掉，但下次保存仍失败会再次出现
+                        appModel.clearSaveError()
+                    } else {
+                        appModel.archiveCorruptNotice = nil
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Duo.dim)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Duo.snow)
+                .shadow(color: Duo.border, radius: 0, x: 0, y: 3)
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint, lineWidth: 2))
+        )
+    }
 }
 
 /// 课程资源损坏/缺失的兜底界面：明确告知 + 指引，绝不闪退

@@ -1,5 +1,23 @@
 import Foundation
 
+// MARK: - 学习目标
+
+/// 档案的学习目标：决定启动落点 Tab 与家长报告是否需要家长门，
+/// 不做功能隔离——所有模块对所有档案可达（导航层重构，见 docs/ia-restructure-plan.md）。
+public enum LearningGoal: String, Codable, Hashable, CaseIterable, Sendable {
+    case typing   // 学打字（儿童主线，默认）
+    case vocab    // 背单词（词书馆应试）
+    case speed    // 提速（键位训练 / 基准测试）
+
+    public var displayName: String {
+        switch self {
+        case .typing: return "学打字"
+        case .vocab: return "背单词"
+        case .speed: return "提速"
+        }
+    }
+}
+
 // MARK: - 玩家档案
 
 public struct PlayerProfile: Codable, Identifiable, Hashable {
@@ -15,11 +33,12 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
     public var sessionHistory: [SessionRecord] // 最近练习记录
     public var dailyStreak: Int              // 当前连续天数
     public var lastPracticeDate: Date?       // 上次练习日期
+    public var learningGoal: LearningGoal    // 学习目标（旧存档缺省为 .typing）
 
     /// 练习历史上限
     public static let maxHistory = 500
 
-    public init(name: String) {
+    public init(name: String, learningGoal: LearningGoal = .typing) {
         id = UUID()
         self.name = name
         createdAt = Date()
@@ -32,6 +51,7 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
         sessionHistory = []
         dailyStreak = 0
         lastPracticeDate = nil
+        self.learningGoal = learningGoal
     }
 
     /// 向后兼容：旧存档缺少新字段时使用默认值
@@ -49,6 +69,7 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
         sessionHistory = try c.decodeIfPresent([SessionRecord].self, forKey: .sessionHistory) ?? []
         dailyStreak = try c.decodeIfPresent(Int.self, forKey: .dailyStreak) ?? 0
         lastPracticeDate = try c.decodeIfPresent(Date.self, forKey: .lastPracticeDate)
+        learningGoal = try c.decodeIfPresent(LearningGoal.self, forKey: .learningGoal) ?? .typing
     }
 
     public var accuracy: Double {
@@ -100,7 +121,8 @@ public extension PlayerProfile {
         let earned = BadgeEngine.earned(context: context).filter { !badges.contains($0.id) }
         badges.append(contentsOf: earned.map(\.id))
 
-        // 生成练习记录（指键统计由调用方在外部补充）
+        // 生成练习记录（指键统计由调用方在外部补充）。
+        // 记录里存本局实际星级（不是合并后的历史最佳）：练习历史/CSV 反映"当时打了几星"
         let record = SessionRecord(
             mode: mode,
             stageId: stageId,
@@ -112,7 +134,7 @@ public extension PlayerProfile {
             accuracy: result.accuracy,
             cpm: result.cpm,
             wpm: result.wpm,
-            stars: stars
+            stars: result.stars
         )
         sessionHistory.insert(record, at: 0)
         if sessionHistory.count > Self.maxHistory {
@@ -172,7 +194,10 @@ public extension PlayerProfile {
             keyMistypes: diagnostics.keyMistypes,
             fingerErrorCounts: diagnostics.fingerErrors,
             fingerHitCounts: diagnostics.fingerHits,
-            confusionPairs: diagnostics.confusionPairs
+            confusionPairs: diagnostics.confusionPairs,
+            bigramHistogram: diagnostics.bigramHistogram,
+            consistency: record.consistency,
+            wordMistakes: diagnostics.wordMistakes
         )
         sessionHistory[0] = enriched
     }
@@ -180,16 +205,28 @@ public extension PlayerProfile {
 
 // MARK: - 档案持久化
 
+/// 存档解码失败的载体（Result 的 Failure 必须遵循 Error）；reason 面向用户展示
+public struct ArchiveDecodeError: Error {
+    public let reason: String
+}
+
 /// 多玩家档案的 JSON 存档（Application Support/TypingLandMac/profiles.json）
 public struct ProgressStore {
 
-    public enum LoadResult {
-        case loaded
-        case createdFresh      // 无存档或存档损坏，从零开始
+    /// 读档结果三态：「无存档」与「存档坏了」必须区分——损坏意味着用户数据丢了，
+    /// 界面要显式告知（原件已备份），绝不能让用户误以为存档还在。
+    public enum LoadResult: Equatable {
+        case loaded               // 正常读档
+        case createdFresh         // 无存档（首次启动），从零开始
+        case corrupt(String)      // 存档损坏/版本无法迁移；原文已备份，从零开始
     }
 
     public private(set) var profiles: [PlayerProfile]
     public var activeId: UUID?
+    /// 最近一次读档结果（启动后可查询，用于界面提示）
+    public private(set) var lastLoadResult: LoadResult
+    /// 损坏存档的备份位置（仅 lastLoadResult == .corrupt 时可能非 nil）
+    public private(set) var corruptBackupURL: URL?
 
     private let fileURL: URL
 
@@ -199,13 +236,63 @@ public struct ProgressStore {
         fileURL = dir.appendingPathComponent("profiles.json")
         profiles = []
         activeId = nil
-        if let data = try? Data(contentsOf: fileURL) {
+        lastLoadResult = .createdFresh
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        switch Self.decode(data) {
+        case .success(let saved):
+            profiles = saved.profiles
+            activeId = saved.activeId
+            lastLoadResult = .loaded
+        case .failure(let failure):
+            let reason = failure.reason
+            corruptBackupURL = Self.backupCorrupt(data, original: fileURL)
+            lastLoadResult = .corrupt(reason)
+            FileHandle.standardError.write(
+                ("!! 档案存档无法读取（已备份），从零开始：\(reason)\n").data(using: .utf8)!)
+        }
+    }
+
+    /// 统一的存档解码入口：宽松解出 → 按迁移器表逐级升级 → 校验必需字段。
+    /// 导入的存档文件也走这条路，保证「不认识的数据一律报损坏，绝不静默清档」。
+    private static func decode(_ data: Data) -> Result<SavedFile, ArchiveDecodeError> {
+        do {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            if let saved = try? decoder.decode(SavedFile.self, from: data) {
-                profiles = saved.profiles
-                activeId = saved.activeId
+            var raw = try decoder.decode(RawArchive.self, from: data)
+            var version = raw.schemaVersion ?? 1
+            if version > SavedFile.currentVersion {
+                return .failure(ArchiveDecodeError(
+                    reason: "存档版本 v\(version) 由更新版本的应用写入，请升级应用后重试"))
             }
+            while version < SavedFile.currentVersion {
+                guard let migrate = Self.migrators[version] else {
+                    return .failure(ArchiveDecodeError(
+                        reason: "存档版本 v\(version) 缺少迁移路径"))
+                }
+                migrate(&raw)
+                version += 1
+            }
+            guard let profiles = raw.profiles else {
+                return .failure(ArchiveDecodeError(reason: "存档缺少档案数据"))
+            }
+            return .success(SavedFile(schemaVersion: SavedFile.currentVersion,
+                                      profiles: profiles, activeId: raw.activeId))
+        } catch {
+            return .failure(ArchiveDecodeError(
+                reason: "无法解析存档：\(error.localizedDescription)"))
+        }
+    }
+
+    /// 把损坏存档的原件备份到同目录，避免下次保存覆盖后丢失全部历史
+    private static func backupCorrupt(_ data: Data, original: URL) -> URL? {
+        let stamp = Int(Date().timeIntervalSince1970)
+        let backup = original.deletingLastPathComponent()
+            .appendingPathComponent("profiles.corrupt-\(stamp).json")
+        do {
+            try data.write(to: backup, options: .atomic)
+            return backup
+        } catch {
+            return nil
         }
     }
 
@@ -218,24 +305,42 @@ public struct ProgressStore {
         return dir
     }
 
+    /// 存档格式版本。字段有破坏性变化时 +1，并在 migrators 里补一条升级路径。
     private struct SavedFile: Codable {
+        static let currentVersion = 2
+        var schemaVersion: Int
         var profiles: [PlayerProfile]
         var activeId: UUID?
     }
+
+    /// 松散读档中转：字段全部可选，供跨版本迁移（迁移器只动自己认识的部分）
+    private struct RawArchive: Codable {
+        var schemaVersion: Int?
+        var profiles: [PlayerProfile]?
+        var activeId: UUID?
+    }
+
+    /// 迁移器表：key = 存档版本，value = 把该版本升级到下一版本的闭包。
+    /// 缺少迁移路径的版本会被判为 corrupt（报给用户），而不是静默丢弃。
+    private static let migrators: [Int: (inout RawArchive) -> Void] = [
+        1: { raw in raw.schemaVersion = 2 },   // v1 → v2：首次引入版本号，数据形态不变
+    ]
 
     public mutating func save() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(SavedFile(profiles: profiles, activeId: activeId))
+        let data = try encoder.encode(
+            SavedFile(schemaVersion: SavedFile.currentVersion,
+                      profiles: profiles, activeId: activeId))
         try data.write(to: fileURL, options: .atomic)
     }
 
     // MARK: 档案操作
 
     @discardableResult
-    public mutating func addProfile(name: String) -> PlayerProfile {
-        let profile = PlayerProfile(name: name)
+    public mutating func addProfile(name: String, learningGoal: LearningGoal = .typing) -> PlayerProfile {
+        let profile = PlayerProfile(name: name, learningGoal: learningGoal)
         profiles.append(profile)
         return profile
     }
@@ -263,40 +368,52 @@ public struct ProgressStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(SavedFile(profiles: profiles, activeId: activeId))
+        return try encoder.encode(
+            SavedFile(schemaVersion: SavedFile.currentVersion,
+                      profiles: profiles, activeId: activeId))
     }
 
-    /// 从 JSON Data 导入（replace 模式直接替换，merge 模式按 UUID 合并）
+    /// 从 JSON Data 导入（replace 模式直接替换，merge 模式按 UUID 合并）。
+    /// 与启动读档共用同一解码/迁移入口，旧版本导出的文件也能导入。
     public mutating func importData(from data: Data, merge: Bool) throws {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let imported = try decoder.decode(SavedFile.self, from: data)
-        if merge {
-            for profile in imported.profiles {
-                if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
-                    // 合并：取 sessionHistory 并集、星级取 max、徽章取并集
-                    var existing = profiles[idx]
-                    existing.stageStars = existing.stageStars.merging(profile.stageStars) { max($0, $1) }
-                    existing.badges = Array(Set(existing.badges).union(profile.badges))
-                    existing.sessionHistory = (existing.sessionHistory + profile.sessionHistory)
-                        .sorted { $0.date > $1.date }
-                    if existing.sessionHistory.count > PlayerProfile.maxHistory {
-                        existing.sessionHistory = Array(existing.sessionHistory.prefix(PlayerProfile.maxHistory))
+        switch Self.decode(data) {
+        case .failure(let failure):
+            throw CocoaError(.coderReadCorrupt,
+                             userInfo: [NSLocalizedDescriptionKey: failure.reason])
+        case .success(let imported):
+            if merge {
+                for profile in imported.profiles {
+                    if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
+                        // 合并：取 sessionHistory 并集、星级取 max、徽章取并集
+                        var existing = profiles[idx]
+                        existing.stageStars = existing.stageStars.merging(profile.stageStars) { max($0, $1) }
+                        existing.badges = Array(Set(existing.badges).union(profile.badges))
+                        let merged = existing.sessionHistory + profile.sessionHistory
+                        existing.sessionHistory = merged
+                            .sorted { (a, b) in a.date > b.date }
+                        if existing.sessionHistory.count > PlayerProfile.maxHistory {
+                            existing.sessionHistory = Array(existing.sessionHistory.prefix(PlayerProfile.maxHistory))
+                        }
+                        existing.totalCorrect = max(existing.totalCorrect, profile.totalCorrect)
+                        existing.totalKeystrokes = max(existing.totalKeystrokes, profile.totalKeystrokes)
+                        existing.totalWrong = max(existing.totalWrong, profile.totalWrong)
+                        existing.totalSeconds = max(existing.totalSeconds, profile.totalSeconds)
+                        existing.dailyStreak = max(existing.dailyStreak, profile.dailyStreak)
+                        profiles[idx] = existing
+                    } else {
+                        profiles.append(profile)
                     }
-                    existing.totalCorrect = max(existing.totalCorrect, profile.totalCorrect)
-                    existing.totalKeystrokes = max(existing.totalKeystrokes, profile.totalKeystrokes)
-                    existing.totalWrong = max(existing.totalWrong, profile.totalWrong)
-                    existing.totalSeconds = max(existing.totalSeconds, profile.totalSeconds)
-                    existing.dailyStreak = max(existing.dailyStreak, profile.dailyStreak)
-                    profiles[idx] = existing
-                } else {
-                    profiles.append(profile)
                 }
+            } else {
+                profiles = imported.profiles
             }
-        } else {
-            profiles = imported.profiles
+            activeId = imported.activeId
+            // 导入文件的 activeId 可能悬空（指向不存在的档案）：回落到第一个档案，
+            // 否则启动后 current == nil 会把老玩家踢回档案选择页
+            if let id = activeId, !profiles.contains(where: { $0.id == id }) {
+                activeId = profiles.first?.id
+            }
         }
-        activeId = imported.activeId
     }
 }
 
@@ -350,7 +467,7 @@ public enum BadgeEngine {
         Badge(id: "speed-70", name: "顺风疾驰", detail: "单局 CPM 达到 70", icon: "bolt"),
         Badge(id: "speed-100", name: "闪电手", detail: "单局 CPM 达到 100", icon: "bolt.fill"),
         Badge(id: "stages-10", name: "关卡猎人", detail: "累计通关 10 个关卡", icon: "flag.2.crossed"),
-        Badge(id: "correct-100", name: "百键里程碑", detail: "累计正确 100 键", icon: "100.circle"),
+        Badge(id: "correct-100", name: "百键里程碑", detail: "累计正确 100 键", icon: "100"),
         Badge(id: "correct-1000", name: "千键俱乐部", detail: "累计正确 1000 键", icon: "gauge.with.needle"),
         Badge(id: "correct-5000", name: "五千行者", detail: "累计正确 5000 键", icon: "mountain.2"),
         Badge(id: "level-10", name: "十级 typing 手", detail: "玩家等级达到 10", icon: "arrow.up.circle"),
@@ -403,8 +520,9 @@ public enum BadgeEngine {
         case "world-3-clear": return worldCleared(3, stars, c)
         case "world-4-clear": return worldCleared(4, stars, c)
         case "all-three-stars":
+            // 只看可见世界（世界地图儿童主线）；隐藏的词书馆世界不参与全三星判定
             guard let cur = c.curriculum, !stars.isEmpty else { return false }
-            return cur.allStages.allSatisfy { (stars[$0.id] ?? 0) >= 3 }
+            return cur.visibleStages.allSatisfy { (stars[$0.id] ?? 0) >= 3 }
         default: return false
         }
     }

@@ -8,6 +8,24 @@ public enum PracticeMode: String, Codable, Hashable, Sendable {
     case freePractice    // 自由练习
     case adaptive        // 自适应（预留）
     case benchmark       // 基准测试（预留）
+    case vocab           // 词书馆练习（挂 stageId 记星级，成长页按词书维度统计）
+}
+
+// MARK: - 双字直方图
+
+/// 单局内一个双字转移的聚合（键 = 文本相邻两字符，"th" = 给定 t 打 h）。
+/// 可跨局回放构建按局 EMA → 每键掌握度（速度画像 / 键盘热力图 / 弱点特训的数据源）。
+public struct BigramHit: Codable, Hashable, Sendable {
+    public var hitCount: Int
+    public var missCount: Int
+    /// 有效计时的平均毫秒；0 = 该局无有效计时样本
+    public var timeToType: Double
+
+    public init(hitCount: Int, missCount: Int, timeToType: Double) {
+        self.hitCount = hitCount
+        self.missCount = missCount
+        self.timeToType = timeToType
+    }
 }
 
 // MARK: - 练习记录
@@ -35,6 +53,12 @@ public struct SessionRecord: Codable, Identifiable, Hashable {
     public let fingerHitCounts: [Int: Int]
     /// 混淆键对计数（"期望→实际"）：指法诊断的数据源
     public let confusionPairs: [String: Int]
+    /// 双字转移直方图（"th" → 命中/误击/均时）：速度画像与掌握度模型的数据源
+    public let bigramHistogram: [String: BigramHit]
+    /// 节奏稳定性 0...100（按秒 CPM 的 kogasa 变异）；旧记录缺省 0
+    public let consistency: Double
+    /// 逐词错误计数（"cancel" → 3）：词书生词本的数据源；旧记录缺省空
+    public let wordMistakes: [String: Int]
 
     public init(id: UUID = UUID(), date: Date = Date(), mode: PracticeMode,
                 stageId: Int?, stageTitle: String?,
@@ -43,7 +67,10 @@ public struct SessionRecord: Codable, Identifiable, Hashable {
                 keyMistypes: [String: Int] = [:],
                 fingerErrorCounts: [Int: Int] = [:],
                 fingerHitCounts: [Int: Int] = [:],
-                confusionPairs: [String: Int] = [:]) {
+                confusionPairs: [String: Int] = [:],
+                bigramHistogram: [String: BigramHit] = [:],
+                consistency: Double = 0,
+                wordMistakes: [String: Int] = [:]) {
         self.id = id
         self.date = date
         self.mode = mode
@@ -61,12 +88,16 @@ public struct SessionRecord: Codable, Identifiable, Hashable {
         self.fingerErrorCounts = fingerErrorCounts
         self.fingerHitCounts = fingerHitCounts
         self.confusionPairs = confusionPairs
+        self.bigramHistogram = bigramHistogram
+        self.consistency = consistency
+        self.wordMistakes = wordMistakes
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, date, mode, stageId, stageTitle, duration, keystrokes
         case correct, wrong, accuracy, cpm, wpm, stars
         case keyMistypes, fingerErrorCounts, fingerHitCounts, confusionPairs
+        case bigramHistogram, consistency, wordMistakes
     }
 
     /// 向后兼容：旧存档缺少的统计字段一律取空字典
@@ -89,6 +120,9 @@ public struct SessionRecord: Codable, Identifiable, Hashable {
         fingerErrorCounts = try c.decodeIfPresent([Int: Int].self, forKey: .fingerErrorCounts) ?? [:]
         fingerHitCounts = try c.decodeIfPresent([Int: Int].self, forKey: .fingerHitCounts) ?? [:]
         confusionPairs = try c.decodeIfPresent([String: Int].self, forKey: .confusionPairs) ?? [:]
+        bigramHistogram = try c.decodeIfPresent([String: BigramHit].self, forKey: .bigramHistogram) ?? [:]
+        consistency = try c.decodeIfPresent(Double.self, forKey: .consistency) ?? 0
+        wordMistakes = try c.decodeIfPresent([String: Int].self, forKey: .wordMistakes) ?? [:]
     }
 }
 
@@ -104,12 +138,20 @@ public struct SessionDiagnostics: Sendable {
     public let fingerErrors: [Int: Int]
     /// per-finger 正确计数
     public let fingerHits: [Int: Int]
+    /// 双字转移直方图（含计时）
+    public let bigramHistogram: [String: BigramHit]
+    /// 逐词错误计数（词书生词本的数据源）
+    public let wordMistakes: [String: Int]
 
     public init(confusionPairs: [String: Int] = [:], keyMistypes: [String: Int] = [:],
-                fingerErrors: [Int: Int] = [:], fingerHits: [Int: Int] = [:]) {
+                fingerErrors: [Int: Int] = [:], fingerHits: [Int: Int] = [:],
+                bigramHistogram: [String: BigramHit] = [:],
+                wordMistakes: [String: Int] = [:]) {
         self.confusionPairs = confusionPairs
         self.keyMistypes = keyMistypes
         self.fingerErrors = fingerErrors
         self.fingerHits = fingerHits
+        self.bigramHistogram = bigramHistogram
+        self.wordMistakes = wordMistakes
     }
 }

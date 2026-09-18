@@ -60,6 +60,91 @@ final class TypingEngineTests: XCTestCase {
         XCTAssertNil(engine.input("a"))
     }
 
+    // MARK: 同键重复节流
+
+    func testKeyRepeatThrottled() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["aab"], clock: clock.closure)
+        XCTAssertEqual(engine.input("a"), .correct)
+        // 按住不放的自动重复（同字符、间隔 < 阈值）应被忽略，不计 keystrokes
+        XCTAssertNil(engine.input("a"))
+        XCTAssertEqual(engine.keystrokes, 1)
+        clock.advance(0.15)
+        // 超过节流阈值的同键输入恢复正常
+        XCTAssertEqual(engine.input("a"), .correct)
+        XCTAssertEqual(engine.keystrokes, 2)
+    }
+
+    func testDifferentKeysNotThrottled() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["abc"], clock: clock.closure)
+        XCTAssertEqual(engine.input("a"), .correct)
+        XCTAssertEqual(engine.input("b"), .correct, "不同键不受节流（零间隔也放行）")
+        XCTAssertEqual(engine.keystrokes, 2)
+    }
+
+    // MARK: 退格（宽松模式改错）
+
+    func testBackspaceUndoesWrongCharInFreeTyping() {
+        let engine = TypingEngine(units: ["arrive"], mode: .freeTyping)
+        _ = type(engine, "arx")   // x 打错：标红推进
+        XCTAssertEqual(engine.typedChars.map(\.char), ["a", "r", "x"])
+        XCTAssertTrue(engine.backspace())
+        XCTAssertEqual(engine.typedChars.map(\.char), ["a", "r"])
+        XCTAssertEqual(engine.expected, "r")
+        // 重打后这一词能以正确拼写收尾
+        XCTAssertEqual(engine.input("r"), .correct)
+        XCTAssertEqual(engine.expected, "i")
+    }
+
+    func testBackspaceDoesNotRollBackStats() {
+        // 用长词避免第二个错字把单元打满自动推进（末键打错也会收词，宽松模式的设计）
+        let engine = TypingEngine(units: ["abcd"], mode: .freeTyping)
+        _ = type(engine, "xz")   // 两次打错
+        XCTAssertTrue(engine.backspace())
+        // 错误已入账不回滚：退格只是改写词面，洗不掉发生过的误击
+        XCTAssertEqual(engine.keystrokes, 2)
+        XCTAssertEqual(engine.wrongCount, 2)
+        XCTAssertEqual(engine.mistypes["a"], 1)
+        XCTAssertEqual(engine.mistypes["b"], 1)
+    }
+
+    func testBackspaceCannotCrossUnitBoundary() {
+        let engine = TypingEngine(units: ["hi", "ok"], mode: .freeTyping)
+        _ = type(engine, "hi")
+        XCTAssertEqual(engine.unitIndex, 1)
+        // 打完的词不可反悔
+        XCTAssertFalse(engine.backspace())
+        _ = type(engine, "o")
+        XCTAssertTrue(engine.backspace())
+        XCTAssertFalse(engine.backspace())
+        XCTAssertEqual(engine.expected, "o")
+    }
+
+    func testBackspaceNoopInStrictMode() {
+        let engine = TypingEngine(units: ["ab"])   // 默认严格：打错不推进
+        _ = type(engine, "a")
+        XCTAssertFalse(engine.backspace())
+        XCTAssertEqual(engine.expected, "b", "严格模式屏上永远是正确前缀，无可回退")
+    }
+
+    func testBackspaceFrozenWhilePaused() {
+        let engine = TypingEngine(units: ["ab"], mode: .freeTyping)
+        _ = type(engine, "a")
+        engine.pause()
+        XCTAssertFalse(engine.backspace(), "暂停（失焦）时输入冻结")
+        engine.resume()
+        XCTAssertTrue(engine.backspace())
+        XCTAssertEqual(engine.expected, "a")
+    }
+
+    func testBackspaceAfterFinishNoop() {
+        let engine = TypingEngine(units: ["ab"], mode: .freeTyping)
+        _ = type(engine, "ab")
+        XCTAssertTrue(engine.isFinished)
+        XCTAssertFalse(engine.backspace())
+    }
+
     // MARK: 统计与计时
 
     func testAccuracyAndCPMWithFakeClock() {
@@ -91,10 +176,12 @@ final class TypingEngineTests: XCTestCase {
 
     func testMistypesSortedDescending() {
         let engine = TypingEngine(units: ["abc"])
-        _ = type(engine, "xxaybbc")   // a 误 2 次，b 误 2 次... a:2 b:1? 计算：x,a→a错1? 见下
-        // 序列: x(错a) x(错a) a(对) y(错b) y(错b) b(对) b? c 尚未打
+        // 交错不同字符（真实时钟下同字符零间隔连打会被节流吞掉）
+        _ = type(engine, "xazybc")   // x 错 a 1 次；z、y 错 b 各 1 次
         let stats = engine.liveStats()
-        XCTAssertFalse(stats.mistypes.isEmpty)
+        XCTAssertEqual(stats.keystrokes, 6)
+        XCTAssertEqual(engine.mistypes["a"], 1)
+        XCTAssertEqual(engine.mistypes["b"], 2)
         XCTAssertTrue(stats.mistypes[0].1 >= stats.mistypes.last!.1)
     }
 
@@ -118,6 +205,57 @@ final class TypingEngineTests: XCTestCase {
         XCTAssertEqual(engine.progressFraction, 0.25, accuracy: 0.001)
         _ = type(engine, "b")
         XCTAssertEqual(engine.progressFraction, 0.5, accuracy: 0.001)
+    }
+
+    // MARK: 双字转移计时
+
+    func testBigramTimingWithinUnit() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["ab", "cd"], clock: clock.closure)
+        _ = engine.input("a")
+        clock.advance(0.5)
+        _ = engine.input("b")
+        clock.advance(0.02)   // 跨单元不计
+        _ = engine.input("c")
+        clock.advance(0.8)
+        _ = engine.input("d")
+        XCTAssertEqual(engine.bigramTallies.count, 2)
+        XCTAssertEqual(engine.bigramTallies["ab"]!.meanMs!, 500, accuracy: 0.001)
+        XCTAssertEqual(engine.bigramTallies["cd"]!.meanMs!, 800, accuracy: 0.001)
+    }
+
+    func testBigramOutliersExcludedFromTiming() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["abc"], clock: clock.closure)
+        _ = engine.input("a")
+        clock.advance(0.01)   // 10ms：过快
+        _ = engine.input("b")
+        clock.advance(99)     // 99s：过慢
+        _ = engine.input("c")
+        XCTAssertNil(engine.bigramTallies["ab"]!.meanMs)
+        XCTAssertNil(engine.bigramTallies["bc"]!.meanMs)
+        XCTAssertEqual(engine.bigramTallies["ab"]!.hitCount, 1, "异常样本仍计入命中")
+    }
+
+    func testBigramMissCountedOnWrongKey() {
+        let engine = TypingEngine(units: ["ab"])
+        _ = engine.input("a")
+        _ = engine.input("y")
+        XCTAssertEqual(engine.bigramTallies["ab"]!.missCount, 1)
+        XCTAssertEqual(engine.bigramTallies["ab"]!.hitCount, 0)
+    }
+
+    func testBigramTimingCutAcrossPause() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["ab"], clock: clock.closure)
+        _ = engine.input("a")
+        engine.pause()
+        clock.advance(3600)
+        engine.resume()
+        clock.advance(0.4)
+        _ = engine.input("b")
+        XCTAssertEqual(engine.bigramTallies["ab"]!.hitCount, 1)
+        XCTAssertNil(engine.bigramTallies["ab"]!.meanMs, "跨暂停的间隔整段丢弃，不进均时")
     }
 
     // MARK: 星级结算
@@ -151,7 +289,7 @@ final class TypingEngineTests: XCTestCase {
 
     func testLoadUSLayout() throws {
         let layout = try KeyboardLayout.load(named: "KeyboardUS")
-        XCTAssertEqual(layout.rows.count, 6)
+        XCTAssertEqual(layout.rows.count, 5)
         // 字母键查找
         let f = layout.physicalKey(for: "f")
         XCTAssertEqual(f?.key.character, "f")
@@ -180,19 +318,25 @@ final class TypingEngineTests: XCTestCase {
 
     // MARK: 课程数据
 
-    func testCurriculumWordSets() {
-        XCTAssertFalse(Curriculum.homeRowWords.isEmpty)
-        XCTAssertFalse(Curriculum.commonWords.isEmpty)
+    func testCurriculumWordSets() throws {
+        let curriculum = try CurriculumStore(vocabPacksDirectory: nil)
+        let homeRow = curriculum.wordSets["homeShort"] ?? []
+        let common = curriculum.wordSets["commonBasic"] ?? []
+        XCTAssertFalse(homeRow.isEmpty)
+        XCTAssertFalse(common.isEmpty)
         // 主键行词表只允许使用主键行字符（分号不出现在英文词里，此处放宽）
         let allowed = Set("asdfghjkl")
-        XCTAssertTrue(Curriculum.homeRowWords.allSatisfy { Set($0).isSubset(of: allowed) })
-        let session = Curriculum.session(from: Curriculum.commonWords, count: 10)
+        XCTAssertTrue(homeRow.allSatisfy { Set($0).isSubset(of: allowed) })
+        let session = CurriculumStore.session(from: common, count: 10)
         XCTAssertEqual(session.count, 10)
         XCTAssertEqual(Set(session).count, 10)   // 不重复
     }
 
-    func testBasePairs() {
-        let pairs = Curriculum.basePairs(count: 20)
+    func testBasePairs() throws {
+        let curriculum = try CurriculumStore(vocabPacksDirectory: nil)
+        let lesson = LessonData(id: "test-pairs", title: "基准键对", game: nil,
+                                content: .pairs(count: 20))
+        let pairs = curriculum.makeUnits(for: lesson)
         XCTAssertEqual(pairs.count, 20)
         XCTAssertTrue(pairs.allSatisfy { $0.count == 2 })
         XCTAssertTrue(pairs.allSatisfy { !$0.isEmpty })
@@ -234,8 +378,9 @@ final class TypingEngineTests: XCTestCase {
     func testCharTimingsRecorded() {
         let clock = FakeClock()
         let engine = TypingEngine(units: ["abcde"], clock: clock.closure)
-        for _ in 0..<5 {
-            engine.input("a")
+        // 时序只在「正确击键」上记录（打错的键不进时序）
+        for ch in "abcde" {
+            engine.input(ch)
             clock.advance(1.0)
         }
         // 第一个正确键没有间隔，后续 4 个键各有 1.0s 间隔
@@ -275,10 +420,10 @@ final class TypingEngineTests: XCTestCase {
         let f = layout.physicalKey(for: "f")
         XCTAssertEqual(f?.key.character, "f")
         XCTAssertEqual(f?.key.fingerKind, .leftMiddle)
-        // COLEMAK: 'e' 在 'd' 的物理位置（leftMiddle, finger 2）
+        // COLEMAK: 'e' 在 'k' 的物理位置（rightMiddle, finger 5）
         let e = layout.physicalKey(for: "e")
         XCTAssertEqual(e?.key.character, "e")
-        XCTAssertEqual(e?.key.fingerKind, .leftMiddle)
+        XCTAssertEqual(e?.key.fingerKind, .rightMiddle)
     }
 
     // MARK: 键盘布局 — DVORAK

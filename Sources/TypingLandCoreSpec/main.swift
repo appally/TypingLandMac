@@ -381,12 +381,14 @@ it("档案存档往返") {
 
     var store = ProgressStore(directory: dir)
     try expectEqual(store.profiles.count, 0)
+    try expectEqual(store.lastLoadResult, .createdFresh)   // 无存档
     let p1 = store.addProfile(name: "Alice")
     store.addProfile(name: "Bob")
     store.activeId = p1.id
     try store.save()
 
     let reloaded = ProgressStore(directory: dir)
+    try expectEqual(reloaded.lastLoadResult, .loaded)
     try expectEqual(reloaded.profiles.map(\.name), ["Alice", "Bob"])
     try expectEqual(reloaded.activeId, p1.id)
     try expect(reloaded.profiles.allSatisfy { $0.createdAt.timeIntervalSince1970 > 0 })
@@ -398,6 +400,110 @@ it("档案存档往返") {
     let final = ProgressStore(directory: dir)
     try expectEqual(final.profiles.map(\.name), ["Alice2"])
     try expectEqual(final.activeId, p1.id)
+}
+
+print("存档健壮性")
+/// 建临时档案目录（用后手动删除）
+func makeProfileDir() throws -> URL {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("profiles-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+}
+it("损坏存档：报 corrupt + 原件备份，不静默清档") {
+    let dir = try makeProfileDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let broken = #"{"profiles": [{"name": "Alice", "totalCorre"#
+    try broken.write(to: dir.appendingPathComponent("profiles.json"),
+                     atomically: true, encoding: .utf8)
+
+    let store = ProgressStore(directory: dir)
+    guard case .corrupt(let reason) = store.lastLoadResult else {
+        throw SpecError("应报 corrupt，实际 \(store.lastLoadResult)")
+    }
+    try expect(reason.contains("无法解析"), "原因应说明解析失败: \(reason)")
+    try expectEqual(store.profiles.count, 0)
+    // 原件必须被备份，且内容完整保留
+    let backup = try store.corruptBackupURL ?? { throw SpecError("缺少备份文件") }()
+    try expect(backup.lastPathComponent.hasPrefix("profiles.corrupt-"))
+    try expectEqual(try String(contentsOf: backup, encoding: .utf8), broken)
+}
+it("旧版 v1 存档（无版本号）：自动迁移到当前版本") {
+    let dir = try makeProfileDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let v1 = """
+    {"profiles": [{"id": "00000000-0000-0000-0000-0000000000AA", "name": "老玩家",
+      "createdAt": "2025-01-01T00:00:00Z", "totalCorrect": 10, "totalKeystrokes": 12,
+      "totalWrong": 2, "totalSeconds": 30.0, "stageStars": {}, "badges": []}],
+     "activeId": "00000000-0000-0000-0000-0000000000AA"}
+    """
+    try v1.write(to: dir.appendingPathComponent("profiles.json"),
+                 atomically: true, encoding: .utf8)
+
+    let store = ProgressStore(directory: dir)
+    try expectEqual(store.lastLoadResult, .loaded)
+    try expectEqual(store.profiles.map(\.name), ["老玩家"])
+    try expectEqual(store.profiles[0].totalCorrect, 10)
+    // 重新保存后应带上当前版本号，读档不再走迁移
+    var store2 = store
+    try store2.save()
+    let data = try String(contentsOf: dir.appendingPathComponent("profiles.json"), encoding: .utf8)
+    try expect(data.contains(#""schemaVersion""#), "存档应包含版本号")
+}
+it("未来版本存档：报 corrupt 不降级覆盖") {
+    let dir = try makeProfileDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let future = """
+    {"schemaVersion": 999, "profiles": [], "activeId": null}
+    """
+    try future.write(to: dir.appendingPathComponent("profiles.json"),
+                     atomically: true, encoding: .utf8)
+
+    let store = ProgressStore(directory: dir)
+    guard case .corrupt(let reason) = store.lastLoadResult else {
+        throw SpecError("未来版本应报 corrupt")
+    }
+    try expect(reason.contains("升级应用"), "原因应指引升级: \(reason)")
+    try expect(store.corruptBackupURL != nil, "原件应有备份")
+}
+it("缺 profiles 字段的存档：报 corrupt") {
+    let dir = try makeProfileDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try #"{"schemaVersion": 2, "activeId": null}"#
+        .write(to: dir.appendingPathComponent("profiles.json"),
+               atomically: true, encoding: .utf8)
+
+    let store = ProgressStore(directory: dir)
+    guard case .corrupt = store.lastLoadResult else {
+        throw SpecError("缺档案数据的存档应报 corrupt")
+    }
+}
+it("导入旧版存档数据：走同一迁移入口") {
+    let dir = try makeProfileDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var store = ProgressStore(directory: dir)
+    let v1 = """
+    {"profiles": [{"id": "00000000-0000-0000-0000-0000000000BB", "name": "导入者",
+      "createdAt": "2025-01-01T00:00:00Z", "totalCorrect": 5, "totalKeystrokes": 5,
+      "totalWrong": 0, "totalSeconds": 10.0, "stageStars": {}, "badges": []}],
+     "activeId": "00000000-0000-0000-0000-0000000000BB"}
+    """
+    let data = v1.data(using: .utf8)!
+    try store.importData(from: data, merge: false)
+    try expectEqual(store.profiles.map(\.name), ["导入者"])
+    // 导入坏数据必须抛错而不是清空
+    var threw = false
+    do {
+        try store.importData(from: Data("{not json".utf8), merge: false)
+    } catch {
+        threw = true
+        guard let cocoa = error as? CocoaError else {
+            throw SpecError("应抛 CocoaError，实际 \(error)")
+        }
+        try expect(cocoa.code == .coderReadCorrupt, "错误码应为 coderReadCorrupt")
+    }
+    try expect(threw, "导入损坏数据应抛错")
+    try expectEqual(store.profiles.map(\.name), ["导入者"])   // 原数据不被破坏
 }
 
 print("宽松模式")
@@ -432,6 +538,206 @@ it("宽松模式统计口径与严格一致") {
     try expectEqual(s.correct, 3)
     try expectEqual(s.wrong, 1)
     try expectNear(s.accuracy, 0.75, 0.001)
+}
+
+print("双字转移计时")
+it("双字计时：同单元相邻字符记录均时") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["ab", "cd"], clock: clock.closure)
+    _ = engine.input("a")            // 首字符无前驱，不计
+    clock.advance(0.5)               // 500ms → ab 有效样本
+    _ = engine.input("b")
+    clock.advance(0.02)              // 20ms → 跨单元边界，不计
+    _ = engine.input("c")
+    clock.advance(0.8)               // 800ms → cd 有效样本
+    guard case .sessionCompleted = engine.input("d") else { throw SpecError("应结束") }
+    try expectEqual(engine.bigramTallies.count, 2)
+    try expectNear(engine.bigramTallies["ab"]!.meanMs!, 500, 0.001)
+    try expectNear(engine.bigramTallies["cd"]!.meanMs!, 800, 0.001)
+    try expectEqual(engine.bigramTallies["ab"]!.hitCount, 1)
+}
+it("双字计时：异常快/慢样本计入命中但不计入均时") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["abc"], clock: clock.closure)
+    _ = engine.input("a")
+    clock.advance(0.01)              // 10ms < 40ms 下限
+    _ = engine.input("b")
+    clock.advance(99)                // 99s > 12s 上限
+    guard case .sessionCompleted = engine.input("c") else { throw SpecError("应结束") }
+    let ab = engine.bigramTallies["ab"]!
+    try expectEqual(ab.hitCount, 1)
+    try expect(ab.meanMs == nil, "过快样本不应进均时")
+    let bc = engine.bigramTallies["bc"]!
+    try expectEqual(bc.hitCount, 1)
+    try expect(bc.meanMs == nil, "过慢样本不应进均时")
+}
+it("双字计时：误击计入对应转移的 miss（含两种验证模式）") {
+    let strict = TypingEngine(units: ["ab"])
+    _ = strict.input("x")            // 对 ab 的误击
+    try expectEqual(strict.bigramTallies.count, 0, "单元首字符的误击无前驱，不计")
+    _ = strict.input("a")
+    _ = strict.input("y")            // 对 b 的误击 → "ab" miss+1
+    try expectEqual(strict.bigramTallies["ab"]!.missCount, 1)
+    try expectEqual(strict.bigramTallies["ab"]!.hitCount, 0)
+
+    let loose = TypingEngine(units: ["abc"], mode: .freeTyping)
+    _ = loose.input("a")
+    _ = loose.input("x")             // 对 b 的 miss，宽松模式继续推进
+    guard case .sessionCompleted = loose.input("c") else { throw SpecError("应结束") }
+    try expectEqual(loose.bigramTallies["ab"]!.missCount, 1)
+    try expectEqual(loose.bigramTallies["bc"]!.hitCount, 1, "miss 后的推进形成下一个转移")
+}
+it("双字计时：暂停后不与暂停前构成计时样本") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["abc"], clock: clock.closure)
+    _ = engine.input("a")
+    clock.advance(0.3)
+    _ = engine.input("b")
+    engine.pause()
+    clock.advance(3600)              // 挂机一小时
+    engine.resume()
+    clock.advance(0.4)
+    guard case .sessionCompleted = engine.input("c") else { throw SpecError("应结束") }
+    // 被暂停污染的间隔整段丢弃：bc 计入命中但没有计时样本
+    let bc = engine.bigramTallies["bc"]!
+    try expectEqual(bc.hitCount, 1)
+    try expect(bc.meanMs == nil, "跨暂停的间隔不应进均时")
+    try expectNear(engine.bigramTallies["ab"]!.meanMs!, 300, 0.001)
+}
+it("双字计时：可持久化并回放为 EMA / 最佳 / 单键掌握度") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["th"], clock: clock.closure)
+    _ = engine.input("t")
+    clock.advance(0.6)
+    guard case .sessionCompleted = engine.input("h") else { throw SpecError("应结束") }
+    let hit = engine.bigramTallies["th"]!.persisted
+    try expectNear(hit.timeToType, 600, 0.001)
+
+    // 两局回放：EMA(600, 400) = 600 + 0.1×(400-600) = 580；最佳 = 580
+    let day = Date(timeIntervalSince1970: 100)
+    let r1 = SessionRecord(date: day, mode: .freePractice, stageId: nil, stageTitle: nil,
+                           duration: 1, keystrokes: 2, correct: 2, wrong: 0,
+                           accuracy: 1, cpm: 100, wpm: 20, stars: 1,
+                           bigramHistogram: ["th": hit])
+    let r2 = SessionRecord(date: day.addingTimeInterval(3600), mode: .freePractice,
+                           stageId: nil, stageTitle: nil,
+                           duration: 1, keystrokes: 2, correct: 2, wrong: 0,
+                           accuracy: 1, cpm: 120, wpm: 24, stars: 2,
+                           bigramHistogram: ["th": BigramHit(hitCount: 2, missCount: 0, timeToType: 400)])
+    let stats = MasteryModel.replay([r2, r1])          // 乱序传入也应按日期升序回放
+    let th = try stats["th"] ?? { throw SpecError("缺少 th 统计") }()
+    try expectEqual(th.hitCount, 3)
+    try expectNear(th.timeToType!, 580, 0.001)
+    try expectNear(th.bestTimeToType!, 580, 0.001)
+
+    let mastery = MasteryModel.keyMastery(from: stats)
+    let h = try mastery["h"] ?? { throw SpecError("缺少 h 的掌握度") }()
+    try expectEqual(h.hitCount, 3)
+    try expectNear(h.avgMs!, 580, 0.001)
+    // 置信度 = 目标(60000/60=1000ms) ÷ 580
+    try expectNear(h.confidence(targetCPM: 60)!, 1000.0 / 580.0, 0.001)
+    try expectEqual(MasteryLevel(confidence: h.confidence(targetCPM: 60)), .mastered)
+    // 慢键分级：2000ms → 置信度 0.5 → warming 边界以下
+    try expectEqual(MasteryLevel(confidence: 0.49), .weak)
+    try expectEqual(MasteryLevel(confidence: 0.6), .warming)
+}
+
+print("稳定性指标与提前结算")
+it("consistency：均匀节奏满分，剧烈波动低分，数据不足为 0") {
+    try expectNear(Metrics.kogasa(0), 100, 0.001)
+    try expectNear(Metrics.consistency(perSecondCPM: [120, 120, 120, 120]), 100, 0.5)
+    let wild = Metrics.consistency(perSecondCPM: [300, 10, 280, 20])
+    try expect(wild < 40, "剧烈波动应低分，实际 \(wild)")
+    try expectEqual(Metrics.consistency(perSecondCPM: []), 0)
+    try expectEqual(Metrics.consistency(perSecondCPM: [60]), 0)
+}
+it("binBySecond：按秒分桶") {
+    let bins = Metrics.binBySecond(offsets: [0.5, 1.2, 1.9, 3.1], totalSeconds: 4)
+    try expectEqual(bins, [1, 2, 0, 1])
+}
+it("引擎结算含稳定性 + 每秒 CPM 序列") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["abcdefgh"], clock: clock.closure)
+    for (i, ch) in "abcdefgh".enumerated() {
+        if i > 0 { clock.advance(0.5) }
+        _ = engine.input(ch)
+    }
+    let series = engine.cpmSeries()
+    try expectEqual(series.count, 4)
+    try expectEqual(series, [120, 120, 120, 120])          // 每秒 2 键
+    guard case .sessionCompleted(let r) = engine.result.map { KeyResult.sessionCompleted($0) } ?? nil,
+          let result = engine.result else { throw SpecError("应已结算") }
+    try expectNear(result.consistency, 100, 0.5)
+}
+it("finish()：提前结算（基准测试到点场景）") {
+    let clock = FakeClock()
+    let engine = TypingEngine(units: ["aaaa", "bbbb", "cccc"], clock: clock.closure)
+    try expect(engine.finish() == nil, "未开始时 finish 无效")
+    _ = engine.input("a")
+    clock.advance(10)
+    _ = engine.input("a")
+    _ = engine.input("a")
+    _ = engine.input("a")            // 第一个词打完
+    clock.advance(10)
+    guard case .sessionCompleted(let r) = engine.finish() else { throw SpecError("finish 应结算") }
+    try expectEqual(r.correct, 4)
+    try expectNear(r.duration, 20, 0.001)
+    try expect(engine.isFinished)
+    try expect(engine.input("b") == nil, "结算后不再接受输入")
+}
+
+print("弱点特训规划器")
+/// 造一条带双字计时的练习记录：targets = ["第二字符": (均毫秒, 命中数)]。
+/// 同时写 "aX" 与 "Xa" 两个方向，保证 a 也在参训池里。
+func drillRecord(_ targets: [Character: (ms: Double, hits: Int)],
+                 date: Date = Date(timeIntervalSince1970: 100)) -> SessionRecord {
+    var histogram: [String: BigramHit] = [:]
+    for (ch, spec) in targets {
+        histogram["a\(String(ch))"] = BigramHit(hitCount: spec.hits, missCount: 0,
+                                                timeToType: spec.ms)
+        if ch != "a" {
+            histogram["\(String(ch))a"] = BigramHit(hitCount: spec.hits, missCount: 0,
+                                                    timeToType: spec.ms)
+        }
+    }
+    return SessionRecord(date: date, mode: .freePractice, stageId: nil, stageTitle: nil,
+                         duration: 60, keystrokes: 60, correct: 60, wrong: 0,
+                         accuracy: 1, cpm: 60, wpm: 12, stars: 1,
+                         bigramHistogram: histogram)
+}
+it("数据不足（练过的键太少）返回 nil") {
+    let r = drillRecord(["q": (5000, 9)])
+    try expect(AdaptivePlanner.plan(records: [r], wordPool: ["qa"]) == nil,
+               "只有 1 个键有数据，不足以特训")
+}
+it("从练过的键出发：重点最弱键、词全在参训池、确定性输出") {
+    let r = drillRecord(["q": (5000, 9),        // q 最弱（1000/5000 = 0.2）
+                         "j": (300, 9), "k": (300, 9), "l": (400, 9)])
+    let plan = try AdaptivePlanner.plan(records: [r],
+                                        wordPool: ["aqq", "qa", "jak", "zzz", "aql", "jakl"])
+        ?? { throw SpecError("应能生成特训计划") }()
+    try expectEqual(plan.focusKeys, ["q"])                 // 只有 1 个重点（5 键 ÷ 4）
+    try expectEqual(plan.includedKeys, Set("aqjkl"))
+    try expectEqual(plan.units.first, "aqq")               // 重点键出现最多 → 排最前
+    try expect(plan.units.allSatisfy { word in
+        word.lowercased().allSatisfy { plan.includedKeys.contains($0) }
+    }, "特训词不得引入未练过的键（zzz 被排除）")
+    try expect(plan.subtitle.contains("q"))
+    // 确定性：同样输入产出同样计划
+    let again = AdaptivePlanner.plan(records: [r],
+                                     wordPool: ["aqq", "qa", "jak", "zzz", "aql", "jakl"])
+    try expectEqual(plan, again)
+}
+it("词不够时用键位组合补齐且重点键优先") {
+    let r = drillRecord(["q": (5000, 9), "j": (300, 9), "k": (300, 9), "l": (400, 9)])
+    let plan = try AdaptivePlanner.plan(records: [r], wordPool: ["jak"])
+        ?? { throw SpecError("应能生成特训计划") }()
+    try expectEqual(plan.units.count, 15)
+    try expectEqual(plan.units[0], "jak")
+    try expect(plan.units.dropFirst().allSatisfy { $0.count == 2 },
+               "补齐的键位组合都是双字符")
+    try expect(plan.units.contains { $0 == "qj" || $0 == "jq" },
+               "补齐组合应覆盖重点键")
 }
 
 print("外部词汇包")
@@ -566,6 +872,26 @@ it("旧存档解码：缺少 confusionPairs 等新字段不崩") {
     try expectEqual(record.keyMistypes, [:])
     try expectEqual(record.stageId, 101)
     try expectNear(record.wpm, 11.8, 0.001)
+}
+it("档案解码：缺 learningGoal 默认学打字，带值正常解出") {
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    // 旧版存档没有 learningGoal 字段 → 回落 .typing
+    let legacy = """
+    {"id":"\(UUID().uuidString)","name":"小明","createdAt":"2026-09-01T10:00:00Z",
+     "totalCorrect":10,"totalKeystrokes":12,"totalWrong":2,"totalSeconds":30,
+     "stageStars":{"101":2},"badges":[]}
+    """
+    let legacyProfile = try decoder.decode(PlayerProfile.self, from: Data(legacy.utf8))
+    try expectEqual(legacyProfile.learningGoal, .typing)
+    // 新版存档带学习目标
+    let modern = """
+    {"id":"\(UUID().uuidString)","name":"考研党","createdAt":"2026-09-01T10:00:00Z",
+     "totalCorrect":10,"totalKeystrokes":12,"totalWrong":2,"totalSeconds":30,
+     "stageStars":{},"badges":[],"learningGoal":"vocab"}
+    """
+    let modernProfile = try decoder.decode(PlayerProfile.self, from: Data(modern.utf8))
+    try expectEqual(modernProfile.learningGoal, .vocab)
 }
 it("CSV 导出：表头 + 行数 + 字段") {
     var profile = PlayerProfile(name: "导出者")

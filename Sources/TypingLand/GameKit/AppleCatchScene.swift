@@ -26,8 +26,7 @@ final class AppleCatchScene: TypingGameScene {
     required init?(coder: NSCoder) { fatalError("不支持 storyboard 初始化") }
 
     override func didChangeSize(_ oldSize: CGSize) {
-        childNode(withName: "sun")?.position = CGPoint(x: 60, y: size.height - 60)
-        childNode(withName: "grass")?.position = CGPoint(x: size.width / 2, y: 30)
+        layoutScenery()
         basketNode.position = basketPoint
         appleNode.position = applePoint
     }
@@ -38,13 +37,13 @@ final class AppleCatchScene: TypingGameScene {
         let sun = SKShapeNode(circleOfRadius: 26)
         sun.fillColor = SKColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1)
         sun.strokeColor = .clear
-        sun.position = CGPoint(x: 60, y: size.height - 60)
         sun.name = "sun"
         addChild(sun)
 
-        for (i, cx) in [0.3, 0.62, 0.86].enumerated() {
+        // 云只在这里创建一次；位置统一由 layoutScenery 按比例摆（resize 安全）
+        for (i, _) in [0.3, 0.62, 0.86].enumerated() {
             let cloud = makeCloud()
-            cloud.position = CGPoint(x: size.width * cx, y: size.height * (0.86 - 0.06 * CGFloat(i)))
+            cloud.name = "cloud\(i)"
             let drift = SKAction.sequence([
                 .moveBy(x: 26, y: 0, duration: 6 + TimeInterval(i) * 2),
                 .moveBy(x: -26, y: 0, duration: 6 + TimeInterval(i) * 2),
@@ -59,18 +58,19 @@ final class AppleCatchScene: TypingGameScene {
         grass.name = "grass"
         addChild(grass)
 
+        // 树：节点锚定在 (0,0)，子件全是相对坐标，resize 只挪 tree 一处
         let tree = SKNode()
         tree.name = "tree"
         let trunk = SKShapeNode(rectOf: CGSize(width: 22, height: 110), cornerRadius: 8)
         trunk.fillColor = SKColor(red: 0.52, green: 0.36, blue: 0.22, alpha: 1)
         trunk.strokeColor = .clear
-        trunk.position = CGPoint(x: size.width * 0.12, y: 150)
+        trunk.position = CGPoint(x: 0, y: 150)
         tree.addChild(trunk)
         for (dx, dy, r) in [(0.0, 235.0, 58.0), (-48.0, 200.0, 44.0), (48.0, 200.0, 44.0)] {
             let blob = SKShapeNode(circleOfRadius: r)
             blob.fillColor = SKColor(red: 0.29, green: 0.60, blue: 0.30, alpha: 1)
             blob.strokeColor = .clear
-            blob.position = CGPoint(x: size.width * 0.12 + dx, y: dy)
+            blob.position = CGPoint(x: dx, y: dy)
             tree.addChild(blob)
         }
         addChild(tree)
@@ -94,6 +94,21 @@ final class AppleCatchScene: TypingGameScene {
         basketNode.addChild(caughtLabel)
         basketNode.position = basketPoint
         addChild(basketNode)
+
+        layoutScenery()
+    }
+
+    /// 布景里所有依赖场景尺寸的锚点统一在这里摆。
+    /// 旧版云和树只在 init 时按当时尺寸定位一次，resize 后不重排——
+    /// 视口比 780×360 设计稿矮时云被顶边裁切、树冠溢出（.resizeFill 会改 scene.size）。
+    private func layoutScenery() {
+        childNode(withName: "sun")?.position = CGPoint(x: 60, y: size.height - 60)
+        childNode(withName: "grass")?.position = CGPoint(x: size.width / 2, y: 30)
+        childNode(withName: "tree")?.position = CGPoint(x: size.width * 0.12, y: 0)
+        for (i, cx) in [0.3, 0.62, 0.86].enumerated() {
+            childNode(withName: "cloud\(i)")?.position =
+                CGPoint(x: size.width * cx, y: size.height * (0.86 - 0.06 * CGFloat(i)))
+        }
     }
 
     private func makeCloud() -> SKNode {
@@ -115,10 +130,17 @@ final class AppleCatchScene: TypingGameScene {
         appleBody.lineWidth = 3
         appleNode.addChild(appleBody)
 
+        // 果柄：让"苹果挂在树上"的叙事成立（以前苹果是悬空的一颗红圆）
+        let stem = SKShapeNode(rectOf: CGSize(width: 4, height: 14), cornerRadius: 2)
+        stem.fillColor = SKColor(red: 0.45, green: 0.30, blue: 0.16, alpha: 1)
+        stem.strokeColor = .clear
+        stem.position = CGPoint(x: 0, y: 44)
+        appleNode.addChild(stem)
+
         let leaf = SKShapeNode(ellipseOf: CGSize(width: 26, height: 13))
         leaf.fillColor = SKColor(red: 0.30, green: 0.66, blue: 0.34, alpha: 1)
         leaf.strokeColor = .clear
-        leaf.position = CGPoint(x: 14, y: 40)
+        leaf.position = CGPoint(x: 14, y: 48)
         appleNode.addChild(leaf)
 
         appleLabel.fontName = "HelveticaNeue-Bold"
@@ -140,6 +162,11 @@ final class AppleCatchScene: TypingGameScene {
 
     // MARK: 表现钩子
 
+    #if DEBUG
+    var appleHiddenForTest: Bool { appleNode.isHidden }
+    #endif
+
+
     override func resetGame() {
         caughtCount = 0
         caughtLabel.text = "0"
@@ -148,6 +175,8 @@ final class AppleCatchScene: TypingGameScene {
 
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew {
+            // 取消上一词残留的打错红闪，否则其补丁动作会把新苹果染红一下
+            removeAction(forKey: "wrongFlash")
             appleNode.isHidden = false
             appleNode.setScale(0.2)
             appleNode.removeAction(forKey: "pop")
@@ -156,8 +185,19 @@ final class AppleCatchScene: TypingGameScene {
             appleNode.run(pop, withKey: "pop")
             appleBody.fillColor = SKColor(red: 0.89, green: 0.26, blue: 0.24, alpha: 1)
         }
-        appleLabel.attributedText = styled(unit: unit, typed: typed,
-                                           fontSize: unit.count > 12 ? 20 : 28)
+        // 字号按词长收缩：40pt 半径的圆面只装得下这么多字，例句课时一味用大字号
+        // 会溢出圆面落到天上；同时加深色描边，字溢出苹果边缘也保持可读
+        let fontSize: CGFloat = unit.count > 16 ? 13 : (unit.count > 12 ? 16 : (unit.count > 7 ? 21 : 28))
+        appleLabel.attributedText = outlined(styled(unit: unit, typed: typed, fontSize: fontSize))
+    }
+
+    /// 给词文字加深色描边（同武士刀）：长词超出红圆的部分不至于白字上青天看不见
+    private func outlined(_ source: NSAttributedString) -> NSAttributedString {
+        let out = NSMutableAttributedString(attributedString: source)
+        let full = NSRange(location: 0, length: out.length)
+        out.addAttribute(.strokeWidth, value: -3.0, range: full)
+        out.addAttribute(.strokeColor, value: SKColor(red: 0.35, green: 0.10, blue: 0.09, alpha: 0.9), range: full)
+        return out
     }
 
     override func onCorrect() {
@@ -171,10 +211,20 @@ final class AppleCatchScene: TypingGameScene {
 
     override func onWrong() {
         shakeNode(appleNode)
-        appleBody.fillColor = SKColor(red: 1.0, green: 0.1, blue: 0.08, alpha: 1)
-        run(.wait(forDuration: 0.18)) { [appleBody] in
-            appleBody.fillColor = SKColor(red: 0.89, green: 0.26, blue: 0.24, alpha: 1)
-        }
+        // 双闪比单次变红更醒目：跳红→回色→再跳红，孩子扫一眼也能捕捉到
+        let normal = SKColor(red: 0.89, green: 0.26, blue: 0.24, alpha: 1)
+        let flash = SKColor(red: 1.0, green: 0.1, blue: 0.08, alpha: 1)
+        appleBody.fillColor = flash
+        let flashAction = SKAction.sequence([
+            .repeat(.sequence([
+                .wait(forDuration: 0.09),
+                .run { [appleBody] in appleBody.fillColor = normal },
+                .wait(forDuration: 0.09),
+                .run { [appleBody] in appleBody.fillColor = flash },
+            ]), count: 2),
+            .run { [appleBody] in appleBody.fillColor = normal },
+        ])
+        run(flashAction, withKey: "wrongFlash")
     }
 
     override func onUnitCompleted() {

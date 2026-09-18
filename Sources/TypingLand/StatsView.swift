@@ -1,173 +1,79 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import TypingLandCore
 
-/// 成长记录：多邻国个人页样式 —— 等级横幅 + 彩色统计瓦片 + 世界进度 + 徽章图鉴
+/// 成长：多邻国个人页样式的激励面 —— 等级横幅 + 彩色统计瓦片 + 世界进度 + 徽章图鉴。
+/// 数据面（指法诊断/词书进度/生词明细/CSV）拆到报告页：儿童档案过家长门进入，成人档案直达。
 struct StatsView: View {
     @Environment(AppModel.self) private var appModel
-    /// 导出结果反馈（成功/失败），几秒后自动消失
-    @State private var exportMessage: String?
-    @State private var exportFailed = false
+
+    enum Route: Hashable { case report }
+    @State private var path: [Route] = []
+    @State private var showParentGate = false
+
+    /// 学打字档案按儿童产品惯例把数据面锁在家长门后；背单词/提速档案视为本人直达
+    private var isKidProfile: Bool { appModel.current?.learningGoal == .typing }
 
     var body: some View {
-        ScrollView {
-            if let profile = appModel.current {
-                VStack(spacing: 20) {
-                    HStack {
-                        Spacer()
-                        Button {
-                            exportCSV(profile)
-                        } label: {
-                            Label("导出 CSV", systemImage: "square.and.arrow.up")
-                                .font(.system(size: 12, weight: .heavy, design: .rounded))
+        NavigationStack(path: $path) {
+            ScrollView {
+                if let profile = appModel.current {
+                    VStack(spacing: 20) {
+                        HStack {
+                            Spacer()
+                            reportEntry
                         }
-                        .buttonStyle(DuoSecondaryButtonStyle())
-                        .frame(width: 150)
-                        .help("把练习历史导出为 CSV（Excel 可打开）")
-
-                    if let message = exportMessage {
-                        Label(message, systemImage: exportFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(exportFailed ? Duo.red : Duo.green)
-                            .task(id: message) {
-                                try? await Task.sleep(for: .seconds(4))
-                                exportMessage = nil
-                            }
+                        levelCard(profile)
+                        statTiles(profile)
+                        worldsCard(profile)
+                        badgesCard(profile)
                     }
-                    }
-                    levelCard(profile)
-                    statTiles(profile)
-                    diagnosticsCard(profile)
-                    worldsCard(profile)
-                    badgesCard(profile)
+                    .padding(28)
+                    .frame(maxWidth: 720)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(28)
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
+            }
+            .background(Duo.bg)
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .report:
+                    ReportView()
+                }
             }
         }
-        .background(Duo.bg)
+        .sheet(isPresented: $showParentGate) {
+            // 家长门通过时 sheet 正在收起，延迟呈现下一层（与档案管理同款处理）
+            ParentGateSheet(purpose: "查看家长报告（指法诊断、词书进度与练习数据）") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    path.append(.report)
+                }
+            }
+        }
+        #if DEBUG
+        // 诊断钩子：TYPINGLAND_DIAG_PUSH=report 直达报告页（配合 TYPINGLAND_DIAG 自截
+        // 验证布局；无沙盒点击环境下的无头验证用）。release 不参与编译。
+        .task {
+            if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] == "report" {
+                path.append(.report)
+            }
+        }
+        #endif
     }
 
-    // MARK: CSV 导出
-
-    private func exportCSV(_ profile: PlayerProfile) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "csv") ?? .plainText]
-        panel.nameFieldStringValue = "typingland-history.csv"
-        panel.message = "导出 \(profile.name) 的练习历史"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        // BOM：让 Excel 正确识别 UTF-8 中文表头
-        let csv = "\u{FEFF}" + HistoryExporter.csv(profile: profile)
-        do {
-            try csv.data(using: .utf8)?.write(to: url, options: .atomic)
-            exportFailed = false
-            exportMessage = "已导出到 \(url.lastPathComponent)"
-        } catch {
-            exportFailed = true
-            exportMessage = "导出失败：\(error.localizedDescription)"
-        }
-    }
-
-    // MARK: 指法诊断
-
-    private func diagnosticsCard(_ profile: PlayerProfile) -> some View {
-        // 聚合全部练习记录
-        var fingerHits: [Int: Int] = [:]
-        var fingerErrors: [Int: Int] = [:]
-        var pairs: [String: Int] = [:]
-        for record in profile.sessionHistory {
-            for (f, n) in record.fingerHitCounts { fingerHits[f, default: 0] += n }
-            for (f, n) in record.fingerErrorCounts { fingerErrors[f, default: 0] += n }
-            for (p, n) in record.confusionPairs { pairs[p, default: 0] += n }
-        }
-
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("指法诊断".uppercased())
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
-                .foregroundStyle(Duo.dim)
-
-            if fingerHits.isEmpty && fingerErrors.isEmpty {
-                Text("完成几次练习后，这里会出现你的指法画像 🔍")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Duo.dim)
+    private var reportEntry: some View {
+        Button {
+            if isKidProfile {
+                showParentGate = true
             } else {
-                // 手指准确率条
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("各手指准确率")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Duo.dim)
-                        .textCase(.uppercase)
-                    HStack(spacing: 6) {
-                        ForEach([Finger.leftPinky, .leftRing, .leftMiddle, .leftIndex, .thumb,
-                                 .rightIndex, .rightMiddle, .rightRing, .rightPinky], id: \.self) { finger in
-                            let hits = fingerHits[finger.rawValue] ?? 0
-                            let errs = fingerErrors[finger.rawValue] ?? 0
-                            let total = hits + errs
-                            let acc: Double? = total > 0 ? Double(hits) / Double(total) : nil
-                            VStack(spacing: 4) {
-                                Text(finger.shortName)
-                                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                    .foregroundStyle(Duo.text)
-                                Text(acc.map { "\(Int(($0 * 100).rounded()))%" } ?? "—")
-                                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundStyle(accuracyColor(acc))
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(acc.map { _ in Duo.snow } ?? Color(hex: "#F1F1F5"))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .strokeBorder(acc.map { accuracyColor($0).opacity(0.5) } ?? Duo.border,
-                                                  lineWidth: 2)
-                            )
-                        }
-                    }
-                }
-
-                // 混淆键对 Top 5
-                if !pairs.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("混淆键对 TOP 5")
-                            .font(.system(size: 11, weight: .heavy, design: .rounded))
-                            .foregroundStyle(Duo.dim)
-                            .textCase(.uppercase)
-                        let top = pairs.sorted { $0.value > $1.value }.prefix(5)
-                        let maxCount = top.first?.value ?? 1
-                        ForEach(Array(top), id: \.key) { pair, count in
-                            HStack(spacing: 10) {
-                                Text(pair.replacingOccurrences(of: "→", with: " → "))
-                                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
-                                    .foregroundStyle(Duo.text)
-                                    .frame(width: 90, alignment: .leading)
-                                GeometryReader { proxy in
-                                    Capsule()
-                                        .fill(Duo.red.opacity(0.75))
-                                        .frame(width: proxy.size.width * CGFloat(count) / CGFloat(maxCount))
-                                }
-                                Text("\(count)")
-                                    .font(.system(size: 11, weight: .bold)).monospacedDigit()
-                                    .foregroundStyle(Duo.dim)
-                            }
-                        }
-                    }
-                }
+                path.append(.report)
             }
+        } label: {
+            Label(isKidProfile ? "家长报告" : "数据报告",
+                  systemImage: isKidProfile ? "lock.shield" : "doc.text.magnifyingglass")
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
         }
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
-    }
-
-    private func accuracyColor(_ acc: Double?) -> Color {
-        guard let acc else { return Duo.lockedIcon }
-        if acc >= 0.95 { return Duo.green }
-        if acc >= 0.88 { return Duo.yellow }
-        return Duo.red
+        .buttonStyle(DuoSecondaryButtonStyle())
+        .frame(width: 150)
+        .help(isKidProfile ? "指法诊断与练习数据（家长查看）" : "指法诊断与练习数据")
     }
 
     // MARK: 等级
@@ -220,13 +126,18 @@ struct StatsView: View {
 
     private func statTiles(_ profile: PlayerProfile) -> some View {
         let minutes = Int(profile.totalSeconds / 60)
-        let avgCPM = profile.totalSeconds > 0 ? Double(profile.totalCorrect) / (profile.totalSeconds / 60) : 0.0
+        // 还没练过时显示 "—" 而不是 0 / 100%（accuracy 空数据语义上是 1，直接显示会误导）
+        let practiced = profile.totalKeystrokes > 0 && profile.totalSeconds > 0
+        let avgCPM = practiced ? Double(profile.totalCorrect) / (profile.totalSeconds / 60) : 0
         let avgWPM = avgCPM / 5.0
+        let accText = practiced ? "\(Int((profile.accuracy * 100).rounded()))%" : "—"
+        let cpmText = practiced ? "\(Int(avgCPM.rounded()))" : "—"
+        let wpmText = practiced ? "\(Int(avgWPM.rounded()))" : "—"
         return VStack(spacing: 12) {
             HStack(spacing: 12) {
                 DuoStatTile(icon: "checkmark.circle", value: "\(profile.totalCorrect)",
                             label: "累计正确", color: Duo.green)
-                DuoStatTile(icon: "target", value: "\(Int((profile.accuracy * 100).rounded()))%",
+                DuoStatTile(icon: "target", value: accText,
                             label: "总准确率", color: Duo.blue)
                 DuoStatTile(icon: "clock", value: "\(minutes)m",
                             label: "练习时长", color: Duo.orange)
@@ -235,9 +146,9 @@ struct StatsView: View {
                             label: "通关关卡", color: Duo.purple)
             }
             HStack(spacing: 12) {
-                DuoStatTile(icon: "speedometer", value: "\(Int(avgCPM.rounded()))",
+                DuoStatTile(icon: "speedometer", value: cpmText,
                             label: "平均 CPM", color: Duo.blue)
-                DuoStatTile(icon: "textformat.abc", value: "\(Int(avgWPM.rounded()))",
+                DuoStatTile(icon: "textformat.abc", value: wpmText,
                             label: "平均 WPM", color: Duo.green)
                 DuoStatTile(icon: "flame", value: "\(profile.dailyStreak)",
                             label: "连续天数", color: Duo.orange)
@@ -254,7 +165,8 @@ struct StatsView: View {
             Text("世界进度".uppercased())
                 .font(.system(size: 12, weight: .heavy, design: .rounded))
                 .foregroundStyle(Duo.dim)
-            ForEach(appModel.curriculum.worlds) { world in
+            // 词书馆世界（hidden）不在这里：词书进度在报告页看
+            ForEach(appModel.curriculum.visibleWorlds) { world in
                 let stars = profile.stageStars
                 let earned = world.stages.reduce(0) { $0 + (stars[$1.id] ?? 0) }
                 let total = world.stages.count * 3

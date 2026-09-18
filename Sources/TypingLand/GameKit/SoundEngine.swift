@@ -13,6 +13,8 @@ final class SoundEngine {
         /// 正确键。streak 为连击数（音高随连击上扬，一个八度封顶）
         case correct(streak: Int)
         case wrong
+        /// 每 10 连击的里程碑小琶音（升调封顶后给个新刺激，拉住注意力）
+        case comboMilestone
         /// 单元完成：按游戏形式给不同音色
         case unitComplete(GameKind)
         case sessionComplete
@@ -46,7 +48,11 @@ final class SoundEngine {
 
     var isEnabled: Bool {
         get { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: Self.enabledKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
+            // 静音时真正停掉 engine：持续 running 会占住音频 HAL 通道，阻止 CPU 深睡
+            if !newValue { shutdown() }
+        }
     }
 
     private var volume: Float = 0.4
@@ -54,15 +60,34 @@ final class SoundEngine {
     private init() {
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
+        // 插拔耳机/切换输出设备/睡眠唤醒都会让 engine 停转——不重置 prepared 的话，
+        // 之后所有 play() 都打在已停止的 engine 上，音效从此静默直到重启
+        NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+            self?.prepared = false
+        }
     }
 
     // MARK: 播放
 
     func play(_ effect: Effect) {
-        guard isEnabled, prepared || prepare() else { return }
+        guard isEnabled else { return }
+        if !engine.isRunning { prepared = false }
+        guard prepared || prepare() else { return }
         let buffer = render(notes: notes(for: effect))
+        // 长音效（号角/琶音）先清队列：无清理时极快连打会让 0.4s+ 的缓冲越积越多
+        if !isShort(effect) { player.stop() }
         player.scheduleBuffer(buffer, at: nil)
         player.play()
+    }
+
+    /// 短音效可以互相重叠（连打的即时感）；长音效要独占队列
+    private func isShort(_ effect: Effect) -> Bool {
+        switch effect {
+        case .correct, .wrong, .comboMilestone: return true
+        case .unitComplete, .sessionComplete: return false
+        }
     }
 
     @discardableResult
@@ -76,6 +101,12 @@ final class SoundEngine {
             prepared = false
         }
         return prepared
+    }
+
+    private func shutdown() {
+        player.stop()
+        engine.stop()
+        prepared = false
     }
 
     // MARK: 音色定义
@@ -92,6 +123,15 @@ final class SoundEngine {
             return [
                 Note(t: 0, dur: 0.14, f0: 170, f1: 140, amp: 0.26, wave: .square, decay: 2),
                 Note(t: 0, dur: 0.14, f0: 113, amp: 0.18, wave: .square, decay: 2),
+            ]
+
+        case .comboMilestone:
+            // 轻快的四连上行（C6 起，比按键音高一个八度，听感是"奖励"不是"继续"）
+            return [
+                Note(t: 0.00, dur: 0.06, f0: 1_046, amp: 0.24, wave: .sine),
+                Note(t: 0.05, dur: 0.06, f0: 1_318, amp: 0.24, wave: .sine),
+                Note(t: 0.10, dur: 0.06, f0: 1_567, amp: 0.24, wave: .sine),
+                Note(t: 0.15, dur: 0.14, f0: 2_093, amp: 0.26, wave: .sine, decay: 2.5),
             ]
 
         case .unitComplete(let game):
@@ -130,12 +170,15 @@ final class SoundEngine {
             }
 
         case .sessionComplete:
-            // 通关小号角：C5 E5 G5 C6
+            // 通关号角：琶音 + 低音垫 + 高八度闪音。旧版与单词完成琶音前三音完全相同，
+            // 听感混同；加入 C4 低音垫和 E6 尾音后，"过关"明显比"打完一个词"隆重
             return [
                 Note(t: 0.00, dur: 0.11, f0: 523, amp: 0.30, wave: .sine),
                 Note(t: 0.10, dur: 0.11, f0: 659, amp: 0.30, wave: .sine),
                 Note(t: 0.20, dur: 0.11, f0: 784, amp: 0.30, wave: .sine),
-                Note(t: 0.32, dur: 0.30, f0: 1_046, amp: 0.34, wave: .sine, decay: 2),
+                Note(t: 0.32, dur: 0.32, f0: 1_046, amp: 0.34, wave: .sine, decay: 2),
+                Note(t: 0.30, dur: 0.50, f0: 262, amp: 0.22, wave: .sine, decay: 1.6),
+                Note(t: 0.46, dur: 0.14, f0: 1_318, amp: 0.18, wave: .sine, decay: 2.5),
             ]
         }
     }

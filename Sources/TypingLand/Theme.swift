@@ -27,18 +27,46 @@ enum Duo {
     static let locked = Color(hex: "#E5E5E5")
     static let lockedEdge = Color(hex: "#D0D0D0")
     static let lockedIcon = Color(hex: "#AFB3B8")
+    /// 锁定章节横幅专用：横幅文字是白色，底色必须足够深才可读
+    /// （locked #E5E5E5 上垫白字等于隐形）
+    static let lockedBanner = Color(hex: "#AFB3B8")
+    static let lockedBannerEdge = Color(hex: "#8F9397")
     static let text = Color(hex: "#4B4B4B")
     static let dim = Color(hex: "#909090")
 
     static func edge(for color: Color) -> Color { color }
 
-    /// 世界主题色 → (主色, 深唇边)
+    /// 世界主题色 → (主色, 深唇边)。内置世界用人工调好的配对；
+    /// 词书分类色程序化生成唇边（主色加深）
     static func worldPalette(_ hex: String) -> (color: Color, edge: Color) {
         switch hex {
         case "#F6A821": return (orange, orangeEdge)
         case "#42A5F5": return (blue, blueEdge)
         case "#AB47BC": return (purple, purpleEdge)
-        default: return (green, greenEdge)
+        default: return (Color(hex: hex), Color(hex: darkenedHex(hex)))
+        }
+    }
+
+    /// #RRGGBB → 加深 18% 的唇边色
+    static func darkenedHex(_ hex: String, factor: Double = 0.82) -> String {
+        var value: UInt64 = 0
+        let cleaned = hex.replacingOccurrences(of: "#", with: "")
+        Scanner(string: cleaned).scanHexInt64(&value)
+        guard cleaned.count == 6 else { return "#D0D0D0" }
+        func dim(_ v: UInt64) -> Int { Int((Double(v) * factor).rounded()) }
+        return String(format: "#%02X%02X%02X",
+                      dim(value >> 16 & 0xFF), dim(value >> 8 & 0xFF), dim(value & 0xFF))
+    }
+
+    /// 词书分类 → 图标（生成式书封/书架用）
+    static func categoryIcon(_ category: String?) -> String {
+        switch category {
+        case "junior": return "books.vertical.fill"
+        case "senior": return "graduationcap.fill"
+        case "cet4", "cet6", "kaoyan", "tem": return "studentdesk"
+        case "bec": return "briefcase.fill"
+        case "ielts", "toefl", "gre", "sat", "gmat": return "airplane"
+        default: return "text.book.closed.fill"
         }
     }
 }
@@ -93,6 +121,29 @@ struct DuoSecondaryButtonStyle: ButtonStyle {
     }
 }
 
+/// 方形图标小按钮（练习顶栏的重开/退出）：白底键帽面 + 2px 描边 + 硬唇边底座，
+/// 与虚拟键盘的功能键帽同一套 3D 语言；替代裸 SF 图标（热区小、无按下手感）
+struct DuoIconButtonStyle: ButtonStyle {
+    var size: CGFloat = 30
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Duo.dim)
+            .frame(width: size, height: size)
+            .background(
+                RoundedRectangle(cornerRadius: 9).fill(Duo.border)
+                    .offset(y: pressed ? 1 : 2.5)   // 下沉底座侧壁
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9).strokeBorder(Duo.border, lineWidth: 1.5)
+            )
+            .offset(y: pressed ? 1.5 : 0)
+            .animation(.spring(response: 0.18, dampingFraction: 0.6), value: pressed)
+    }
+}
+
 // MARK: - 卡片 / 横幅 / 进度条 / 统计瓦片
 
 /// 白底 2px 描边大圆角卡片
@@ -140,6 +191,8 @@ struct DuoSectionBanner: View {
 struct DuoProgress: View {
     let value: Double
     var color: Color = Duo.green
+    /// 条高（章节进度行用细条 10，练习顶栏用默认粗条 14）
+    var height: CGFloat = 14
 
     var body: some View {
         GeometryReader { geo in
@@ -150,12 +203,13 @@ struct DuoProgress: View {
                     .frame(width: max(10, geo.size.width * CGFloat(min(max(value, 0), 1))))
                     .overlay(alignment: .trailing) {
                         // 顶端高光小点，多邻国进度条的"光泽"
-                        Circle().fill(.white.opacity(0.45)).frame(width: 8, height: 8)
+                        Circle().fill(.white.opacity(0.45))
+                            .frame(width: min(8, height - 4), height: min(8, height - 4))
                             .padding(.trailing, 4)
                     }
             }
         }
-        .frame(height: 14)
+        .frame(height: height)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: value)
     }
 }

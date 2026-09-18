@@ -8,11 +8,34 @@ struct ProfileSelectView: View {
 
     @State private var addingProfile = false
     @State private var newName = ""
+    /// 新档案的学习目标（决定启动落点 Tab 与报告页家长门）
+    @State private var newGoal: LearningGoal = .typing
     /// 待确认删除的档案（非空时弹确认）
     @State private var pendingDelete: PlayerProfile?
     /// 正在重命名的档案（非空时弹输入层，与新建档案同一套样式）
     @State private var renamingProfile: PlayerProfile?
     @State private var renameText = ""
+    /// 通过家长门后待执行的管理操作（儿童不得独自触达删除/重命名）
+    @State private var gatedAction: GateAction?
+
+    /// 家长门保护的管理操作
+    private enum GateAction: Identifiable {
+        case rename(PlayerProfile)
+        case delete(PlayerProfile)
+
+        var id: UUID {
+            switch self {
+            case .rename(let p), .delete(let p): return p.id
+            }
+        }
+
+        var purpose: String {
+            switch self {
+            case .rename(let p): return "重命名玩家「\(p.name)」"
+            case .delete(let p): return "删除玩家「\(p.name)」的全部进度"
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 28) {
@@ -20,19 +43,25 @@ struct ProfileSelectView: View {
                 Text("Typing Land".uppercased())
                     .font(.system(size: 40, weight: .heavy, design: .rounded))
                     .foregroundStyle(Duo.green)
-                Text("选择你的玩家档案")
+                Text(appModel.profiles.isEmpty ? "创建一个玩家档案，开始练习吧！" : "选择你的玩家档案")
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(Duo.dim)
             }
             .padding(.top, 36)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 18)], spacing: 18) {
-                ForEach(appModel.profiles) { profile in
-                    profileCard(profile)
-                }
+            if appModel.profiles.isEmpty {
+                // 一个档案都没有时居中展示"新玩家"卡，不进网格（网格会把唯一的卡片靠左排）
                 addButton
+                    .frame(width: 254)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 18)], spacing: 18) {
+                    ForEach(appModel.profiles) { profile in
+                        profileCard(profile)
+                    }
+                    addButton
+                }
+                .padding(.horizontal, 60)
             }
-            .padding(.horizontal, 60)
 
             Spacer()
         }
@@ -46,6 +75,20 @@ struct ProfileSelectView: View {
                       text: $renameText, confirmTitle: "保存") {
                 appModel.rename(profile.id, to: renameText)
                 renamingProfile = nil
+            }
+        }
+        .sheet(item: $gatedAction) { action in
+            ParentGateSheet(purpose: action.purpose) {
+                // 家长通过后延迟半秒再呈现下一层，避免与收起中的 sheet 抢占呈现
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    switch action {
+                    case .rename(let profile):
+                        renameText = ""
+                        renamingProfile = profile
+                    case .delete(let profile):
+                        pendingDelete = profile
+                    }
+                }
             }
         }
         .confirmationDialog("删除玩家档案",
@@ -103,15 +146,12 @@ struct ProfileSelectView: View {
             .padding(.top, 4)
 
             HStack(spacing: 14) {
-                Button("重命名") {
-                    renameText = ""
-                    renamingProfile = profile
-                }
+                Button("重命名") { gatedAction = .rename(profile) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(Duo.blue)
                 Text("·").foregroundStyle(Duo.border)
-                Button("删除") { pendingDelete = profile }
+                Button("删除") { gatedAction = .delete(profile) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(Duo.red)
@@ -151,13 +191,43 @@ struct ProfileSelectView: View {
 
     private var newNameSheet: some View {
         nameSheet(title: "新玩家", placeholder: "输入名字", initial: "",
-                  text: $newName, confirmTitle: "创建", onConfirm: confirmAdd)
+                  text: $newName, confirmTitle: "创建", onConfirm: confirmAdd) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("这个档案主要想做什么？")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.dim)
+                    .textCase(.uppercase)
+                HStack(spacing: 8) {
+                    ForEach(LearningGoal.allCases, id: \.self) { goal in
+                        Button {
+                            newGoal = goal
+                        } label: {
+                            Text(goal.displayName)
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .foregroundStyle(newGoal == goal ? .white : Duo.dim)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(
+                                    Capsule().fill(newGoal == goal ? Duo.green : Duo.snow)
+                                )
+                                .overlay(Capsule().strokeBorder(
+                                    newGoal == goal ? Duo.green : Duo.border, lineWidth: 2))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Text("只影响启动时落在哪个页面，之后可在设置里修改")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.dim)
+            }
+        }
     }
 
-    /// 新建 / 重命名共用的名字输入层
+    /// 新建 / 重命名共用的名字输入层（新建额外带学习目标选择）
     private func nameSheet(title: String, placeholder: String, initial: String,
                            text: Binding<String>, confirmTitle: String,
-                           onConfirm: @escaping () -> Void) -> some View {
+                           onConfirm: @escaping () -> Void,
+                           @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
         VStack(spacing: 18) {
             Text(title).font(.system(size: 20, weight: .heavy, design: .rounded))
                 .foregroundStyle(Duo.text)
@@ -165,6 +235,7 @@ struct ProfileSelectView: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 260)
                 .onSubmit(onConfirm)
+            extra()
             Button(confirmTitle, action: onConfirm)
                 .buttonStyle(DuoButtonStyle())
                 .frame(width: 260)
@@ -174,14 +245,15 @@ struct ProfileSelectView: View {
                 .foregroundStyle(Duo.dim)
         }
         .padding(30)
-        .frame(width: 380)
+        .frame(width: 400)
         .background(Duo.bg)
         .onAppear { text.wrappedValue = initial }
     }
 
     private func confirmAdd() {
-        appModel.addProfile(name: newName)
+        appModel.addProfile(name: newName, learningGoal: newGoal)
         addingProfile = false
+        newGoal = .typing
         if appModel.profiles.count == 1 { onDone() }   // 首个档案直接进入
     }
 }

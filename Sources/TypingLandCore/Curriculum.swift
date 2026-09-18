@@ -12,6 +12,43 @@ public struct WorldData: Codable, Identifiable, Hashable {
     public let colorHex: String
     public let goalDefaults: StageGoals?     // 本世界关卡的目标缺省值
     public let stages: [StageData]
+    /// true = 词书馆世界：进度/星级照常记账，但不出现在世界地图（词书馆界面呈现）
+    public let hidden: Bool?
+    /// 词书分类（junior/senior/cet4/cet6/kaoyan/tem/abroad/business），词书馆书架分组用
+    public let category: String?
+
+    public init(id: Int, name: String, subtitle: String, colorHex: String,
+                goalDefaults: StageGoals?, stages: [StageData],
+                hidden: Bool? = nil, category: String? = nil) {
+        self.id = id
+        self.name = name
+        self.subtitle = subtitle
+        self.colorHex = colorHex
+        self.goalDefaults = goalDefaults
+        self.stages = stages
+        self.hidden = hidden
+        self.category = category
+    }
+}
+
+/// 词条学习元数据（释义/音标/例句）。来自外部词汇包的 translations/phonetics/
+/// sentences 字段（键为小写单词）；内置课程无元数据。中文只做提示侧，永不进输入侧。
+public struct WordMeta: Codable, Hashable, Sendable {
+    public var translation: String?
+    public var phonetic: String?
+    public var sentence: String?
+    public var sentenceCn: String?
+
+    public init(translation: String? = nil, phonetic: String? = nil,
+                sentence: String? = nil, sentenceCn: String? = nil) {
+        self.translation = translation
+        self.phonetic = phonetic
+        self.sentence = sentence
+        self.sentenceCn = sentenceCn
+    }
+
+    /// 例句模式的打字单元（例句偏长，直接用整句）
+    public var hasSentence: Bool { !(sentence ?? "").isEmpty }
 }
 
 /// 关卡（世界地图上的一个节点）
@@ -88,9 +125,18 @@ public final class CurriculumStore {
 
     public let worlds: [WorldData]
     public let wordSets: [String: [String]]
+    /// 逐词学习元数据（释义/音标/例句；键为小写单词），跨所有词包按字段合并
+    public private(set) var wordMeta: [String: WordMeta] = [:]
     /// 非 nil 表示课程加载失败（此时为空课程兜底）；调用方应展示错误而不是崩溃
     public private(set) var loadError: (any Error)?
     private let stageIndex: [Int: (world: WorldData, stage: StageData)]
+
+    /// 世界地图可见世界（词书馆的隐藏世界不进地图，避免上百节点淹没儿童主线）
+    public var visibleWorlds: [WorldData] { worlds.filter { $0.hidden != true } }
+    /// 词书馆世界（hidden == true 的词包世界）
+    public var vocabWorlds: [WorldData] { worlds.filter { $0.hidden == true } }
+    /// 可见世界的全部关卡（徽章/全三星判定只看儿童主线，词书不抬高门槛）
+    public var visibleStages: [StageData] { visibleWorlds.flatMap(\.stages) }
 
     /// 基准键（主键行），pairs 内容的字符来源
     public static let baseKeys = Array("asdfjkl;")
@@ -121,11 +167,14 @@ public final class CurriculumStore {
         var loadedWorlds = try JSONDecoder().decode(WorldsFile.self, from: Data(contentsOf: worldsURL)).worlds
         var loadedSets = try JSONDecoder().decode(SetsFile.self, from: Data(contentsOf: setsURL))
             .sets.reduce(into: [:]) { $0[$1.id] = $1.words }
+        var loadedMeta: [String: WordMeta] = [:]
         if let packsDir = vocabPacksDirectory {
-            Self.mergeVocabPacks(from: packsDir, into: &loadedWorlds, sets: &loadedSets)
+            Self.mergeVocabPacks(from: packsDir, into: &loadedWorlds,
+                                 sets: &loadedSets, meta: &loadedMeta)
         }
         worlds = loadedWorlds
         wordSets = loadedSets
+        wordMeta = loadedMeta
 
         var idx: [Int: (WorldData, StageData)] = [:]
         for world in worlds {
@@ -160,17 +209,25 @@ public final class CurriculumStore {
         loadError = fallbackError
     }
 
+    /// 词包文件 schema：worlds/sets 参与合并；translations/phonetics/sentences/
+    /// sentenceCns 是逐词学习元数据（旧包可以只有前两项甚至没有）
+    private struct PackFile: Codable {
+        let format: Int
+        let name: String?
+        let worlds: [WorldData]?
+        let sets: [SetEntry]?
+        let translations: [String: String]?
+        let phonetics: [String: String]?
+        let sentences: [String: String]?
+        let sentenceCns: [String: String]?
+    }
+
     /// 叠加外部词汇包：目录下所有 .json，按文件名排序依次合并。
     /// 词包是锦上添花——解析失败、id 冲突、引用悬空一律整包跳过，绝不拖垮启动。
     private static func mergeVocabPacks(from dir: URL,
                                         into worlds: inout [WorldData],
-                                        sets: inout [String: [String]]) {
-        struct PackFile: Codable {
-            let format: Int
-            let name: String?
-            let worlds: [WorldData]?
-            let sets: [SetEntry]?
-        }
+                                        sets: inout [String: [String]],
+                                        meta: inout [String: WordMeta]) {
         let urls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil))
             .map { $0.filter { $0.pathExtension.lowercased() == "json" }
                       .sorted { $0.lastPathComponent < $1.lastPathComponent } } ?? []
@@ -204,12 +261,56 @@ public final class CurriculumStore {
 
             worlds.append(contentsOf: pack.worlds ?? [])
             for entry in pack.sets ?? [] { sets[entry.id] = entry.words }
+            mergeMeta(from: pack, into: &meta)
+        }
+    }
+
+    /// 词包的 translations/phonetics/sentences（旧包可以只有前两项甚至没有）按字段
+    /// 并入全局 meta；键统一小写，同词多包时后包只补空字段不覆盖已有值
+    private static func mergeMeta(from pack: PackFile, into meta: inout [String: WordMeta]) {
+        var keys: Set<String> = []
+        if let t = pack.translations { keys.formUnion(t.keys) }
+        if let p = pack.phonetics { keys.formUnion(p.keys) }
+        if let s = pack.sentences { keys.formUnion(s.keys) }
+        if let sc = pack.sentenceCns { keys.formUnion(sc.keys) }
+        for key in keys {
+            let k = key.lowercased()
+            var m = meta[k] ?? WordMeta()
+            if let v = pack.translations?[key], !v.isEmpty { m.translation = v }
+            if let v = pack.phonetics?[key], !v.isEmpty { m.phonetic = v }
+            if let v = pack.sentences?[key], !v.isEmpty { m.sentence = v }
+            if let v = pack.sentenceCns?[key], !v.isEmpty { m.sentenceCn = v }
+            meta[k] = m
         }
     }
 
     // MARK: 查询
 
     public var allStages: [StageData] { worlds.flatMap(\.stages) }
+
+    /// 词条元数据查询（键小写；大小写混打的词也能命中）
+    public func meta(for word: String) -> WordMeta? {
+        wordMeta[word.lowercased()]
+    }
+
+    /// 词书世界的词条总数：世界内所有课时引用词表的词做并集（分块 + 全列表
+    /// 引用同一批词，天然去重）
+    public func wordCount(of world: WorldData) -> Int {
+        var setIds: [String] = []
+        for stage in world.stages {
+            for lesson in stage.lessons {
+                if case .wordSet(let id, _) = lesson.content { setIds.append(id) }
+            }
+        }
+        return Set(setIds.flatMap { wordSets[$0] ?? [] }).count
+    }
+
+    /// 词书世界的章节进度：已拿星章节数 / 总章节数
+    public func bookProgress(of world: WorldData, stars: [Int: Int]) -> (done: Int, total: Int) {
+        let total = world.stages.count
+        let done = world.stages.filter { (stars[$0.id] ?? 0) >= 1 }.count
+        return (done, total)
+    }
 
     public func stage(id: Int) -> StageData? { stageIndex[id]?.stage }
     public func world(of stageID: Int) -> WorldData? { stageIndex[stageID]?.world }
@@ -232,17 +333,20 @@ public final class CurriculumStore {
 
     /// 从词表抽取一局单元（乱序不重复；词表不足时允许重复补齐）
     public static func session(from words: [String], count: Int) -> [String] {
-        let shuffled = words.shuffled()
+        let pool = words.filter { !$0.isEmpty }
+        guard !pool.isEmpty else { return [] }
+        let shuffled = pool.shuffled()
         if shuffled.count >= count { return Array(shuffled.prefix(count)) }
-        return (0..<count).map { shuffled[$0 % max(1, shuffled.count)] }
+        return (0..<count).map { shuffled[$0 % shuffled.count] }
     }
 
     /// 课时 → 打字单元序列
     public func makeUnits(for lesson: LessonData) -> [String] {
         switch lesson.content {
         case .wordSet(let id, let count):
-            let words = wordSets[id] ?? []
-            return Array(words.shuffled().prefix(count))
+            // 词表不足 count 时循环补齐（与 session(from:count:) 同口径）——
+            // 否则"句子 ×10"这类课时会随词表大小缩水（sentences 只有 8 句就只出 8 个单元）
+            return Self.session(from: wordSets[id] ?? [], count: count)
         case .characters(let chars, let count):
             let pool = Array(chars)
             guard !pool.isEmpty else { return [] }
@@ -254,5 +358,49 @@ public final class CurriculumStore {
                 String((0..<2).map { _ in Self.baseKeys.randomElement()! })
             }
         }
+    }
+}
+
+// MARK: - 词包文件管理（词库管理界面用）
+
+/// 词包文件信息
+public struct VocabPackFileInfo: Hashable, Sendable {
+    public let url: URL
+    public let name: String          // 包内声明的书名；损坏文件回落文件名
+    public let worldIds: [Int]
+    public let isReadable: Bool      // false = 解析失败/格式不符（启动时被跳过的包）
+}
+
+extension CurriculumStore {
+
+    /// 已安装词包文件清单（按文件名排序）。损坏文件也在列（标 isReadable=false），
+    /// 让用户能在设置里看见并清掉它，而不是默默消失。
+    public static func installedPacks(in dir: URL) -> [VocabPackFileInfo] {
+        struct Probe: Codable {
+            let format: Int?
+            let name: String?
+            let worlds: [WorldData]?
+        }
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil))?
+            .filter { $0.pathExtension.lowercased() == "json" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
+        return urls.map { url in
+            guard let data = try? Data(contentsOf: url),
+                  let probe = try? JSONDecoder().decode(Probe.self, from: data),
+                  probe.format == 1 else {
+                return VocabPackFileInfo(url: url, name: url.lastPathComponent,
+                                         worldIds: [], isReadable: false)
+            }
+            return VocabPackFileInfo(url: url,
+                                     name: probe.name ?? url.lastPathComponent,
+                                     worldIds: (probe.worlds ?? []).map(\.id),
+                                     isReadable: true)
+        }
+    }
+
+    /// 移除词包文件
+    public static func removePack(at url: URL) throws {
+        try FileManager.default.removeItem(at: url)
     }
 }

@@ -525,6 +525,11 @@ final class SwordScene: TypingGameScene {
 
     // MARK: 表现钩子
 
+    #if DEBUG
+    var enemyHiddenForTest: Bool { enemyNode.isHidden }
+    #endif
+
+
     override func resetGame() {
         defeatedCount = 0
         scoreLabel.text = "击破 0"

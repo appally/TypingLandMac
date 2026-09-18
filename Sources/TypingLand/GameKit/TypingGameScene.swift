@@ -19,6 +19,13 @@ class TypingGameScene: SKScene {
     /// 单元完成动画的换词延迟（落篮/爆裂等表演时间），子类可覆盖
     var unitAdvanceDelay: TimeInterval { 0.35 }
 
+    /// 延迟换词任务（墙钟 Task）。旧实现用 SKAction.wait 承载这个状态转换：
+    /// 它依赖渲染循环推进，SKView 因遮挡冻结、App Nap、机器高负载（真机见过
+    /// 音频 HAL "skipping cycle due to overload"）停跳时，换词永不发生——
+    /// 地鼠藏下去就再也不出来（用户实机复现的丢地鼠 bug）。墙钟 Task 与渲染
+    /// 无关；bootstrap 时显式取消，旧引擎的词不会渲染进新一局。
+    private var pendingUnitApply: Task<Void, Never>?
+
     override init(size: CGSize) {
         super.init(size: size)
         scaleMode = .resizeFill
@@ -52,7 +59,10 @@ class TypingGameScene: SKScene {
     final func bootstrap(engine: TypingEngine) {
         finished = false
         currentUnitID = ""
-        // 清掉上一局残留的延迟换词/表演动作，避免旧引擎状态覆盖新一局显示
+        // 墙钟换词任务必须显式取消：它是闭包捕获的旧引擎，留着会把旧词渲染进新局
+        pendingUnitApply?.cancel()
+        pendingUnitApply = nil
+        // 清掉上一局残留的表演动作，避免旧引擎状态覆盖新一局显示
         removeAllActions()
         // removeAllActions 只作用于场景自身，管不到子节点：通关横幅只做淡入、
         // 不会自行退场，重开时必须显式移除，否则一直遮挡新一局
@@ -72,7 +82,18 @@ class TypingGameScene: SKScene {
             self.renderUnit(unit, typed: typed, isNew: isNew)
         }
         if delay > 0 {
-            run(.wait(forDuration: delay)) { apply() }
+            // 同一帧内连过多词时（单字符课 + 快速连打）只保留最后一次换词，
+            // 中间词从未展示过，没必要逐个补演
+            pendingUnitApply?.cancel()
+            pendingUnitApply = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
+                guard !Task.isCancelled else { return }
+                // SKNode 只能在主线程碰；handle 的所有调用方（SwiftUI 事件）都在主线程
+                await MainActor.run {
+                    guard !Task.isCancelled else { return }
+                    apply()
+                }
+            }
         } else {
             apply()
         }
@@ -110,35 +131,71 @@ class TypingGameScene: SKScene {
         return str
     }
 
-    /// 摇晃节点（打错反馈）
+    /// 摇晃节点（打错反馈）。四段位移净和必须为 0，否则节点每次打错永久漂移
     func shakeNode(_ node: SKNode, amplitude: CGFloat = 8) {
         node.removeAction(forKey: "shake")
         let shake = SKAction.sequence([
             .moveBy(x: -amplitude * 0.7, y: 0, duration: 0.04),
             .moveBy(x: amplitude * 1.5, y: 0, duration: 0.08),
             .moveBy(x: -amplitude, y: 0, duration: 0.06),
-            .moveBy(x: amplitude * 0.4, y: 0, duration: 0.04),
+            .moveBy(x: amplitude * 0.2, y: 0, duration: 0.04),
         ])
         node.run(shake, withKey: "shake")
     }
 
-    /// 小星星爆点
+    /// 小星星爆点（五角星粒子，比素圆点更有"得星"的语义）
     func burstStars(at point: CGPoint, count: Int = 10) {
         for i in 0..<count {
-            let spark = SKShapeNode(circleOfRadius: 4)
+            let spark = SKShapeNode(path: Self.starPath(radius: 5))
             spark.fillColor = [SKColor.yellow, SKColor.orange, SKColor.white][i % 3]
             spark.strokeColor = .clear
             spark.position = point
+            spark.zRotation = CGFloat.random(in: 0...(.pi))
             spark.zPosition = 3
             addChild(spark)
             let angle = CGFloat(i) / CGFloat(count) * .pi * 2
             let dest = CGPoint(x: point.x + cos(angle) * 44, y: point.y + sin(angle) * 44)
             spark.run(.sequence([
-                .move(to: dest, duration: 0.35),
+                .group([.move(to: dest, duration: 0.35),
+                        .rotate(byAngle: 1.5, duration: 0.35)]),
                 .fadeAlpha(to: 0, duration: 0.2),
                 .removeFromParent(),
             ]))
         }
+    }
+
+    /// 五角星路径（内半径 0.45 的标准星形）
+    static func starPath(radius: CGFloat) -> CGPath {
+        let p = CGMutablePath()
+        for i in 0..<5 {
+            let out = CGFloat(i) / 5 * .pi * 2 - .pi / 2
+            let inner = out + .pi / 5
+            let outPoint = CGPoint(x: cos(out) * radius, y: sin(out) * radius)
+            let inPoint = CGPoint(x: cos(inner) * radius * 0.45, y: sin(inner) * radius * 0.45)
+            if i == 0 { p.move(to: outPoint) } else { p.addLine(to: outPoint) }
+            p.addLine(to: inPoint)
+        }
+        p.closeSubpath()
+        return p
+    }
+
+    /// 带标签的计数胶囊（"敲掉 3"这种裸数字看不懂语义，四个游戏必须同一套表达）。
+    /// 返回（底板、文字），位置由子类按场景宽定位。
+    func makeScorePill(label: String, fill: SKColor, border: SKColor, textColor: SKColor)
+        -> (pill: SKShapeNode, text: SKLabelNode) {
+        let pill = SKShapeNode(rectOf: CGSize(width: 116, height: 30), cornerRadius: 15)
+        pill.fillColor = fill
+        pill.strokeColor = border
+        pill.lineWidth = 2
+        pill.zPosition = 2
+        let text = SKLabelNode(text: "\(label) 0")
+        text.fontName = "HelveticaNeue-Bold"
+        text.fontSize = 16
+        text.fontColor = textColor
+        text.verticalAlignmentMode = .center
+        text.horizontalAlignmentMode = .center
+        text.zPosition = 2.1
+        return (pill, text)
     }
 
     /// 通用通关庆祝：横幅 + 彩带
@@ -153,8 +210,16 @@ class TypingGameScene: SKScene {
         banner.addChild(label)
         banner.zPosition = 5
         banner.alpha = 0
+        banner.setScale(0.5)
         addChild(banner)
-        banner.run(.fadeAlpha(to: 1, duration: 0.3))
+        // 弹跳入场：纯淡入太静态，孩子视线需要被明确抓一下
+        banner.run(.group([
+            .fadeAlpha(to: 1, duration: 0.2),
+            .sequence([
+                .scale(to: 1.12, duration: 0.22),
+                .scale(to: 1.0, duration: 0.12),
+            ]),
+        ]))
 
         for _ in 0..<34 {
             let strip = SKShapeNode(rectOf: CGSize(width: 8, height: 16), cornerRadius: 3)

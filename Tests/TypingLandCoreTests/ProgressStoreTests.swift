@@ -90,6 +90,86 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertNil(profile.lastPracticeDate)
     }
 
+    // MARK: - 存档健壮性
+
+    func testLoadStatesAbsentVsLoaded() throws {
+        let dir = tmpDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 无存档 → createdFresh
+        var store = ProgressStore(directory: dir)
+        XCTAssertEqual(store.lastLoadResult, .createdFresh)
+
+        // 保存后再读 → loaded
+        _ = store.addProfile(name: "Alice")
+        store.activeId = store.profiles.first?.id
+        try store.save()
+        let reloaded = ProgressStore(directory: dir)
+        XCTAssertEqual(reloaded.lastLoadResult, .loaded)
+        XCTAssertEqual(reloaded.profiles.map(\.name), ["Alice"])
+    }
+
+    func testCorruptArchiveReportsAndBacksUp() throws {
+        let dir = tmpDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let broken = #"{"profiles": [{"name": "Alice", "totalCorre"#
+        try broken.write(to: dir.appendingPathComponent("profiles.json"),
+                         atomically: true, encoding: .utf8)
+
+        let store = ProgressStore(directory: dir)
+        guard case .corrupt(let reason) = store.lastLoadResult else {
+            return XCTFail("应报 corrupt，实际 \(store.lastLoadResult)")
+        }
+        XCTAssertTrue(reason.contains("无法解析"))
+        XCTAssertTrue(store.profiles.isEmpty)
+        let backup = try XCTUnwrap(store.corruptBackupURL, "损坏原件应有备份")
+        XCTAssertTrue(backup.lastPathComponent.hasPrefix("profiles.corrupt-"))
+        XCTAssertEqual(try String(contentsOf: backup, encoding: .utf8), broken)
+    }
+
+    func testV1ArchiveMigratesToCurrentVersion() throws {
+        let dir = tmpDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let v1 = """
+        {"profiles": [{"id": "00000000-0000-0000-0000-0000000000AA", "name": "老玩家",
+          "createdAt": "2025-01-01T00:00:00Z", "totalCorrect": 10, "totalKeystrokes": 12,
+          "totalWrong": 2, "totalSeconds": 30.0, "stageStars": {}, "badges": []}],
+         "activeId": "00000000-0000-0000-0000-0000000000AA"}
+        """
+        try v1.write(to: dir.appendingPathComponent("profiles.json"),
+                     atomically: true, encoding: .utf8)
+
+        let store = ProgressStore(directory: dir)
+        XCTAssertEqual(store.lastLoadResult, .loaded)
+        XCTAssertEqual(store.profiles.map(\.name), ["老玩家"])
+        XCTAssertEqual(store.profiles[0].totalCorrect, 10)
+    }
+
+    func testFutureVersionArchiveIsCorruptNotWiped() throws {
+        let dir = tmpDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try #"{"schemaVersion": 999, "profiles": [], "activeId": null}"#
+            .write(to: dir.appendingPathComponent("profiles.json"),
+                   atomically: true, encoding: .utf8)
+
+        let store = ProgressStore(directory: dir)
+        guard case .corrupt(let reason) = store.lastLoadResult else {
+            return XCTFail("未来版本应报 corrupt")
+        }
+        XCTAssertTrue(reason.contains("升级应用"))
+        XCTAssertNotNil(store.corruptBackupURL)
+    }
+
+    func testImportCorruptDataThrowsWithoutDestroyingExisting() throws {
+        let dir = tmpDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var store = ProgressStore(directory: dir)
+        _ = store.addProfile(name: "Alice")
+
+        XCTAssertThrowsError(try store.importData(from: Data("{not json".utf8), merge: false))
+        XCTAssertEqual(store.profiles.map(\.name), ["Alice"])
+    }
+
     // MARK: - Export / Import
 
     func testExportImportRoundTrip() throws {
@@ -140,5 +220,27 @@ final class ProgressStoreTests: XCTestCase {
         if let alice = store2.profiles.first(where: { $0.name == "Alice" }) {
             XCTAssertGreaterThanOrEqual(alice.totalCorrect, 0)
         }
+    }
+
+    func testImportDanglingActiveIdFallsBack() throws {
+        let dir = tmpDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var store = ProgressStore(directory: dir)
+        _ = store.addProfile(name: "Alice")
+        let data = try store.exportData()
+
+        // 篡改导入文件：activeId 指向不存在的档案（坏导出文件/手工编辑都可能）
+        var doc = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        doc["activeId"] = "00000000-0000-0000-0000-00000000DEAD"
+        let tampered = try JSONSerialization.data(withJSONObject: doc)
+
+        var importer = ProgressStore(directory: dir)
+        let local = importer.addProfile(name: "Bob")
+        try importer.importData(from: tampered, merge: true)
+
+        XCTAssertEqual(importer.profiles.map(\.name), ["Bob", "Alice"])
+        // 悬空的 activeId 必须回落到第一个档案，绝不能指向不存在的玩家
+        XCTAssertEqual(importer.activeId, local.id)
     }
 }

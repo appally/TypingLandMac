@@ -39,9 +39,11 @@ public struct SessionResult: Equatable {
     public let cpm: Double            // 每分钟正确字符数
     public let wpm: Double            // 每分钟正确词数（5 字符 = 1 词）
     public let stars: Int
+    public let consistency: Double    // 0...100 节奏稳定性（按秒 CPM 的 kogasa 变异）
 
     public init(duration: TimeInterval, keystrokes: Int, correct: Int, wrong: Int,
-                accuracy: Double, cpm: Double, wpm: Double = 0, stars: Int) {
+                accuracy: Double, cpm: Double, wpm: Double = 0, stars: Int,
+                consistency: Double = 0) {
         self.duration = duration
         self.keystrokes = keystrokes
         self.correct = correct
@@ -50,6 +52,7 @@ public struct SessionResult: Equatable {
         self.cpm = cpm
         self.wpm = wpm
         self.stars = stars
+        self.consistency = consistency
     }
 }
 
@@ -65,6 +68,27 @@ public struct LiveStats {
     public let correct: Int
     public let wrong: Int
     public let mistypes: [(Character, Int)]   // 按次数降序
+}
+
+// MARK: - 双字转移计时
+
+/// 双字聚合：键 = 文本中相邻两字符（"th" = 给定 t 打 h）。
+/// 打字速度的瓶颈在手指转移，单键计时无法区分——qu 对谁都快，个人弱的是特定转移。
+public struct BigramTally: Sendable {
+    public var hitCount = 0        // 该转移被尝试的次数（含误击）
+    public var missCount = 0       // 其中第二个字符打错的次数
+    var timeSum: Double = 0        // 有效计时样本的毫秒总和
+    var timeCount = 0              // 有效计时样本数
+
+    /// 有效计时的平均毫秒（无样本为 nil）
+    public var meanMs: Double? {
+        timeCount > 0 ? timeSum / Double(timeCount) : nil
+    }
+
+    /// 转成可持久化的直方图条目
+    public var persisted: BigramHit {
+        BigramHit(hitCount: hitCount, missCount: missCount, timeToType: meanMs ?? 0)
+    }
 }
 
 // MARK: - 打字引擎
@@ -97,6 +121,12 @@ public final class TypingEngine {
     public private(set) var mistypedPairs: [String: Int] = [:]
     /// 每个字符的正确击键计数（指法画像数据源：char → finger 聚合）
     public private(set) var correctByChar: [Character: Int] = [:]
+    /// 双字转移计时（诊断/掌握度数据源；只在同一单元内的相邻字符间统计）
+    public private(set) var bigramTallies: [String: BigramTally] = [:]
+    /// 双字计时有效区间：更快的样本视为连击/粘贴伪迹，更慢的视为分心/暂停，
+    /// 两者都计入命中但不计入计时均值（保护速度估计不失真）
+    public static let minPlausibleMs: Double = 40
+    public static let maxPlausibleMs: Double = 12_000
     /// 当前单元内已输入字符（宽松模式标红渲染用；严格模式下恒等于正确前缀）
     public private(set) var typedChars: [TypedChar] = []
     /// 自开局起每个正确键的时间偏移，用于滑动 CPM
@@ -107,6 +137,14 @@ public final class TypingEngine {
     private var lastCorrectOffset: TimeInterval?
 
     public private(set) var result: SessionResult?
+
+    /// 同键连击节流阈值：按住键不放的系统自动重复（key repeat）不算真实击键。
+    /// SwiftUI 的 KeyPress 拿不到 NSEvent.isARepeat，用"同字符 + 间隔"启发式近似：
+    /// 100ms（10 键/秒）覆盖系统 repeat 档位的大部分区间（含默认档 ~90ms），
+    /// 而儿童正常重按同键远慢于此；成人快速双写同字母（ll/ss）约 100-130ms，边界之上
+    public static let keyRepeatThreshold: TimeInterval = 0.1
+    private var lastInputChar: Character?
+    private var lastInputOffset: TimeInterval?
 
     public init(units: [String], goals: StageGoals = StageGoals(),
                 mode: ValidationMode = .blockOnError, clock: (() -> Date)? = nil) {
@@ -120,6 +158,8 @@ public final class TypingEngine {
 
     public var isFinished: Bool { result != nil }
     public var isEmpty: Bool { units.isEmpty }
+    /// 是否已经打出第一键（计时已开始）
+    public var hasStarted: Bool { startDate != nil }
 
     /// 当前应打的字符；结束或无内容时为 nil
     public var expected: Character? {
@@ -169,6 +209,8 @@ public final class TypingEngine {
         totalPaused += clock().timeIntervalSince(p)
         pausedAt = nil
         isPaused = false
+        // 暂停后的第一个键不与暂停前的键构成计时样本（间隔被暂停污染）
+        lastCorrectOffset = nil
     }
 
     // MARK: 输入
@@ -178,18 +220,34 @@ public final class TypingEngine {
         guard !isPaused, !isFinished, let expected else { return nil }
         let now = clock()
         if startDate == nil { startDate = now }
+        let offset = now.timeIntervalSince(startDate!)
+        // 按住不放的自动重复：同字符且间隔近到不可能是两次按压 → 忽略，
+        // 不计 keystrokes、不推进、不入统计（否则孩子手压住键会瞬间刷爆误击）
+        if char == lastInputChar, let last = lastInputOffset,
+           offset - last < Self.keyRepeatThreshold {
+            return nil
+        }
+        lastInputChar = char
+        lastInputOffset = offset
         keystrokes += 1
+        let unitChars = Array(units[unitIndex])
 
         if char == expected {
             correctCount += 1
             correctByChar[char, default: 0] += 1
-            let offset = now.timeIntervalSince(startDate!)
             correctOffsets.append(offset)
             // 记录与上一次正确击键的时间间隔
+            let intervalMs: Double?
             if let last = lastCorrectOffset {
+                let dt = (offset - last) * 1000
                 charTimings.append(offset - last)
+                intervalMs = dt
+            } else {
+                intervalMs = nil
             }
             lastCorrectOffset = offset
+            recordBigram(unitChars: unitChars, position: charIndex,
+                         timedMs: charIndex > 0 ? intervalMs : nil, miss: false)
             typedChars.append(TypedChar(char: char, correct: true))
             charIndex += 1
 
@@ -201,6 +259,10 @@ public final class TypingEngine {
             wrongCount += 1
             mistypes[expected, default: 0] += 1
             mistypedPairs["\(expected)→\(char)", default: 0] += 1
+            // 误击计入对应双字转移的 miss（键位按期望文本对，与实际打错的键无关）
+            if charIndex > 0 {
+                recordBigram(unitChars: unitChars, position: charIndex, timedMs: nil, miss: true)
+            }
 
             if validationMode == .freeTyping {
                 // 宽松模式：标红记录后照常推进
@@ -212,6 +274,42 @@ public final class TypingEngine {
             }
             return .wrong(expected: expected)
         }
+    }
+
+    // MARK: 退格
+
+    /// 退格：宽松模式下撤销当前单元内最后一个已记录的字符（光标回退一位，可重打）。
+    /// 只回退「用户打出的字符」：不跨单元边界（打完的词不可反悔）、不动题目本身；
+    /// 已计入的统计（误击/正确数/生词本）不回滚——错误发生过就留在账上，
+    /// 退格只是改写当前词面，让这一词能以正确的拼写收尾。
+    /// 严格模式打错本就不推进（屏上永远是正确前缀），无可回退，恒为空操作。
+    @discardableResult
+    public func backspace() -> Bool {
+        guard validationMode == .freeTyping, !isPaused, !isFinished,
+              charIndex > 0, typedChars.count == charIndex else { return false }
+        typedChars.removeLast()
+        charIndex -= 1
+        return true
+    }
+
+    /// 记录 position 处字符的双字转移（前字符取自单元内文本）。
+    /// 单元首字符无前驱（且跨单元的间隔混入换词延迟），不计入。
+    private func recordBigram(unitChars: [Character], position: Int,
+                              timedMs: Double?, miss: Bool) {
+        guard position > 0, position < unitChars.count else { return }
+        let key = String(unitChars[position - 1]) + String(unitChars[position])
+        var tally = bigramTallies[key] ?? BigramTally()
+        if miss {
+            tally.missCount += 1
+        } else {
+            tally.hitCount += 1
+            if let ms = timedMs,
+               ms >= Self.minPlausibleMs, ms <= Self.maxPlausibleMs {
+                tally.timeSum += ms
+                tally.timeCount += 1
+            }
+        }
+        bigramTallies[key] = tally
     }
 
     /// 单元完成推进（正确打完或宽松模式打满）
@@ -228,6 +326,14 @@ public final class TypingEngine {
     }
 
     // MARK: 统计
+
+    /// 每秒正确击键数 → CPM 序列（结算曲线图 / 稳定性计算共用）
+    public func cpmSeries() -> [Double] {
+        let total = Int(elapsed.rounded(.up))
+        guard total > 0 else { return [] }
+        let bins = Metrics.binBySecond(offsets: correctOffsets, totalSeconds: total)
+        return bins.map { Double($0) * 60 }
+    }
 
     public func liveStats() -> LiveStats {
         let time = elapsed
@@ -254,7 +360,14 @@ public final class TypingEngine {
         let count: Int
         if let window {
             let cutoff = elapsed - window
-            count = correctOffsets.filter { $0 > cutoff }.count
+            // correctOffsets 按时间升序：二分找第一个 > cutoff 的下标。
+            // 实时统计每秒轮询一次，线性扫描会随局长越来越慢
+            var lo = 0, hi = correctOffsets.count
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if correctOffsets[mid] <= cutoff { lo = mid + 1 } else { hi = mid }
+            }
+            count = correctOffsets.count - lo
             // 窗口未满时按实际时长折算，避免开局虚高
             let span = min(elapsed, window)
             guard span > 0.15 else { return 0 }
@@ -271,6 +384,7 @@ public final class TypingEngine {
         let acc = keystrokes > 0 ? Double(correctCount) / Double(keystrokes) : 0
         let overall = duration > 0 ? Double(correctCount) / duration * 60 : 0
         let wpm = duration > 0 ? Double(correctCount) / 5.0 / (duration / 60.0) : 0
+        let consistency = Metrics.consistency(perSecondCPM: cpmSeries())
         return SessionResult(
             duration: duration,
             keystrokes: keystrokes,
@@ -279,7 +393,17 @@ public final class TypingEngine {
             accuracy: acc,
             cpm: overall,
             wpm: wpm,
-            stars: goals.stars(accuracy: acc, cpm: overall)
+            stars: goals.stars(accuracy: acc, cpm: overall),
+            consistency: consistency
         )
+    }
+
+    /// 提前结束并结算（基准测试计时到点由外部调用；未开始或已结束则无效）
+    @discardableResult
+    public func finish() -> KeyResult? {
+        guard result == nil, startDate != nil else { return nil }
+        let r = makeResult(end: clock())
+        result = r
+        return .sessionCompleted(r)
     }
 }

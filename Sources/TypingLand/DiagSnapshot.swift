@@ -1,0 +1,272 @@
+#if DEBUG
+import AppKit
+import Metal
+import SpriteKit
+import TypingLandCore
+
+/// 无头视觉回归快照（DEBUG 专用）：不依赖屏幕/窗口/锁屏状态，用 SKRenderer 把
+/// 各游戏场景离屏渲染成 PNG。截屏 API 在屏幕睡眠/锁定时会拿到黑图或锁屏壁纸，
+/// 离屏渲染是唯一稳定通道；也用于改动后的前后对比回归。
+///
+/// 用法：TYPINGLAND_SNAP=appleCatch,whackMoles TYPINGLAND_SNAP_OUT=<目录> TypingLand
+/// 每个游戏输出三张：0-new（新词入场）/ 1-mid（打到一半）/ 2-done（完成换词后）。
+@MainActor
+enum DiagSnapshot {
+
+    /// 处理快照请求；返回 true 表示处于快照模式（调用方应直接退出 App）
+    static func runIfNeeded() -> Bool {
+        // 竞态压力模式：TYPINGLAND_STRESS=<gameId> 逐键检查目标节点可见性，
+        // 复现"该出现的东西没出现"类 bug（换词表演与快速连打的竞态）
+        if let stress = ProcessInfo.processInfo.environment["TYPINGLAND_STRESS"] {
+            runStress(gameId: stress)
+            return true
+        }
+        guard let spec = ProcessInfo.processInfo.environment["TYPINGLAND_SNAP"] else { return false }
+        let out = ProcessInfo.processInfo.environment["TYPINGLAND_SNAP_OUT"]
+            ?? "build/diag/snapshots"
+        try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+        let units = ["sunflower", "duck", "pond", "mint", "tree"]
+        for raw in spec.split(separator: ",") {
+            let game = GameKind(id: String(raw))
+            guard game != .plain, let scene = game.makeScene() else { continue }
+            snap(scene: scene, game: game, units: units, out: out)
+        }
+        return true
+    }
+
+    // MARK: 竞态压力测试
+
+    /// 模拟真人节奏打完整局：跨词快速连打（0.35s 换词窗口内来下一词首键）、
+    /// 偶发打错、同字符背靠背（触发引擎防抖）。每键后检查主体节点是否可见。
+    private static func runStress(gameId: String) {
+        let game = GameKind(id: gameId)
+        guard game != .plain, let scene = game.makeScene() else {
+            print("[stress] 未知游戏 \(gameId)")
+            return
+        }
+        let units = ["fj", "ff", "jj", "fjf", "ffj", "jjf", "fjj", "fjfj"]
+        let engine = TypingEngine(units: units, goals: StageGoals(), mode: .blockOnError)
+        scene.bootstrap(engine: engine)
+
+        var time: TimeInterval = 0
+        guard let device = MTLCreateSystemDefaultDevice(),
+              let queue = device.makeCommandQueue() else { return }
+        let renderer = SKRenderer(device: device)
+        renderer.scene = scene
+
+        func tick(_ dt: TimeInterval) {
+            let frames = max(1, Int(dt / (1.0 / 60.0)))
+            for _ in 0..<frames {
+                time += 1.0 / 60.0
+                renderer.update(atTime: time)
+            }
+        }
+
+        // 等墙钟 dt：必须让主线程跑 RunLoop，换词的墙钟 Task（MainActor.run）
+        // 才会执行——纯 Thread.sleep 会卡死主队列，模拟不出真实 App 的事件循环
+        func pump(_ dt: TimeInterval) {
+            RunLoop.main.run(until: Date().addingTimeInterval(dt))
+            tick(dt)
+        }
+
+        // 与 App 同路径：引擎结果必须转发给场景（此前漏了这步，场景全程没收到事件）
+        func submit(_ ch: Character) -> KeyResult? {
+            let r = engine.input(ch)
+            if let r { scene.handle(result: r, engine: engine) }
+            return r
+        }
+
+        // 各游戏主体节点名：地鼠/苹果/气球可见性即"目标是否在场"
+        func checkVisible(_ step: String, strict: Bool = true) {
+            var issues: [String] = []
+            // 只断言"该在却不在"（hidden）；alpha<1 属于弹出/入场动画中段，不算丢
+            if let s = scene as? WhackMolesScene {
+                if s.moleHiddenForTest {
+                    issues.append("mole hidden")
+                }
+            } else if let s = scene as? AppleCatchScene {
+                if s.appleHiddenForTest { issues.append("apple hidden") }
+            } else if let s = scene as? BalloonsScene {
+                if s.balloonHiddenForTest { issues.append("balloon hidden") }
+            } else if let s = scene as? SwordScene {
+                if s.enemyHiddenForTest { issues.append("enemy hidden") }
+            }
+            if let e = engine.currentUnit, !e.isEmpty, engine.result == nil {
+                // strict=false：换词表演窗口（缩回 0.22s → 延迟 apply 0.35s）里的隐藏是设计行为
+                let tag = issues.isEmpty ? "OK" : (strict ? "!! \(issues.joined(separator: "; "))" : "待入场(\(issues.joined(separator: "; ")))")
+                var raw = ""
+                if let s = scene as? WhackMolesScene {
+                    raw = " [mole hidden=\(s.moleHiddenForTest) alpha=\(s.moleAlphaForTest)]"
+                }
+                print("[stress] \(step) unit=\(e) typed=\(engine.charIndex) → \(tag)\(raw)")
+            }
+        }
+
+        // 验证 renderer.update 是否真的推进 SKAction：场景动作与节点动作分开验证
+        var waitFired = false
+        scene.run(.wait(forDuration: 0.35)) { waitFired = true }
+        var nodeWaitFired = false
+        scene.run(.wait(forDuration: 0.1)) {
+            // 场景动作体里再挂节点动作，模拟真实调度路径
+        }
+        tick(0.2)
+        if let s = scene as? WhackMolesScene {
+            s.runNodeWaitProbe { nodeWaitFired = true }
+        }
+        tick(0.5)
+        print("[stress] action-advance: sceneWait=\(waitFired) nodeWait=\(nodeWaitFired) (都应为 true)")
+
+        tick(0.3)
+        checkVisible("boot")
+
+        var rhythm: [TimeInterval] = [0.35, 0.08, 0.4, 0.12, 0.6, 0.1, 0.3, 0.09, 0.5, 0.15]
+        var ri = 0
+        var wrongCooldown = 0
+        outer: for (ui, unit) in units.enumerated() {
+            for (ci, ch) in unit.enumerated() {
+                // 跨词首键贴近上一键（0.08~0.15s，落在 0.35s 换词窗口内）
+                let gap = rhythm[ri % rhythm.count]
+                ri += 1
+                pump(gap)
+
+                var result = submit(ch)
+                if result == nil {
+                    checkVisible("swallowed '\(ch)' u\(ui)c\(ci)", strict: false)
+                    continue
+                }
+                if case .unitCompleted = result {
+                    // 刚敲完一词：真身立即隐藏进入换词表演期，隐藏是设计行为
+                    checkVisible("done '\(ch)' u\(ui)c\(ci)", strict: false)
+                    if case .sessionCompleted = result { break outer }
+                    continue
+                }
+                // 偶发打错（blockOnError 不推进，只触发 onWrong）
+                if wrongCooldown == 0, ui % 3 == 2, ci == 0 {
+                    _ = submit("q")
+                    wrongCooldown = 3
+                }
+                wrongCooldown -= 1
+                if case .sessionCompleted = result { break outer }
+                checkVisible("typed '\(ch)' u\(ui)c\(ci)")
+                result = nil
+            }
+        }
+        tick(0.8)
+        checkVisible("final")
+        print("[stress] 完成")
+    }
+
+    /// 练习场里 GameHostView 的实际视口（1280 宽窗口下 ≈ 692×272）。
+    /// 场景是 .resizeFill：scene.size 会被改成视口尺寸，布局钩子按真实视口重排，
+    /// 所以离屏快照必须用真实视口而不是 780×360 设计稿，否则布局和 App 内不一致。
+    private static let viewSize = CGSize(width: 692, height: 272)
+
+    private static func snap(scene: TypingGameScene, game: GameKind, units: [String], out: String) {
+        let goals = StageGoals()
+        let engine = TypingEngine(units: units, goals: goals, mode: .blockOnError)
+        scene.bootstrap(engine: engine)
+
+        var time: TimeInterval = 0
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        let renderer = SKRenderer(device: device)
+        renderer.scene = scene
+
+        // 按 60fps 逐帧推进：SKAction 的起止时间以 update(atTime:) 的节拍计算，
+        // 大步长跳帧会让新调度动作停留在起始帧（白闪不退、入场动画不动）
+        func advance(_ dt: TimeInterval) {
+            let frames = max(1, Int(dt / (1.0 / 60.0)))
+            for _ in 0..<frames {
+                time += 1.0 / 60.0
+                renderer.update(atTime: time)
+            }
+        }
+
+        // 等墙钟 dt：跑主线程 RunLoop 让墙钟 Task 的续体执行，再推进渲染时钟
+        func pump(_ dt: TimeInterval) {
+            RunLoop.main.run(until: Date().addingTimeInterval(dt))
+            advance(dt)
+        }
+
+        // 0：新词入场（动画走到一半的姿势）
+        pump(0.12)
+        writePNG(renderer: renderer, game: game, tag: "0-new", out: out)
+
+        // 1：打到一半
+        let word = units[0]
+        for ch in word.prefix(word.count / 2) {
+            handle(engine.input(ch), engine: engine, scene: scene)
+            // 引擎防抖按真实墙钟计时：pump 拉开真实间隔，advance 走场景时间
+            pump(0.11)
+        }
+        pump(0.1)
+        writePNG(renderer: renderer, game: game, tag: "1-mid", out: out)
+
+        // 2：打错一键（引擎 blockOnError 不推进，场景收到 onWrong 表现）
+        let expected = engine.expected.map(String.init) ?? "x"
+        let wrongChar = expected == "q" ? "j" : "q"
+        handle(engine.input(Character(wrongChar)), engine: engine, scene: scene)
+        pump(0.05)
+        writePNG(renderer: renderer, game: game, tag: "2-wrong", out: out)
+
+        // 3：完成当前词 + 延迟换词之后（下一词已入场）
+        for ch in word.dropFirst(word.count / 2) {
+            handle(engine.input(ch), engine: engine, scene: scene)
+            pump(0.11)
+        }
+        pump(scene.unitAdvanceDelay + 0.3)
+        writePNG(renderer: renderer, game: game, tag: "3-done", out: out)
+    }
+
+    private static func handle(_ result: KeyResult?, engine: TypingEngine, scene: TypingGameScene) {
+        guard let result else { return }
+        scene.handle(result: result, engine: engine)
+    }
+
+    // MARK: 离屏渲染
+
+    /// 2x 分辨率渲染（retina 品质，肉眼看细节足够）
+    private static func writePNG(renderer: SKRenderer, game: GameKind, tag: String, out: String) {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            print("[snap] 无 Metal 设备，跳过 \(game.rawValue)")
+            return
+        }
+        let scale = 2
+        let width = Int(viewSize.width) * scale
+        let height = Int(viewSize.height) * scale
+
+        let desc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: width, height: height,
+            mipmapped: false)
+        desc.usage = [.renderTarget, .shaderRead]
+        guard let texture = device.makeTexture(descriptor: desc),
+              let queue = device.makeCommandQueue(),
+              let buffer = queue.makeCommandBuffer() else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+
+        renderer.render(withViewport: CGRect(x: 0, y: 0, width: width, height: height),
+                        commandBuffer: buffer, renderPassDescriptor: pass)
+        buffer.commit()               // 不 commit 的话 waitUntilCompleted 永远等不到
+        buffer.waitUntilCompleted()
+
+        // RGBA 字节 → CGImage → PNG
+        let bytesPerRow = width * 4
+        var data = [UInt8](repeating: 0, count: bytesPerRow * height)
+        texture.getBytes(&data, bytesPerRow: bytesPerRow,
+                         from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: &data, width: width, height: height, bitsPerComponent: 8,
+                            bytesPerRow: bytesPerRow, space: colorSpace,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        guard let image = ctx.makeImage() else { return }
+        let url = URL(fileURLWithPath: "\(out)/\(game.rawValue)-\(tag).png")
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, image, nil)
+        CGImageDestinationFinalize(dest)
+        print("[snap] \(url.path)")
+    }
+}
+#endif

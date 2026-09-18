@@ -11,7 +11,11 @@ final class BalloonsScene: TypingGameScene {
     private var balloonLabel = SKLabelNode(text: "")
     private var stringNode = SKShapeNode()
     private var poppedCount = 0
-    private var poppedLabel = SKLabelNode(text: "0")
+    /// 爆掉计数胶囊（裸数字没有语义）
+    private var poppedPill = SKShapeNode()
+    private var poppedLabel = SKLabelNode(text: "爆掉 0")
+    /// 上一个气球配色下标（换色去重：连续两个同色气球像没换过）
+    private var lastColorIndex = -1
 
     private var balloonPoint: CGPoint { CGPoint(x: size.width * 0.5, y: size.height * 0.58) }
 
@@ -33,7 +37,8 @@ final class BalloonsScene: TypingGameScene {
     required init?(coder: NSCoder) { fatalError("不支持 storyboard 初始化") }
 
     override func didChangeSize(_ oldSize: CGSize) {
-        poppedLabel.position = CGPoint(x: 60, y: size.height - 46)
+        poppedPill.position = CGPoint(x: 66, y: size.height - 42)
+        poppedLabel.position = poppedPill.position
         balloonNode.position = balloonPoint
     }
 
@@ -55,10 +60,16 @@ final class BalloonsScene: TypingGameScene {
             addChild(deco)
         }
 
-        poppedLabel.fontName = "HelveticaNeue-Bold"
-        poppedLabel.fontSize = 22
-        poppedLabel.fontColor = SKColor(white: 0.25, alpha: 1)
-        poppedLabel.position = CGPoint(x: 60, y: size.height - 46)
+        // 爆掉计数：胶囊底 + 带标签文字（与「击破 N」「敲掉 N」同一套表达）
+        let (pill, label) = makeScorePill(label: "爆掉",
+                                          fill: SKColor(white: 1, alpha: 0.75),
+                                          border: SKColor(red: 0.80, green: 0.80, blue: 0.82, alpha: 1),
+                                          textColor: SKColor(white: 0.25, alpha: 1))
+        poppedPill = pill
+        poppedLabel = label
+        poppedPill.position = CGPoint(x: 66, y: size.height - 42)
+        addChild(poppedPill)
+        poppedLabel.position = poppedPill.position
         addChild(poppedLabel)
     }
 
@@ -103,15 +114,27 @@ final class BalloonsScene: TypingGameScene {
 
     // MARK: 表现钩子
 
+    #if DEBUG
+    var balloonHiddenForTest: Bool { balloonNode.isHidden }
+    #endif
+
+
     override func resetGame() {
         poppedCount = 0
-        poppedLabel.text = "0"
+        poppedLabel.text = "爆掉 0"
+        lastColorIndex = -1
         balloonNode.isHidden = true
     }
 
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew {
-            balloonBody.fillColor = palette.randomElement()!
+            // 换色不与上一个重复：连着两个同色气球看起来像"没换"
+            var next = lastColorIndex
+            while next == lastColorIndex {
+                next = Int.random(in: 0..<palette.count)
+            }
+            lastColorIndex = next
+            balloonBody.fillColor = palette[next]
             balloonNode.isHidden = false
             balloonNode.position = CGPoint(x: balloonPoint.x, y: -100)
             balloonNode.setScale(0.5)
@@ -123,7 +146,7 @@ final class BalloonsScene: TypingGameScene {
             balloonNode.run(rise)
         }
         balloonLabel.attributedText = styled(unit: unit, typed: typed,
-                                             fontSize: unit.count > 10 ? 20 : 26)
+                                             fontSize: unit.count > 11 ? 16 : (unit.count > 7 ? 21 : 26))
         // 随进度充气
         let inflate = 1.0 + CGFloat(typed) * 0.05
         balloonNode.removeAction(forKey: "inflate")
@@ -131,28 +154,38 @@ final class BalloonsScene: TypingGameScene {
     }
 
     override func onCorrect() {
-        // 充气脉冲
+        // 充气脉冲：相对当前 scale 的呼吸感，不能用绝对 scale——
+        // 那会把 renderUnit 里按进度充起来的气球打回 1.0，充气进度直接丢失
+        balloonNode.removeAction(forKey: "pulse")
+        let base = balloonNode.xScale
         let pulse = SKAction.sequence([
-            .scale(to: 1.06, duration: 0.06),
-            .scale(to: 1.0, duration: 0.08),
+            .scale(to: base * 1.06, duration: 0.06),
+            .scale(to: base, duration: 0.08),
         ])
         balloonNode.run(pulse, withKey: "pulse")
     }
 
     override func onWrong() {
-        // 晃动 + 下坠一点
+        // 晃动 + 沉一下再浮回（必须回正：moveBy 不回正的话，同词内打错多次
+        // 气球会一路坠出场景底部）
         let wobble = SKAction.sequence([
             .rotate(toAngle: 0.12, duration: 0.08),
             .rotate(toAngle: -0.12, duration: 0.1),
             .rotate(toAngle: 0, duration: 0.08),
         ])
         balloonNode.run(wobble, withKey: "wobble")
-        balloonNode.run(.moveBy(x: 0, y: -10, duration: 0.12), withKey: "dip")
+        balloonNode.removeAction(forKey: "dip")
+        let dip = SKAction.sequence([
+            .moveBy(x: 0, y: -10, duration: 0.12),
+            .moveBy(x: 0, y: 10, duration: 0.18),
+        ])
+        dip.timingMode = .easeInEaseOut
+        balloonNode.run(dip, withKey: "dip")
     }
 
     override func onUnitCompleted() {
         poppedCount += 1
-        poppedLabel.text = "\(poppedCount)"
+        poppedLabel.text = "爆掉 \(poppedCount)"
         pop(at: balloonNode.position, color: balloonBody.fillColor)
         balloonNode.isHidden = true
     }
