@@ -54,13 +54,13 @@ final class SoundEngine {
     private let sampleRate: Double = 44_100
     private var prepared = false
 
-    private static let enabledKey = "TypingLand.soundEnabled"
-    private static let volumeKey = "TypingLand.soundVolume"
+    private static let enabledKey = AppPreferences.soundEnabled
+    private static let volumeKey = AppPreferences.soundVolume
 
     var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+        get { AppPreferences.object(forKey: Self.enabledKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
+            AppPreferences.set(newValue, forKey: Self.enabledKey)
             // 静音时真正停掉 engine：持续 running 会占住音频 HAL 通道，阻止 CPU 深睡
             if !newValue { shutdown() }
         }
@@ -68,9 +68,9 @@ final class SoundEngine {
 
     /// 主音量 0...1（默认 0.4）。设置页滑块实时可调，拖动中即时生效
     var volume: Float {
-        get { UserDefaults.standard.object(forKey: Self.volumeKey) as? Float ?? 0.4 }
+        get { AppPreferences.object(forKey: Self.volumeKey) as? Float ?? 0.4 }
         set {
-            UserDefaults.standard.set(min(max(newValue, 0), 1), forKey: Self.volumeKey)
+            AppPreferences.set(min(max(newValue, 0), 1), forKey: Self.volumeKey)
             if engine.isRunning { engine.mainMixerNode.outputVolume = volume }
         }
     }

@@ -22,24 +22,13 @@ struct ReportView: View {
                         Button {
                             dismiss()
                         } label: {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 5) {
                                 Image(systemName: "chevron.left")
-                                    .font(.system(size: 12, weight: .heavy))
+                                    .font(.system(size: 11, weight: .semibold))
                                 Text("返回成长")
-                                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                    .font(.system(size: 13, weight: .medium))
                             }
-                            .foregroundStyle(Duo.blue)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(Duo.snow)
-                                    .shadow(color: Duo.border, radius: 0, x: 0, y: 2)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(Duo.border, lineWidth: 1.5)
-                            )
+                            .foregroundStyle(Duo.dim)
                         }
                         .buttonStyle(.plain)
                         .help("返回成长记录 (Esc)")
@@ -51,7 +40,7 @@ struct ReportView: View {
                             exportCSV(profile)
                         } label: {
                             Label("导出 CSV", systemImage: "square.and.arrow.up")
-                                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                .font(.system(size: 12, weight: .semibold))
                         }
                         .buttonStyle(DuoSecondaryButtonStyle())
                         .frame(width: 150)
@@ -59,7 +48,7 @@ struct ReportView: View {
 
                         if let message = exportMessage {
                             Label(message, systemImage: exportFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(exportFailed ? Duo.red : Duo.green)
                                 .task(id: message) {
                                     try? await Task.sleep(for: .seconds(4))
@@ -82,7 +71,7 @@ struct ReportView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Duo.bg)
+        .background(CourseStyle.canvas)
         .navigationTitle("报告")
     }
 
@@ -91,7 +80,7 @@ struct ReportView: View {
     private func exportCSV(_ profile: PlayerProfile) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "csv") ?? .plainText]
-        panel.nameFieldStringValue = "typingland-history.csv"
+        panel.nameFieldStringValue = "typestar-history.csv"
         panel.message = "导出 \(profile.name) 的练习历史"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // BOM：让 Excel 正确识别 UTF-8 中文表头
@@ -141,21 +130,21 @@ struct ReportView: View {
         let speeds = fingerSpeeds(profile)
 
         return VStack(alignment: .leading, spacing: 14) {
-            Text("指法诊断".uppercased())
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
+            Text("指法诊断")
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(0.8)
                 .foregroundStyle(Duo.dim)
 
             if fingerHits.isEmpty && fingerErrors.isEmpty {
                 Text("完成几次练习后，这里会出现指法画像 🔍")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13))
                     .foregroundStyle(Duo.dim)
             } else {
                 // 手指准确率 + 均速
                 VStack(alignment: .leading, spacing: 8) {
                     Text("各手指准确率")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Duo.dim)
-                        .textCase(.uppercase)
                     HStack(spacing: 6) {
                         ForEach([Finger.leftPinky, .leftRing, .leftMiddle, .leftIndex, .thumb,
                                  .rightIndex, .rightMiddle, .rightRing, .rightPinky], id: \.self) { finger in
@@ -166,14 +155,14 @@ struct ReportView: View {
                             let speed = speeds[finger.rawValue]
                             VStack(spacing: 4) {
                                 Text(finger.shortName)
-                                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                    .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(Duo.text)
                                 Text(acc.map { "\(Int(($0 * 100).rounded()))%" } ?? "—")
-                                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                    .font(.system(size: 13, weight: .semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(accuracyColor(acc))
                                 Text(speed.map { "\(Int($0.rounded())) CPM" } ?? " ")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .font(.system(size: 9))
                                     .monospacedDigit()
                                     .foregroundStyle(speedColor(cpm: speed))
                             }
@@ -181,17 +170,13 @@ struct ReportView: View {
                             .padding(.vertical, 8)
                             .background(
                                 RoundedRectangle(cornerRadius: 10)
-                                    .fill(acc.map { _ in Duo.snow } ?? Color(hex: "#F1F1F5"))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .strokeBorder(acc.map { accuracyColor($0).opacity(0.5) } ?? Duo.border,
-                                                  lineWidth: 2)
+                                    .fill(acc.map { accuracyColor($0).opacity(0.07) }
+                                          ?? Color.black.opacity(0.035))
                             )
                         }
                     }
                     Text("小字为该手指均速（双字计时统计，越大越快）；由目标速度换算颜色")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10))
                         .foregroundStyle(Duo.dim.opacity(0.8))
                 }
 
@@ -199,15 +184,14 @@ struct ReportView: View {
                 if !pairs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("混淆键对 TOP 5")
-                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Duo.dim)
-                            .textCase(.uppercase)
                         let top = pairs.sorted { $0.value > $1.value }.prefix(5)
                         let maxCount = top.first?.value ?? 1
                         ForEach(Array(top), id: \.key) { pair, count in
                             HStack(spacing: 10) {
                                 Text(pair.replacingOccurrences(of: "→", with: " → "))
-                                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                                    .font(.system(size: 13, weight: .medium, design: .monospaced))
                                     .foregroundStyle(Duo.text)
                                     .frame(width: 90, alignment: .leading)
                                 GeometryReader { proxy in
@@ -218,7 +202,7 @@ struct ReportView: View {
                                 }
                                 .frame(height: 8)
                                 Text("\(count)")
-                                    .font(.system(size: 11, weight: .bold)).monospacedDigit()
+                                    .font(.system(size: 11, weight: .medium)).monospacedDigit()
                                     .foregroundStyle(Duo.dim)
                             }
                         }
@@ -227,8 +211,7 @@ struct ReportView: View {
             }
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+        .courseCard()
     }
 
     private func accuracyColor(_ acc: Double?) -> Color {
@@ -253,12 +236,13 @@ struct ReportView: View {
         let started = books.filter { appModel.curriculum.bookProgress(of: $0, stars: profile.stageStars).done > 0 }
         let untouched = books.filter { !Set(started.map(\.id)).contains($0.id) }
         return VStack(alignment: .leading, spacing: 14) {
-            Text("词书进度".uppercased())
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
+            Text("词书进度")
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(0.8)
                 .foregroundStyle(Duo.dim)
             if started.isEmpty {
                 Text("还没有开始任何词书；到「背单词」页挑一本开练。")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13))
                     .foregroundStyle(Duo.dim)
             }
             ForEach(started) { book in
@@ -269,13 +253,13 @@ struct ReportView: View {
                         .foregroundStyle(palette.color)
                         .frame(width: 22)
                     Text(book.name)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Duo.text)
                         .frame(width: 90, alignment: .leading)
                     DuoProgress(value: progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0,
-                                color: palette.color)
+                                color: palette.color, height: 6)
                     Text("\(progress.done)/\(progress.total)")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(Duo.dim)
                         .frame(width: 52, alignment: .trailing)
@@ -284,7 +268,7 @@ struct ReportView: View {
             if !untouched.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("未开始 · \(untouched.count) 本")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Duo.dim)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)],
                               alignment: .leading, spacing: 6) {
@@ -293,22 +277,20 @@ struct ReportView: View {
                                 Circle().fill(Duo.worldPalette(book.colorHex).color.opacity(0.55))
                                     .frame(width: 7, height: 7)
                                 Text(book.name)
-                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(Duo.dim)
                                     .lineLimit(1)
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Capsule().fill(Duo.bg))
-                            .overlay(Capsule().strokeBorder(Duo.border, lineWidth: 1.5))
+                            .background(Capsule().fill(Color.black.opacity(0.035)))
                         }
                     }
                 }
             }
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+        .courseCard()
     }
 
     // MARK: 生词本明细（只读；复习入口在「背单词」Tab 顶部）
@@ -318,19 +300,20 @@ struct ReportView: View {
         return Group {
             if !mistakes.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("生词本".uppercased())
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    Text("生词本")
+                        .font(.system(size: 12, weight: .semibold))
+                        .tracking(0.8)
                         .foregroundStyle(Duo.dim)
                     let maxScore = mistakes.first?.score ?? 1
                     ForEach(mistakes.prefix(8)) { item in
                         HStack(spacing: 10) {
                             Text(item.word)
-                                .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                                .font(.system(size: 13, weight: .medium, design: .monospaced))
                                 .foregroundStyle(Duo.red)
                                 .frame(width: 120, alignment: .leading)
                                 .lineLimit(1)
                             Text(appModel.curriculum.meta(for: item.word)?.translation ?? "")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .font(.system(size: 11))
                                 .foregroundStyle(Duo.dim)
                                 .lineLimit(1)
                                 .frame(maxWidth: 200, alignment: .leading)
@@ -344,12 +327,11 @@ struct ReportView: View {
                         }
                     }
                     Text("打错的词会自动进生词本，答对后逐渐淡出；到「背单词」页可一键复习。")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(.system(size: 11))
                         .foregroundStyle(Duo.dim)
                 }
                 .padding(18)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+                .courseCard()
             }
         }
     }

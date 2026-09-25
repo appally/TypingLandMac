@@ -8,21 +8,21 @@ import TypeStarCore
 /// 各游戏场景离屏渲染成 PNG。截屏 API 在屏幕睡眠/锁定时会拿到黑图或锁屏壁纸，
 /// 离屏渲染是唯一稳定通道；也用于改动后的前后对比回归。
 ///
-/// 用法：TYPINGLAND_SNAP=appleCatch,whackMoles TYPINGLAND_SNAP_OUT=<目录> TypingLand
+/// 用法：TYPESTAR_SNAP=appleCatch,whackMoles TYPESTAR_SNAP_OUT=<目录> TypeStar
 /// 每个游戏输出三张：0-new（新词入场）/ 1-mid（打到一半）/ 2-done（完成换词后）。
 @MainActor
 enum DiagSnapshot {
 
     /// 处理快照请求；返回 true 表示处于快照模式（调用方应直接退出 App）
     static func runIfNeeded() -> Bool {
-        // 竞态压力模式：TYPINGLAND_STRESS=<gameId> 逐键检查目标节点可见性，
+        // 竞态压力模式：TYPESTAR_STRESS=<gameId> 逐键检查目标节点可见性，
         // 复现"该出现的东西没出现"类 bug（换词表演与快速连打的竞态）
-        if let stress = ProcessInfo.processInfo.environment["TYPINGLAND_STRESS"] {
+        if let stress = ProcessInfo.processInfo.environment[AppDiagnostics.stress] {
             runStress(gameId: stress)
             return true
         }
-        guard let spec = ProcessInfo.processInfo.environment["TYPINGLAND_SNAP"] else { return false }
-        let out = ProcessInfo.processInfo.environment["TYPINGLAND_SNAP_OUT"]
+        guard let spec = ProcessInfo.processInfo.environment[AppDiagnostics.snap] else { return false }
+        let out = ProcessInfo.processInfo.environment[AppDiagnostics.snapOut]
             ?? "build/diag/snapshots"
         try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         let units = ["sunflower", "duck", "duck", "mint", "tree"]

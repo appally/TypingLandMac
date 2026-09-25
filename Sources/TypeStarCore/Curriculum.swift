@@ -75,16 +75,20 @@ public struct LessonData: Codable, Identifiable, Hashable {
     public let content: LessonContent
 }
 
-/// 课时内容：词表 / 指定字符 / 基准键随机对
+/// 课时内容：词表 / 指定字符 / 基准键随机对 / 新键热身
 public enum LessonContent: Codable, Hashable {
     case wordSet(id: String, count: Int)
     case characters(chars: String, count: Int)
     case pairs(count: Int)
+    /// 新键介绍课（TypingClub 式 Key Introduction）：chars 逐个单键热身，
+    /// 无计分不评星，练习场渲染专用介绍界面（大键帽 + 手型聚光 + 指法说明）
+    case keyIntro(chars: String, count: Int)
 
-    private enum CodingKeys: String, CodingKey { case wordSet, characters, pairs }
+    private enum CodingKeys: String, CodingKey { case wordSet, characters, pairs, keyIntro }
     private struct WordSetPayload: Codable { let id: String; let count: Int }
     private struct CharactersPayload: Codable { let chars: String; let count: Int }
     private struct CountPayload: Codable { let count: Int }
+    private struct KeyIntroPayload: Codable { let chars: String; let count: Int }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -94,6 +98,8 @@ public enum LessonContent: Codable, Hashable {
             self = .characters(chars: p.chars, count: p.count)
         } else if let p = try c.decodeIfPresent(CountPayload.self, forKey: .pairs) {
             self = .pairs(count: p.count)
+        } else if let p = try c.decodeIfPresent(KeyIntroPayload.self, forKey: .keyIntro) {
+            self = .keyIntro(chars: p.chars, count: p.count)
         } else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
                 debugDescription: "未知课时内容类型"))
@@ -109,6 +115,8 @@ public enum LessonContent: Codable, Hashable {
             try c.encode(CharactersPayload(chars: chars, count: count), forKey: .characters)
         case .pairs(let count):
             try c.encode(CountPayload(count: count), forKey: .pairs)
+        case .keyIntro(let chars, let count):
+            try c.encode(KeyIntroPayload(chars: chars, count: count), forKey: .keyIntro)
         }
     }
 }
@@ -168,6 +176,10 @@ public final class CurriculumStore {
         var loadedSets = try JSONDecoder().decode(SetsFile.self, from: Data(contentsOf: setsURL))
             .sets.reduce(into: [:]) { $0[$1.id] = $1.words }
         var loadedMeta: [String: WordMeta] = [:]
+        // 内置原创词书（随应用分发的 bundle 资源）先于外部词包合并，
+        // 保证全新安装/审核环境的首启书架就是满的
+        Self.mergeBuiltinPacks(from: bundle, into: &loadedWorlds,
+                               sets: &loadedSets, meta: &loadedMeta)
         if let packsDir = vocabPacksDirectory {
             Self.mergeVocabPacks(from: packsDir, into: &loadedWorlds,
                                  sets: &loadedSets, meta: &loadedMeta)
@@ -236,33 +248,60 @@ public final class CurriculumStore {
             guard let data = try? Data(contentsOf: url),
                   let pack = try? JSONDecoder().decode(PackFile.self, from: data),
                   pack.format == 1 else { continue }
+            mergePack(pack, into: &worlds, sets: &sets, meta: &meta)
+        }
+    }
 
-            let packStageIds = (pack.worlds ?? []).flatMap { $0.stages.map(\.id) }
-            let packSetIds = (pack.sets ?? []).map(\.id)
-            let existingStages = Set(worlds.flatMap { $0.stages.map(\.id) })
-            // 包内 id 不自撞、不与已有内容冲突，否则整包放弃保证世界完整
-            guard Set(packStageIds).count == packStageIds.count,
-                  Set(packSetIds).count == packSetIds.count,
-                  Set(packStageIds).isDisjoint(with: existingStages),
-                  Set(packSetIds).isDisjoint(with: Set(sets.keys)) else { continue }
-            // 课时引用的词表、前置关卡必须能解析，否则跳过（避免空关卡/永久锁死）
-            let resolvableSets = Set(sets.keys).union(packSetIds)
-            let resolvableStages = existingStages.union(packStageIds)
-            let refsResolvable = (pack.worlds ?? []).allSatisfy { world in
-                world.stages.allSatisfy { stage in
-                    stage.requires.allSatisfy { resolvableStages.contains($0) } &&
-                    stage.lessons.allSatisfy { lesson in
-                        if case .wordSet(let id, _) = lesson.content { return resolvableSets.contains(id) }
-                        return true
-                    }
+    /// 合并随应用分发的内置原创词书（BuiltinPacks/builtin_*.json 资源）。
+    /// 这些书让首启书架即为满的；解析失败的书同样整本跳过，不拖垮启动。
+    private static func mergeBuiltinPacks(from bundle: Bundle,
+                                          into worlds: inout [WorldData],
+                                          sets: inout [String: [String]],
+                                          meta: inout [String: WordMeta]) {
+        let urls = bundle.urls(forResourcesWithExtension: "json", subdirectory: nil)?
+            .filter { $0.lastPathComponent.hasPrefix("builtin_") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
+
+        for url in urls {
+            guard let data = try? Data(contentsOf: url),
+                  let pack = try? JSONDecoder().decode(PackFile.self, from: data),
+                  pack.format == 1 else { continue }
+            mergePack(pack, into: &worlds, sets: &sets, meta: &meta)
+        }
+    }
+
+    /// 单包合并：包内 id 不自撞、不与已有内容冲突、引用必须可解析，
+    /// 任一不满足整包放弃并返回 false，保证世界完整。
+    @discardableResult
+    private static func mergePack(_ pack: PackFile,
+                                  into worlds: inout [WorldData],
+                                  sets: inout [String: [String]],
+                                  meta: inout [String: WordMeta]) -> Bool {
+        let packStageIds = (pack.worlds ?? []).flatMap { $0.stages.map(\.id) }
+        let packSetIds = (pack.sets ?? []).map(\.id)
+        let existingStages = Set(worlds.flatMap { $0.stages.map(\.id) })
+        guard Set(packStageIds).count == packStageIds.count,
+              Set(packSetIds).count == packSetIds.count,
+              Set(packStageIds).isDisjoint(with: existingStages),
+              Set(packSetIds).isDisjoint(with: Set(sets.keys)) else { return false }
+        // 课时引用的词表、前置关卡必须能解析，否则跳过（避免空关卡/永久锁死）
+        let resolvableSets = Set(sets.keys).union(packSetIds)
+        let resolvableStages = existingStages.union(packStageIds)
+        let refsResolvable = (pack.worlds ?? []).allSatisfy { world in
+            world.stages.allSatisfy { stage in
+                stage.requires.allSatisfy { resolvableStages.contains($0) } &&
+                stage.lessons.allSatisfy { lesson in
+                    if case .wordSet(let id, _) = lesson.content { return resolvableSets.contains(id) }
+                    return true
                 }
             }
-            guard refsResolvable else { continue }
-
-            worlds.append(contentsOf: pack.worlds ?? [])
-            for entry in pack.sets ?? [] { sets[entry.id] = entry.words }
-            mergeMeta(from: pack, into: &meta)
         }
+        guard refsResolvable else { return false }
+
+        worlds.append(contentsOf: pack.worlds ?? [])
+        for entry in pack.sets ?? [] { sets[entry.id] = entry.words }
+        mergeMeta(from: pack, into: &meta)
+        return true
     }
 
     /// 词包的 translations/phonetics/sentences（旧包可以只有前两项甚至没有）按字段
@@ -357,6 +396,11 @@ public final class CurriculumStore {
             return (0..<count).map { _ in
                 String((0..<2).map { _ in Self.baseKeys.randomElement()! })
             }
+        case .keyIntro(let chars, let count):
+            // 新键热身：chars 轮流各打一次单键（fj ×8 → f j f j …），配合介绍屏
+            let pool = Array(chars)
+            guard !pool.isEmpty else { return [] }
+            return (0..<count).map { String(pool[$0 % pool.count]) }
         }
     }
 }
@@ -369,9 +413,45 @@ public struct VocabPackFileInfo: Hashable, Sendable {
     public let name: String          // 包内声明的书名；损坏文件回落文件名
     public let worldIds: [Int]
     public let isReadable: Bool      // false = 解析失败/格式不符（启动时被跳过的包）
+    public let isBuiltin: Bool       // true = 随应用分发的内置原创词书（不可移除）
+
+    public init(url: URL, name: String, worldIds: [Int],
+                isReadable: Bool, isBuiltin: Bool = false) {
+        self.url = url
+        self.name = name
+        self.worldIds = worldIds
+        self.isReadable = isReadable
+        self.isBuiltin = isBuiltin
+    }
 }
 
 extension CurriculumStore {
+
+    /// 内置原创词书清单（BuiltinPacks/builtin_*.json bundle 资源）。
+    /// 与 installedPacks 一起供词库管理界面展示；内置书不可移除。
+    public static func builtinPackInfos(bundle: Bundle? = nil) -> [VocabPackFileInfo] {
+        let resourceBundle = bundle ?? .module
+        struct Probe: Codable {
+            let format: Int?
+            let name: String?
+            let worlds: [WorldData]?
+        }
+        let urls = resourceBundle.urls(forResourcesWithExtension: "json", subdirectory: nil)?
+            .filter { $0.lastPathComponent.hasPrefix("builtin_") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
+        return urls.map { url in
+            guard let data = try? Data(contentsOf: url),
+                  let probe = try? JSONDecoder().decode(Probe.self, from: data),
+                  probe.format == 1 else {
+                return VocabPackFileInfo(url: url, name: url.lastPathComponent,
+                                         worldIds: [], isReadable: false, isBuiltin: true)
+            }
+            return VocabPackFileInfo(url: url,
+                                     name: probe.name ?? url.lastPathComponent,
+                                     worldIds: (probe.worlds ?? []).map(\.id),
+                                     isReadable: true, isBuiltin: true)
+        }
+    }
 
     /// 已安装词包文件清单（按文件名排序）。损坏文件也在列（标 isReadable=false），
     /// 让用户能在设置里看见并清掉它，而不是默默消失。

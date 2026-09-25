@@ -30,7 +30,8 @@ struct BookshelfView: View {
     }
 
     static let allCategories: [(id: String, label: String)] = [
-        ("junior", "初中"), ("senior", "高中"),
+        ("poem", "诗词"),
+        ("primary", "小学"), ("junior", "初中"), ("senior", "高中"),
         ("cet4", "四级"), ("cet6", "六级"), ("kaoyan", "考研"), ("tem", "专四专八"),
         ("ielts", "雅思"), ("toefl", "托福"), ("gre", "GRE"),
         ("sat", "SAT"), ("gmat", "GMAT"), ("bec", "商务"),
@@ -45,9 +46,9 @@ struct BookshelfView: View {
                 $0.name.lowercased().contains(query) || $0.subtitle.lowercased().contains(query)
             }
         }
-        // 按学业阶梯分类加权排序：初中 → 高中 → 四级 → 六级 → 考研 → 专四专八 → 雅思 → 托福 → GRE → SAT → GMAT → 商务
-        let categoryOrder = ["junior": 0, "senior": 1, "cet4": 2, "cet6": 3, "kaoyan": 4, "tem": 5,
-                             "ielts": 6, "toefl": 7, "gre": 8, "sat": 9, "gmat": 10, "bec": 11]
+        // 按学业阶梯分类加权排序：诗词 → 初中 → 高中 → 四级 → 六级 → 考研 → 专四专八 → 雅思 → 托福 → GRE → SAT → GMAT → 商务
+        let categoryOrder = ["poem": 0, "junior": 1, "senior": 3, "cet4": 4, "cet6": 5, "kaoyan": 6, "tem": 7,
+                             "ielts": 8, "toefl": 9, "gre": 10, "sat": 11, "gmat": 12, "bec": 13]
         return list.sorted { a, b in
             let ordA = a.category.flatMap { categoryOrder[$0] } ?? 99
             let ordB = b.category.flatMap { categoryOrder[$0] } ?? 99
@@ -65,28 +66,47 @@ struct BookshelfView: View {
                     shelf
                 }
             }
-            .background(Duo.bg)
+            .background(CourseStyle.canvas)
             .onChange(of: appModel.tabResetTick["books"]) { _, _ in
                 path.removeAll()
             }
             #if DEBUG
-            // 诊断钩子：TYPINGLAND_DIAG_PUSH=vocab 直达第一本书第一课的「看义打词」练习场
+            // 诊断钩子：TYPESTAR_DIAG_PUSH=vocab 直达第一本书第一课的「看义打词」练习场
             // （无头截图验证顶栏/提示栏布局，与 MainView/WorldMapView 的 push 钩子同款，
             // 需配合 MainView 的同名钩子先落到本 Tab）。计划组装与 BookDetailView 同源
             .task {
-                // 诊断钩子：TYPINGLAND_DIAG_PUSH=book 直达第一本书详情页（封面视觉回归用）
-                if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] == "book",
-                   let book = appModel.curriculum.vocabWorlds.first {
-                    path.append(.book(book.id))
+                // 诊断钩子：TYPESTAR_DIAG_PUSH=book 直达书籍详情页（封面视觉回归用），
+                // 可选 TYPESTAR_DIAG_BOOK_ID=<worldId> 指定书（词书馆显示序 ≠ curriculum 序）
+                if ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] == "book" {
+                    let wantId = ProcessInfo.processInfo
+                        .environment["TYPESTAR_DIAG_BOOK_ID"].flatMap(Int.init)
+                    if let book = appModel.curriculum.vocabWorlds
+                        .first(where: { wantId == nil || $0.id == wantId }) {
+                        path.append(.book(book.id))
+                        return
+                    }
+                }
+                // 诊断钩子：TYPESTAR_DIAG_PUSH=review 直达生词本复习局
+                // （配 TYPESTAR_DIAG_SEED=1 的 wordMistakes 种子截复习卡/复习练习场）
+                if ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] == "review",
+                   let profile = appModel.current,
+                   let plan = VocabNotebook.reviewPlan(profile: profile, curriculum: appModel.curriculum) {
+                    path.append(.review(plan))
                     return
                 }
-                guard ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] == "vocab",
-                      let book = appModel.curriculum.vocabWorlds.first,
+                guard ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] == "vocab",
+                      let wantId = ProcessInfo.processInfo
+                          .environment["TYPESTAR_DIAG_BOOK_ID"].flatMap(Int.init),
+                      let book = appModel.curriculum.vocabWorlds
+                          .first(where: { $0.id == wantId }) ?? appModel.curriculum.vocabWorlds.first,
                       let stage = book.stages.first,
                       let lesson = stage.lessons.first
                 else { return }
+                // TYPESTAR_DIAG_DRILL 可指定练习形式（听写/例句截图用），默认看义打词
+                let drill = VocabDrill(rawValue: ProcessInfo.processInfo
+                    .environment[AppDiagnostics.diagDrill] ?? "") ?? .seeMeaning
                 path.append(.practice(appModel.vocabPlan(
-                    world: book, stage: stage, lesson: lesson, drill: .seeMeaning)))
+                    world: book, stage: stage, lesson: lesson, drill: drill)))
             }
             #endif
             .navigationDestination(for: BookRoute.self) { route in
@@ -104,22 +124,31 @@ struct BookshelfView: View {
                     PracticeView(plan: plan,
                                  nextLabel: next.map { _ in "下一课" },
                                  onNext: next.map { n in { path[path.count - 1] = .practice(n) } }) { result, diagnostics in
+                        let outcome: SessionOutcome?
                         if let stageId = plan.stageId {
-                            appModel.record(result, stageId: stageId, mode: .vocab,
-                                            diagnostics: diagnostics,
-                                            forProfile: plan.profileId)
+                            outcome = appModel.record(result, stageId: stageId, mode: .vocab,
+                                                      diagnostics: diagnostics,
+                                                      forProfile: plan.profileId)
                         } else {
-                            appModel.recordFree(result, diagnostics: diagnostics,
-                                                mode: .vocab,
-                                                forProfile: plan.profileId)
+                            outcome = appModel.recordFree(result, diagnostics: diagnostics,
+                                                          mode: .vocab,
+                                                          forProfile: plan.profileId)
                         }
+                        // FSRS 记忆调度入账：打对的词记 good，错词按错次记 hard/again
+                        appModel.applyVocabSchedule(plan: plan, diagnostics: diagnostics,
+                                                    forProfile: plan.profileId)
+                        return outcome
                     }
                     .id(plan.id)
                 case .review(let plan):
                     PracticeView(plan: plan) { result, diagnostics in
-                        appModel.recordFree(result, diagnostics: diagnostics,
-                                            mode: .vocab,
-                                            forProfile: plan.profileId)
+                        let outcome = appModel.recordFree(result, diagnostics: diagnostics,
+                                                          mode: .vocab,
+                                                          forProfile: plan.profileId)
+                        // 复习局入 FSRS：这次回忆表现直接决定下次到期时间
+                        appModel.applyVocabSchedule(plan: plan, diagnostics: diagnostics,
+                                                    forProfile: plan.profileId)
+                        return outcome
                     }
                 }
             }
@@ -132,73 +161,44 @@ struct BookshelfView: View {
         ScrollViewReader { proxy in
             ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                shelfBanner
                 notebookCard
 
-                // 搜索栏与分类筛选行
-                HStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Duo.dim)
-                        TextField("搜索词书名称或说明...", text: $searchQuery)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(Duo.text)
-                        if !searchQuery.isEmpty {
-                            Button {
-                                searchQuery = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(Duo.dim)
-                            }
-                            .buttonStyle(.plain)
-                            .cursor(.pointingHand)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(Duo.snow)
-                            .shadow(color: Duo.border, radius: 0, x: 0, y: 2)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(Duo.border, lineWidth: 1.5)
-                    )
-                    .frame(maxWidth: 240)
-
-                    Spacer()
-                }
-
-                if availableCategories.count > 2 {
-                    // 分类横滚胶囊行：十几个分类的 segmented 控件在窄窗口会挤压变形，
-                    // 胶囊行可横向滚动，选中态与顶栏 Tab 药丸同一套视觉语言
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(availableCategories, id: \.id) { cat in
-                                let selected = category == cat.id
-                                Button {
-                                    category = cat.id
-                                } label: {
-                                    Text(cat.label)
-                                        .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                        .foregroundStyle(selected ? .white : Duo.dim)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 7)
-                                        .background(Capsule().fill(selected ? Duo.green : Duo.snow))
-                                        .overlay(Capsule().strokeBorder(
-                                            selected ? Duo.green : Duo.border, lineWidth: 2))
-                                        .contentShape(Capsule())
+                // 一行搞定检索：分类轻量文字胶囊（左，横滚）+ 搜索（右）
+                HStack(spacing: 14) {
+                    if availableCategories.count > 2 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 2) {
+                                ForEach(availableCategories, id: \.id) { cat in
+                                    let selected = category == cat.id
+                                    Button {
+                                        category = cat.id
+                                    } label: {
+                                        Text(cat.label)
+                                            .font(.system(size: 13,
+                                                          weight: selected ? .semibold : .medium))
+                                            .foregroundStyle(selected
+                                                ? Star.aurora.darkened(0.25)
+                                                : Duo.dim)
+                                            .padding(.horizontal, 11)
+                                            .padding(.vertical, 6)
+                                            .background(
+                                                Capsule().fill(selected
+                                                    ? Star.aurora.opacity(0.12)
+                                                    : .clear)
+                                            )
+                                            .contentShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .cursor(.pointingHand)
                                 }
-                                .buttonStyle(.plain)
-                                .cursor(.pointingHand)
                             }
+                            .padding(.horizontal, 2)
+                            .padding(.vertical, 2)
                         }
-                        .padding(.horizontal, 2)
-                        .padding(.vertical, 2)
                     }
+                    Spacer(minLength: 10)
+                    searchField
                 }
 
                 if filteredBooks.isEmpty && !searchQuery.isEmpty {
@@ -252,8 +252,8 @@ struct BookshelfView: View {
             }
             #if DEBUG
             .task {
-                // 诊断钩子：TYPINGLAND_DIAG_SCROLL=<学段名> 滚动到对应分节（书架视觉回归截图用）
-                guard let target = ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_SCROLL"] else { return }
+                // 诊断钩子：TYPESTAR_DIAG_SCROLL=<学段名> 滚动到对应分节（书架视觉回归截图用）
+                guard let target = ProcessInfo.processInfo.environment[AppDiagnostics.diagScroll] else { return }
                 try? await Task.sleep(for: .seconds(1.2))
                 withAnimation(.easeInOut(duration: 0.4)) {
                     proxy.scrollTo("section-\(target)", anchor: .top)
@@ -261,6 +261,40 @@ struct BookshelfView: View {
             }
             #endif
         }
+    }
+
+    /// 一行搞定检索：搜索框（右侧，窄）
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Duo.dim)
+            TextField("搜索词书…", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundStyle(Duo.text)
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Duo.dim)
+                }
+                .buttonStyle(.plain)
+                .cursor(.pointingHand)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 11).fill(Duo.snow)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11)
+                .strokeBorder(CourseStyle.hairline, lineWidth: 1)
+        )
+        .frame(width: 190)
     }
 
     /// 一张书卡：进度与词数在父层算好传入（与书详情页头卡同源）
@@ -303,23 +337,41 @@ struct BookshelfView: View {
         return sections
     }
 
-    /// 节头：色标 + 学段名 + 本数 + 收尾细线——轻量，让书当主角
+    /// 节头：色标 + 学段名 + 本数 + 收尾发丝线——轻量，让书当主角
     private func shelfSectionHeader(label: String, color: Color, count: Int) -> some View {
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 3)
                 .fill(color)
                 .frame(width: 12, height: 12)
             Text(label)
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Duo.text)
             Text("\(count) 本")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.system(size: 11))
                 .monospacedDigit()
                 .foregroundStyle(Duo.dim)
             Spacer()
             Rectangle()
-                .fill(Duo.border)
-                .frame(height: 2)
+                .fill(CourseStyle.divider)
+                .frame(height: 1)
+        }
+    }
+
+    // MARK: 书房横幅（v2 §4.6 晨空版）：淡晨空 + 台灯，轻量品牌位
+
+    private var shelfBanner: some View {
+        SkyHeroBand(height: 64, seed: 21) {
+            HStack(spacing: 10) {
+                Image(systemName: "lamp.desk")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Cosmos.rocketOrange)
+                Text("小星书房")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.text)
+                Text("挑一本书，边打边背")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Duo.dim)
+            }
         }
     }
 
@@ -330,7 +382,9 @@ struct BookshelfView: View {
         if let profile = appModel.current,
            let plan = VocabNotebook.reviewPlan(profile: profile,
                                                curriculum: appModel.curriculum) {
+            // 角标数 = FSRS 复习队列（到期词 + 生词）；星光 chips 仍按错分展示最近错在哪
             let entries = VocabNotebook.mistakes(profile: profile)
+            let dueCount = VocabNotebook.reviewCount(profile: profile)
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
@@ -339,7 +393,7 @@ struct BookshelfView: View {
                         Text("生词本")
                             .font(.system(size: 15, weight: .heavy, design: .rounded))
                             .foregroundStyle(Duo.text)
-                        Text("\(entries.count) 个待复习")
+                        Text("\(dueCount) 个待复习")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(Duo.dim)
@@ -360,25 +414,43 @@ struct BookshelfView: View {
                                 .foregroundStyle(Duo.dim)
                         }
                     }
+                    // 记忆强度星光（v2 §4.6）：一颗星一个词，越亮 = 错得越近、忘得越快。
+                    // 亮度映射现有错分（≥3 分封顶）；FSRS 调度进 Core 后换记忆强度数据源
+                    HStack(spacing: 5) {
+                        ForEach(entries.prefix(10)) { entry in
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Cosmos.starGold)
+                                .opacity(0.25 + 0.75 * min(entry.score / 3, 1))
+                        }
+                        if entries.count > 10 {
+                            Text("…")
+                                .font(.system(size: 10, weight: .heavy))
+                                .foregroundStyle(Duo.dim)
+                        }
+                        Text("星光越亮 = 越快忘")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Duo.dim.opacity(0.8))
+                    }
                 }
                 Spacer()
                 Button {
                     path.append(.review(plan))
                 } label: {
-                    Label("复习 \(min(entries.count, 15)) 词", systemImage: "arrow.triangle.2.circlepath")
+                    Label("复习 \(min(dueCount, 15)) 词", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .buttonStyle(DuoButtonStyle(color: Duo.red, edge: Duo.redEdge))
                 .frame(width: 160)
                 .help("看义打词，把生词再拼一遍")
             }
             .padding(18)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+            .courseCard()
         }
+        // 生词本为空时不占版面：错词自动进本，有了待复习词复习卡自然出现
     }
 
-    // MARK: 书卡：书名只在封面出现（像真书），卡身只留状态行；
-    // 悬停时书"从书架抽出"（放大 + 微倾 + 上浮 + 阴影浮现），卡面本身不动
+    // MARK: 书卡：书封即卡片——没有白壳、没有按钮、没有徽章。
+    // 封面（书名/词数·课数/完成贴纸）+ 封面下一根细进度条，悬停抽书上浮。
 
     private struct BookCardView: View {
         let book: WorldData
@@ -392,40 +464,38 @@ struct BookshelfView: View {
         private var palette: (color: Color, edge: Color) { Duo.worldPalette(book.colorHex) }
         private var completed: Bool { total > 0 && done >= total }
 
-        /// 封面徽章 = 分类标签（全部视图里是节头色标的二次确认）
-        private var categoryBadge: String? {
-            book.category.flatMap { cat in
-                BookshelfView.allCategories.first(where: { $0.id == cat })?.label
-            }
-        }
-
         var body: some View {
             Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     BookCoverView(title: book.name,
                                   icon: Duo.categoryIcon(book.category),
                                   colorHex: book.colorHex,
-                                  badge: categoryBadge,
                                   info: "\(wordCount) 词 · \(total) 课",
                                   seed: book.id,
                                   lifted: hovered)
                     .overlay(alignment: .topTrailing) {
                         if completed { completedSticker }
                     }
-                    .scaleEffect(hovered ? 1.03 : 1)
-                    .rotationEffect(.degrees(hovered ? -1.2 : 0))
+                    .scaleEffect(hovered ? 1.02 : 1)
+                    .rotationEffect(.degrees(hovered ? -1 : 0))
                     .offset(y: hovered ? -3 : 0)
-                    Spacer(minLength: 8)
-                    statusRow
+                    // 进度行：细条 + 课数（无胶囊无按钮，点书进详情选练法）
+                    VStack(alignment: .leading, spacing: 4) {
+                        DuoProgress(value: Double(done) / Double(max(total, 1)),
+                                    color: palette.color,
+                                    height: 5)
+                        HStack(spacing: 0) {
+                            Text(completed ? "已完成" : "\(done)/\(total) 课")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(completed ? palette.edge : Duo.dim)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(hovered ? palette.color : Duo.lockedIcon.opacity(0.6))
+                        }
+                    }
                 }
-                .padding(10)
-                // 撑满格子：同一行卡片等高，CTA 基线对齐
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(hovered ? palette.color.opacity(0.5) : Duo.border, lineWidth: 2)
-                )
                 .animation(.spring(response: 0.22, dampingFraction: 0.7), value: hovered)
             }
             .buttonStyle(.plain)
@@ -440,77 +510,19 @@ struct BookshelfView: View {
         private var completedSticker: some View {
             HStack(spacing: 3) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .heavy))
+                    .font(.system(size: 9, weight: .semibold))
                 Text("已完成")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .font(.system(size: 11, weight: .semibold))
             }
             .foregroundStyle(palette.edge)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(
                 Capsule().fill(Duo.snow)
-                    .shadow(color: palette.edge, radius: 0, x: 0, y: 2)
+                    .shadow(color: .black.opacity(0.12), radius: 5, x: 0, y: 2)
             )
-            .overlay(Capsule().strokeBorder(palette.color, lineWidth: 2))
             .padding(.top, 6)
             .padding(.trailing, 6)
-        }
-
-        /// 三态状态行：已完成给描边胶囊；未开始不给空进度条，直接给实心行动胶囊；
-        /// 进行中才出进度条 + 继续
-        @ViewBuilder
-        private var statusRow: some View {
-            if completed {
-                HStack(spacing: 0) {
-                    actionChip("再学一轮", icon: "arrow.counterclockwise", filled: false)
-                    Spacer(minLength: 0)
-                }
-            } else if done == 0 {
-                HStack(spacing: 0) {
-                    actionChip("开始学习", icon: "chevron.right")
-                    Spacer(minLength: 0)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 7) {
-                    DuoProgress(value: Double(done) / Double(max(total, 1)),
-                                color: palette.color,
-                                height: 8)
-                    HStack(spacing: 4) {
-                        Text("\(done)/\(total) 课")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(Duo.dim)
-                        Spacer()
-                        actionChip("继续", icon: "chevron.right")
-                    }
-                }
-            }
-        }
-
-        /// 状态胶囊：迷你多邻国 3D 按钮（实心 + 硬唇边）/ 描边款（次级）
-        private func actionChip(_ text: String, icon: String, filled: Bool = true) -> some View {
-            HStack(spacing: 4) {
-                Text(text)
-                Image(systemName: icon)
-                    .font(.system(size: 9, weight: .heavy))
-            }
-            .font(.system(size: 12, weight: .heavy, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(filled ? Color.white : palette.edge)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background {
-                if filled {
-                    Capsule()
-                        .fill(palette.color)
-                        .shadow(color: palette.edge, radius: 0, x: 0, y: 2)
-                }
-            }
-            .overlay {
-                if !filled {
-                    Capsule().strokeBorder(palette.color.opacity(0.55), lineWidth: 2)
-                }
-            }
         }
     }
 
@@ -532,6 +544,7 @@ struct BookshelfView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(40)
     }
+
 }
 
 // MARK: - 生成式书封 v2（程序化绘制，不用真实教材封面照片：版权 + 风格一致）
@@ -612,8 +625,8 @@ struct BookCoverView: View {
         }
         .aspectRatio(0.74, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(palette.edge, lineWidth: 2))
-        .shadow(color: palette.edge, radius: 0, x: 0, y: lifted ? 6 : 0)
+        // 悬停「抽书」：柔和阴影浮现（书被拿起）；静止无阴影，卡面干净
+        .shadow(color: .black.opacity(lifted ? 0.18 : 0), radius: lifted ? 10 : 0, x: 0, y: lifted ? 6 : 0)
     }
 
     /// 下半区程序化纹样：白 14% 叠印，区分同色系的书；只动绘制不动布局
@@ -706,7 +719,7 @@ struct BookDetailView: View {
 
     /// 练习形式（记忆上次选择；例句模式在书内无例句数据时不可选）
     @State private var drill: VocabDrill = VocabDrill(
-        rawValue: UserDefaults.standard.string(forKey: "TypingLand.vocabDrill") ?? "") ?? .seeWord
+        rawValue: AppPreferences.string(forKey: AppPreferences.vocabDrill) ?? "") ?? .seeWord
     @State private var hasSentences = false
 
     private var palette: (color: Color, edge: Color) { Duo.worldPalette(world.colorHex) }
@@ -715,29 +728,18 @@ struct BookDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                // 返回导航行
+                // 返回导航行：轻量文字链
                 HStack {
                     Button {
                         dismiss()
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 12, weight: .heavy))
+                                .font(.system(size: 11, weight: .semibold))
                             Text("返回书架")
-                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .font(.system(size: 13, weight: .medium))
                         }
-                        .foregroundStyle(palette.color)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Duo.snow)
-                                .shadow(color: Duo.border, radius: 0, x: 0, y: 2)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(Duo.border, lineWidth: 1.5)
-                        )
+                        .foregroundStyle(Duo.dim)
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(.escape, modifiers: [])
@@ -754,7 +756,7 @@ struct BookDetailView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .background(Duo.bg)
+        .background(CourseStyle.canvas)
         .navigationTitle(world.name)
         .onAppear {
             hasSentences = bookHasSentences()
@@ -779,13 +781,13 @@ struct BookDetailView: View {
                 .frame(width: 116)
             VStack(alignment: .leading, spacing: 8) {
                 Text(world.subtitle)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 13))
                     .foregroundStyle(Duo.dim)
-                DuoProgress(value: fraction, color: palette.color)
+                DuoProgress(value: fraction, color: palette.color, height: 8)
                 Text(progress.done >= progress.total && progress.total > 0
                      ? "全书完成 🎉 可再刷巩固课时提速"
                      : "\(progress.done)/\(progress.total) 课 · \(words) 词")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(Duo.text)
                 Button {
@@ -797,8 +799,7 @@ struct BookDetailView: View {
             }
         }
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+        .courseCard(strong: true)
     }
 
     // MARK: 练习形式选择（词书特有：看词打字 / 看义打词 / 听写 / 例句）
@@ -806,9 +807,8 @@ struct BookDetailView: View {
     private var drillPicker: some View {
         HStack(spacing: 12) {
             Text("练习形式")
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Duo.dim)
-                .textCase(.uppercase)
             // 自定义分段选择器：与整套多邻国语言一致（原生 .segmented 的 Aqua
             // 灰银质感会突兀）；书内没有例句数据时直接不出现例句选项
             // （不能用 disabled：恰好停在例句模式会把选择器锁死）
@@ -825,7 +825,7 @@ struct BookDetailView: View {
         }
         .padding(.horizontal, 4)
         .onChange(of: drill) { _, v in
-            UserDefaults.standard.set(v.rawValue, forKey: "TypingLand.vocabDrill")
+            AppPreferences.set(v.rawValue, forKey: AppPreferences.vocabDrill)
         }
         .onChange(of: hasSentences) { _, has in
             if !has && drill == .sentence { drill = .seeWord }
@@ -838,9 +838,10 @@ struct BookDetailView: View {
     }
 
     // MARK: 章节列表（List N：学词分块 + 巩固，课时以行内胶囊直接开练）
+    // LazyVStack：诗词书已扩到 352 关（1400+ 课时胶囊），急切构建会卡开书
 
     private var chapterList: some View {
-        VStack(spacing: 12) {
+        LazyVStack(spacing: 12) {
             ForEach(world.stages) { stage in
                 chapterRow(stage)
             }
@@ -852,24 +853,23 @@ struct BookDetailView: View {
         let best = stars[stage.id] ?? 0
         let stageWords = stageWordCount(stage)
         return HStack(spacing: 14) {
-            // List 序号徽章
+            // List 序号徽章：主题色淡染（锁定 = 灰染）
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(unlocked ? palette.color : Duo.locked)
-                    .frame(width: 48, height: 48)
-                    .shadow(color: unlocked ? palette.edge : Duo.lockedEdge, radius: 0, x: 0, y: 3)
+                    .fill(unlocked ? palette.color.opacity(0.12) : Color.black.opacity(0.035))
+                    .frame(width: 46, height: 46)
                 Text("\(stage.index)")
-                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .font(.system(size: 17, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(unlocked ? .white : Duo.lockedIcon)
+                    .foregroundStyle(unlocked ? palette.color : Duo.lockedIcon)
             }
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
                     Text(stage.title)
-                        .font(.system(size: 15, weight: .heavy, design: .rounded))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(unlocked ? Duo.text : Duo.dim)
                     Text("\(stageWords) 词")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 11))
                         .monospacedDigit()
                         .foregroundStyle(Duo.dim)
                     if !unlocked {
@@ -888,17 +888,10 @@ struct BookDetailView: View {
             }
             Spacer()
             // 星级行
-            HStack(spacing: 3) {
-                ForEach(0..<3, id: \.self) { i in
-                    Image(systemName: i < best ? "star.fill" : "star")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(i < best ? Duo.yellow : Duo.border)
-                }
-            }
+            CourseStarsView(stars: best, size: 11)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+        .courseCard()
         .opacity(unlocked ? 1 : 0.75)
     }
 
@@ -914,12 +907,11 @@ struct BookDetailView: View {
                 Text(lesson.title)
                     .lineLimit(1)
             }
-            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(unlocked && hasContent ? palette.color : Duo.lockedIcon)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Capsule().fill(palette.color.opacity(unlocked ? 0.12 : 0.06)))
-            .overlay(Capsule().strokeBorder(palette.color.opacity(0.4), lineWidth: 1.5))
+            .background(Capsule().fill(palette.color.opacity(unlocked ? 0.10 : 0.05)))
         }
         .buttonStyle(.plain)
         .disabled(!unlocked || !hasContent)

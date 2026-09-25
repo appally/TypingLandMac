@@ -450,4 +450,125 @@ final class TypingEngineTests: XCTestCase {
         XCTAssertTrue(KeyboardLayout.availableLayouts.contains("KeyboardCOLEMAK"))
         XCTAssertTrue(KeyboardLayout.availableLayouts.contains("KeyboardDVORAK"))
     }
+
+    // MARK: 逐词节奏（UnitTiming / unitTimings）
+
+    func testUnitTimingsRecordPacePerUnit() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["ab", "cd", "efg"], clock: clock.closure)
+        // 首键立基线（开始前的犹豫不算进第一个词）
+        clock.advance(10)
+        engine.input("a")
+        clock.advance(1)
+        engine.input("b")            // 词1：基线后 1s
+        clock.advance(4)             // 词间停顿 4s（计入词2的词距）
+        engine.input("c")
+        clock.advance(3)
+        engine.input("d")            // 词2：距词1完成 7s
+        XCTAssertEqual(engine.unitTimings.count, 2)
+        XCTAssertEqual(engine.unitTimings[0].index, 0)
+        XCTAssertEqual(engine.unitTimings[0].charCount, 2)
+        XCTAssertEqual(engine.unitTimings[0].duration, 1.0, accuracy: 0.001)
+        XCTAssertEqual(engine.unitTimings[1].index, 1)
+        XCTAssertEqual(engine.unitTimings[1].duration, 7.0, accuracy: 0.001)
+        // 词速 CPM：2 字符 / 1s = 120
+        XCTAssertEqual(engine.unitTimings[0].cpm, 120, accuracy: 0.001)
+    }
+
+    func testUnitTimingsExcludePausedTime() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["ab"], clock: clock.closure)
+        engine.input("a")
+        clock.advance(1)
+        engine.pause()
+        clock.advance(30)            // 暂停期间不计时
+        engine.resume()
+        engine.input("b")
+        XCTAssertEqual(engine.unitTimings.count, 1)
+        XCTAssertEqual(engine.unitTimings[0].duration, 1.0, accuracy: 0.001)
+    }
+
+    func testUnitTimingsCoverAllUnitsOnFinish() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["a", "b"], clock: clock.closure)
+        engine.input("a")            // 词1 完成（duration 0：首键即完成）
+        clock.advance(2)
+        engine.input("b")            // 词2 完成并结束会话
+        XCTAssertTrue(engine.isFinished)
+        XCTAssertEqual(engine.unitTimings.count, 2)
+        XCTAssertEqual(engine.unitTimings[0].duration, 0.0, accuracy: 0.001)
+        XCTAssertEqual(engine.unitTimings[1].duration, 2.0, accuracy: 0.001)
+        XCTAssertEqual(engine.unitTimings[1].charCount, 1)
+    }
+
+    func testUnitTimingsEmptyBeforeAnyUnitCompletes() {
+        let engine = TypingEngine(units: ["abc"])
+        engine.input("a")
+        XCTAssertTrue(engine.unitTimings.isEmpty)
+    }
+
+    // MARK: 严格模式容错档（wrongTolerance）
+
+    func testZeroToleranceBlocksImmediately() {
+        let engine = TypingEngine.make(units: ["ab"], mode: .blockOnError, wrongTolerance: 0)
+        XCTAssertEqual(engine.input("x"), .wrong(expected: "a"))
+        // 阻断：光标未推进、屏上无红字
+        XCTAssertEqual(engine.charIndex, 0)
+        XCTAssertTrue(engine.typedChars.isEmpty)
+    }
+
+    func testToleranceAdvancesThenBlocks() {
+        // 容错 1 键：第 1 次打错标红推进，连续第 2 次打错阻断
+        let engine = TypingEngine.make(units: ["abc", "de"], mode: .blockOnError, wrongTolerance: 1)
+        XCTAssertEqual(engine.input("x"), .wrong(expected: "a"))
+        XCTAssertEqual(engine.charIndex, 1)          // 容错推进
+        XCTAssertFalse(engine.typedChars[0].correct) // 红字标记
+        XCTAssertEqual(engine.input("y"), .wrong(expected: "b"))
+        XCTAssertEqual(engine.charIndex, 1)          // 连续第 2 错 → 阻断
+        // 打对后连错计数清零，容错额度恢复
+        XCTAssertEqual(engine.input("b"), .correct)
+        // "z" 是 "c" 位上的容错错键：推进即打满一词 → 词完成（unitIndex 前进）
+        guard case .unitCompleted = engine.input("z")! else {
+            return XCTFail("应完成一词")
+        }
+        XCTAssertEqual(engine.unitIndex, 1)
+        XCTAssertEqual(engine.mistypes["a"], 1)
+        XCTAssertEqual(engine.mistypes["b"], 1)
+        XCTAssertEqual(engine.mistypes["c"], 1)
+        // 跨词后连错计数延续（z 仍是错键）：新词首次打错即阻断
+        XCTAssertEqual(engine.input("f"), .wrong(expected: "d"))
+        XCTAssertEqual(engine.charIndex, 0)
+        XCTAssertEqual(engine.input("d"), .correct)
+        guard case .sessionCompleted = engine.input("e")! else {
+            return XCTFail("应结束会话")
+        }
+        XCTAssertTrue(engine.isFinished)
+    }
+
+    func testToleranceBackspaceRestoresQuota() {
+        let engine = TypingEngine.make(units: ["abc"], mode: .blockOnError, wrongTolerance: 1)
+        _ = engine.input("x")              // 容错推进（红）
+        XCTAssertEqual(engine.charIndex, 1)
+        _ = engine.backspace()             // 退掉红字 → 连错计数回退
+        XCTAssertEqual(engine.charIndex, 0)
+        // 额度恢复：可以再次容错推进
+        _ = engine.input("y")
+        XCTAssertEqual(engine.charIndex, 1)
+    }
+
+    // MARK: 新键介绍课内容（keyIntro）
+
+    func testKeyIntroContentDecodesAndMakesSingleCharUnits() throws {
+        let json = #"{"keyIntro": {"chars": "fj", "count": 8}}"#.data(using: .utf8)!
+        let content = try JSONDecoder().decode(LessonContent.self, from: json)
+        guard case .keyIntro(let chars, let count) = content else {
+            return XCTFail("应解出 keyIntro")
+        }
+        XCTAssertEqual(chars, "fj")
+        XCTAssertEqual(count, 8)
+        // 往返编码保持形态
+        let data = try JSONEncoder().encode(content)
+        let again = try JSONDecoder().decode(LessonContent.self, from: data)
+        XCTAssertEqual(again, content)
+    }
 }

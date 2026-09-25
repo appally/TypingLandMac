@@ -176,13 +176,13 @@ def build_pack(cache_dir: Path) -> dict:
 def main():
     ap = argparse.ArgumentParser(description="导入人教版小学词书为打字星球词汇包")
     ap.add_argument("--out", type=Path, default=None,
-                    help="输出目录（默认 App Support/TypingLandMac/VocabPacks）")
+                    help="输出目录（默认 App Support/TypeStarMac/VocabPacks）")
     ap.add_argument("--cache", type=Path, default=None,
-                    help="下载缓存目录（默认 ~/Library/Caches/TypingLandVocab）")
+                    help="下载缓存目录（默认 ~/Library/Caches/TypeStarVocab）")
     args = ap.parse_args()
 
-    out_dir = args.out or (Path.home() / "Library/Application Support/TypingLandMac/VocabPacks")
-    cache_dir = args.cache or (Path.home() / "Library/Caches/TypingLandVocab")
+    out_dir = args.out or (Path.home() / "Library/Application Support/TypeStarMac/VocabPacks")
+    cache_dir = args.cache or (Path.home() / "Library/Caches/TypeStarVocab")
     cache_dir.mkdir(parents=True, exist_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 

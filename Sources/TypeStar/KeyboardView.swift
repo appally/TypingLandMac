@@ -36,6 +36,8 @@ struct KeyboardView: View {
     var press: (key: KeyDef, correct: Bool, version: Int)?
     /// 键位掌握度热力（跨局双字计时 → 分级）；空 = 不显示热力层
     var mastery: [Character: MasteryLevel] = [:]
+    /// 手型引导覆盖层档位（off = 不渲染；both/left/right = 渲染对应的手）
+    var handGuide: HandGuideMode = .off
 
     /// 键间距；键帽基准尺寸由卡片宽度反推（1u = 一个字母键宽）
     private let gap: CGFloat = 6
@@ -107,24 +109,20 @@ struct KeyboardView: View {
         GeometryReader { geo in
             let unit = Self.keyUnit(contentWidth: geo.size.width, rows: renderableRows, gap: gap)
             VStack(spacing: gap) {
-                ForEach(Array(renderableRows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: gap) {
-                        // 左右 Shift 的 label 相同（KeyDef.id 冲突），改用行内下标做身份
-                        ForEach(Array(row.enumerated()).filter { !$0.element.character.isEmpty || $0.element.label != nil }, id: \.offset) { _, key in
-                            KeyCapView(
-                                key: key,
-                                unit: unit,
-                                isExpected: target?.key == key,
-                                shiftActive: activeShiftKey == key,
-                                flashColor: flashKey == key ? (flashCorrect ? Duo.green : Duo.red) : nil,
-                                isAnchor: anchorKey == key,
-                                isHomeBump: key.character == "f" || key.character == "j",
-                                masteryLevel: key.character.first.flatMap { mastery[$0] }
-                            )
+                // 手型层盖在键帽上方（半透明轮廓不遮字符），坐标系与键位公式一致；
+                // clipped 让手型剪影在键盘卡下缘截断，不会漫到图例行
+                rowStack(unit: unit)
+                    .overlay(alignment: .top) {
+                        if !handGuide.sides.isEmpty {
+                            HandsOverlayView(rows: renderableRows,
+                                             containerWidth: geo.size.width,
+                                             unit: unit,
+                                             gap: gap,
+                                             target: target,
+                                             sides: handGuide.sides)
                         }
                     }
-                    .frame(maxWidth: .infinity)   // 短行（如空格行）居中
-                }
+                    .clipped()
                 legendRow
                     .padding(.top, 6)
             }
@@ -150,6 +148,30 @@ struct KeyboardView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(190))
                 if flashKey == p.key { flashKey = nil }
+            }
+        }
+    }
+
+    /// 键帽行堆叠（手型覆盖层的挂载点）
+    private func rowStack(unit: CGFloat) -> some View {
+        VStack(spacing: gap) {
+            ForEach(Array(renderableRows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: gap) {
+                    // 左右 Shift 的 label 相同（KeyDef.id 冲突），改用行内下标做身份
+                    ForEach(Array(row.enumerated()).filter { !$0.element.character.isEmpty || $0.element.label != nil }, id: \.offset) { _, key in
+                        KeyCapView(
+                            key: key,
+                            unit: unit,
+                            isExpected: target?.key == key,
+                            shiftActive: activeShiftKey == key,
+                            flashColor: flashKey == key ? (flashCorrect ? Duo.green : Duo.red) : nil,
+                            isAnchor: anchorKey == key,
+                            isHomeBump: key.character == "f" || key.character == "j",
+                            masteryLevel: key.character.first.flatMap { mastery[$0] }
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity)   // 短行（如空格行）居中
             }
         }
     }

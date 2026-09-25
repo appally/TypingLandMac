@@ -7,10 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 跟随系统深色会导致 popover/面板等系统容器里出现"深灰字压深底"不可读。
         NSApp.appearance = NSAppearance(named: .aqua)
         #if DEBUG
-        // 诊断实例（TYPINGLAND_DIAG* 环境变量驱动，从 shell 直启裸二进制）不会自动
+        // 诊断实例（TYPESTAR_DIAG* 环境变量驱动，从 shell 直启裸二进制）不会自动
         // 激活到前台，截图链路会被浏览器等前置窗口盖住：自激活 + 临时浮层级双保险
-        if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG"] != nil
-            || ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] != nil {
+        if ProcessInfo.processInfo.environment[AppDiagnostics.diag] != nil
+            || ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 NSApp.activate(ignoringOtherApps: true)
                 for window in NSApp.windows where window.isVisible {
@@ -29,7 +29,7 @@ struct TypeStarApp: App {
 
     init() {
         #if DEBUG
-        // 无头视觉回归快照：TYPINGLAND_SNAP=<gameId,...> 离屏渲染游戏场景并退出，
+        // 无头视觉回归快照：TYPESTAR_SNAP=<gameId,...> 离屏渲染游戏场景并退出，
         // 不依赖屏幕状态（截屏 API 在睡眠/锁屏下只能拿到黑图/锁屏）
         if DiagSnapshot.runIfNeeded() {
             exit(0)
@@ -40,13 +40,19 @@ struct TypeStarApp: App {
     var body: some Scene {
         WindowGroup("打字星球") {
             #if DEBUG
-            // 结算层无头截图：TYPINGLAND_SNAP_RESULT=1 直渲一张满星结算层
+            // 结算层无头截图：TYPESTAR_SNAP_RESULT=1 直渲一张满星结算层
             // （伪造成绩，不落库不依赖真实对局），1.6 秒后自截窗口退出
-            if ProcessInfo.processInfo.environment["TYPINGLAND_SNAP_RESULT"] == "1" {
+            if ProcessInfo.processInfo.environment[AppDiagnostics.snapResult] == "1" {
                 ResultSheetDiag()
-            } else if ProcessInfo.processInfo.environment["TYPINGLAND_SNAP_MASCOT"] == "1" {
+            } else if ProcessInfo.processInfo.environment[AppDiagnostics.snapMascot] == "1" {
                 // 吉祥物无头截图：三表情并排大图（视觉回归用）
                 MascotSheetDiag()
+            } else if ProcessInfo.processInfo.environment[AppDiagnostics.snapCosmos] == "1" {
+                // CosmosKit 六原语套件机位（v2 设计第 1 周验收，见 Cosmos/CosmosKitDiag）
+                CosmosKitDiag()
+            } else if ProcessInfo.processInfo.environment[AppDiagnostics.snapShare] == "1" {
+                // 成绩分享卡布局回归机位（v2 §4.5）
+                ShareCardDiag()
             } else {
                 AppRoot()
                     .environment(appModel)
@@ -71,6 +77,23 @@ struct TypeStarApp: App {
 }
 
 #if DEBUG
+/// 分享卡布局回归夹具：满星 + 关卡语境 + 档案名的典型形态
+@MainActor
+private struct ShareCardDiag: View {
+    var body: some View {
+        ShareCardView(wpm: 13, cpm: 64, accuracy: 1.0, stars: 3, level: 2,
+                      contextTitle: "第 7 关 · 短词巩固",
+                      playerName: "小宇", date: Date())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(CourseStyle.canvas)
+            .task {
+                try? await Task.sleep(for: .seconds(0.6))
+                AppRoot.captureSelf(to: "/tmp/typestar_share.png")
+                exit(0)
+            }
+    }
+}
+
 /// 结算层布局回归夹具：满星 + 有下一关的典型形态（低星/无下一站的分支
 /// 结构相同，只差按钮文案与星星行，无截图价值）
 @MainActor
@@ -79,14 +102,18 @@ private struct ResultSheetDiag: View {
         ResultSheet(result: SessionResult(duration: 26, keystrokes: 28, correct: 28, wrong: 0,
                                           accuracy: 1.0, cpm: 64, wpm: 13, stars: 3,
                                           consistency: 34),
-                    outcome: nil, stageMode: true,
+                    outcome: SessionOutcome(stars: 3, previousBest: 2, improved: true,
+                                            newBadges: [], oldLevel: 1, newLevel: 2,
+                                            stardustEarned: 27),
+                    stageMode: true,
                     goals: StageGoals(accuracy: 0.85, cpm1: 20, cpm2: 40, cpmMax: 35),
                     nextLabel: "下一关", onNext: {},
                     onRetry: {}, onExit: {})
             .task {
-                // 星星逐颗弹出约 0.7s，留足动画余量再截
-                try? await Task.sleep(for: .seconds(1.6))
-                AppRoot.captureSelf(to: "/tmp/typingland_result.png")
+                // 结算层布局回归基线：2.4s 时星星全部落定、迸发已结束（迸发本身
+                // 的视觉验收走 CosmosKit 机位与 t0 实测，见 docs/ui-ux-redesign-plan.md §4.3）
+                try? await Task.sleep(for: .seconds(2.4))
+                AppRoot.captureSelf(to: "/tmp/typestar_result.png")
                 exit(0)
             }
     }
@@ -108,7 +135,7 @@ private struct MascotSheetDiag: View {
         .background(Duo.bg)
         .task {
             try? await Task.sleep(for: .seconds(0.8))
-            AppRoot.captureSelf(to: "/tmp/typingland_mascot.png")
+            AppRoot.captureSelf(to: "/tmp/typestar_mascot.png")
             exit(0)
         }
     }

@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>打字星球</string>
 	<key>CFBundleIdentifier</key>
-	<string>pro.toai.typing</string>
+	<string>pro.toai.typingstar</string>
 	<!-- 本地化区域：应用界面为简体中文 -->
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>

@@ -56,6 +56,27 @@ public struct SessionResult: Equatable {
     }
 }
 
+/// 已完成单元的节奏快照（每词速度点数据源）。
+/// duration 为"词距"口径：本单元完成时刻 − 上一单元完成时刻（首单元从首键起算），
+/// 含词间停顿——这是学习者感知的真实节奏，也便于暴露"哪个词卡住了"。
+public struct UnitTiming: Equatable, Sendable {
+    public let index: Int              // 单元下标（对应 units[index]）
+    public let charCount: Int          // 单元字符数
+    public let duration: TimeInterval  // 打完该单元的净用时（暂停已剔除）
+
+    public init(index: Int, charCount: Int, duration: TimeInterval) {
+        self.index = index
+        self.charCount = charCount
+        self.duration = duration
+    }
+
+    /// 该单元的平均键速（CPM）；duration 非正时为 0
+    public var cpm: Double {
+        guard duration > 0.05 else { return 0 }
+        return Double(charCount) / duration * 60
+    }
+}
+
 /// 实时统计快照（视图层轮询用）
 public struct LiveStats {
     public let elapsed: TimeInterval
@@ -131,6 +152,10 @@ public final class TypingEngine {
     public private(set) var typedChars: [TypedChar] = []
     /// 自开局起每个正确键的时间偏移，用于滑动 CPM
     private var correctOffsets: [TimeInterval] = []
+    /// 上一单元完成的时间偏移（词距基线；首单元在首个正确键处立基线）
+    private var unitBoundaryOffset: TimeInterval?
+    /// 已完成单元的逐词节奏（每词速度点数据源）
+    public private(set) var unitTimings: [UnitTiming] = []
     /// 相邻正确键的时间间隔（用于节奏分析）
     public private(set) var charTimings: [Double] = []
     /// 上一次正确击键的时间偏移（用于计算间隔）
@@ -152,6 +177,23 @@ public final class TypingEngine {
         self.goals = goals
         self.validationMode = mode
         self.clock = clock ?? Date.init
+    }
+
+    /// 严格模式的容错档（TypingClub "Block on error(s)" 的 1st/2nd/3rd）：
+    /// 0 = 打错立即阻断；N = 连续第 N 次打错前照常推进（标红），第 N+1 次阻断等重打。
+    /// 只在 blockOnError 下生效；宽松模式打错天然全推进。
+    public private(set) var wrongTolerance: Int = 0
+    /// 连续打错计数（打对/退格归零或回退）
+    private var wrongStreak = 0
+
+    /// 带容错档的初始化
+    public static func make(units: [String], goals: StageGoals = StageGoals(),
+                            mode: ValidationMode = .blockOnError,
+                            wrongTolerance: Int = 0,
+                            clock: (() -> Date)? = nil) -> TypingEngine {
+        let engine = TypingEngine(units: units, goals: goals, mode: mode, clock: clock)
+        engine.wrongTolerance = max(0, wrongTolerance)
+        return engine
     }
 
     // MARK: 状态查询
@@ -234,8 +276,11 @@ public final class TypingEngine {
 
         if char == expected {
             correctCount += 1
+            wrongStreak = 0
             correctByChar[char, default: 0] += 1
             correctOffsets.append(offset)
+            // 首个正确键即词距计时基线（避免"开始前的犹豫"算进第一个词）
+            if unitBoundaryOffset == nil { unitBoundaryOffset = offset }
             // 记录与上一次正确击键的时间间隔
             let intervalMs: Double?
             if let last = lastCorrectOffset {
@@ -257,6 +302,7 @@ public final class TypingEngine {
             return .correct
         } else {
             wrongCount += 1
+            wrongStreak += 1
             mistypes[expected, default: 0] += 1
             mistypedPairs["\(expected)→\(char)", default: 0] += 1
             // 误击计入对应双字转移的 miss（键位按期望文本对，与实际打错的键无关）
@@ -264,8 +310,11 @@ public final class TypingEngine {
                 recordBigram(unitChars: unitChars, position: charIndex, timedMs: nil, miss: true)
             }
 
-            if validationMode == .freeTyping {
-                // 宽松模式：标红记录后照常推进
+            // 宽松模式全推进；严格+容错档时连续前 N 次打错也推进（标红），
+            // 第 N+1 次起阻断等重打——打错的收尾键同样会随 unitCompleted 返回
+            let allowAdvance = validationMode == .freeTyping
+                || (validationMode == .blockOnError && wrongStreak <= wrongTolerance)
+            if allowAdvance {
                 typedChars.append(TypedChar(char: char, correct: false))
                 charIndex += 1
                 if charIndex >= units[unitIndex].count {
@@ -285,8 +334,13 @@ public final class TypingEngine {
     /// 严格模式打错本就不推进（屏上永远是正确前缀），无可回退，恒为空操作。
     @discardableResult
     public func backspace() -> Bool {
-        guard validationMode == .freeTyping, !isPaused, !isFinished,
+        guard validationMode == .freeTyping || wrongTolerance > 0,
+              !isPaused, !isFinished,
               charIndex > 0, typedChars.count == charIndex else { return false }
+        // 退掉一个打错的字符时同步回退连错计数，容错额度得以重用
+        if let last = typedChars.last, !last.correct {
+            wrongStreak = max(0, wrongStreak - 1)
+        }
         typedChars.removeLast()
         charIndex -= 1
         return true
@@ -314,6 +368,15 @@ public final class TypingEngine {
 
     /// 单元完成推进（正确打完或宽松模式打满）
     private func advanceUnit(now: Date) -> KeyResult {
+        // 词距记录：完成时刻 − 上一单元完成时刻（offsets 已剔暂停，与 CPM 同口径）
+        if let start = startDate {
+            let offset = max(0, now.timeIntervalSince(start) - totalPaused)
+            let duration = unitBoundaryOffset.map { max(0, offset - $0) } ?? 0
+            unitBoundaryOffset = offset
+            unitTimings.append(UnitTiming(index: unitIndex,
+                                          charCount: units[unitIndex].count,
+                                          duration: duration))
+        }
         unitIndex += 1
         charIndex = 0
         typedChars = []

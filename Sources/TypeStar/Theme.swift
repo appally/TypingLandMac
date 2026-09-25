@@ -9,6 +9,20 @@ import TypeStarCore
 //   「面」——卡片、瓦片、列表行：白底 + 2px #E5E5E5 描边，绝不叠硬阴影；
 //   「按钮 / 浮动件」——CTA、返回药丸、toast、气泡：彩色底 + 深色硬唇边（无描边），
 //     或白底 + 描边 + 灰唇边（次级按钮）。到处都是"描边+阴影"双层轮廓会让界面变花。
+/// 「深空糖果」品牌色板（v3 质感轮）：自己的颜色，不撞多邻国绿也不撞通用蓝。
+/// 极光青 = 主交互（CTA/选中）；绿色退回纯语义位（正确✓/进度/达成）；
+/// 金 = 奖励（星尘/LV），紫 = AI 专属，橙 = 速度连击，红 = 错误——语义不再混色。
+enum Star {
+    /// 极光青：主 CTA / 选中态
+    static let aurora = Color(hex: "#10BFA4")
+    /// 冷调浅底（页面画布）
+    static let canvas = Color(hex: "#F3F6FB")
+    /// 卡片侧壁（2.5D 浮岛的下沿），冷调浅灰紫
+    static let cardWall = Color(hex: "#E2E7F2")
+    /// 深空上下文的卡片侧壁（结算层白色瓦片用）
+    static let cardWallDeep = Color(hex: "#2A3560")
+}
+
 enum Duo {
     // 主色板（与深色唇边成对出现）
     static let green = Color(hex: "#58CC02")
@@ -108,6 +122,7 @@ enum Duo {
     /// 每个分类的图标必须语义可读：studentdesk 在大字号下读作"椅子"，已弃用
     static func categoryIcon(_ category: String?) -> String {
         switch category {
+        case "poem": return "scroll.fill"
         case "junior": return "backpack.fill"
         case "senior": return "graduationcap.fill"
         case "cet4", "cet6", "tem": return "checkmark.seal.fill"
@@ -119,53 +134,68 @@ enum Duo {
     }
 }
 
-// MARK: - 3D 按钮（多邻国标志元素：硬阴影唇边 + 按下下沉）
+// MARK: - 按钮样式（2.5D 挤出系统：几何做深度，不靠阴影糊）
+// 顶面（亮色实体）浮在侧壁（deep 色）之上，抬起 5px；按下时顶面沉入侧壁，
+// 只剩 1.5px 缝——像真的塑料按键。干净、利落、一眼记得住。
 
+/// 主按钮（全 App 通用，2.5D）。edge 参数仅为旧调用签名兼容；侧壁 = auroraDeep 自动派生。
 struct DuoButtonStyle: ButtonStyle {
-    var color: Color = Duo.green
-    var edge: Color = Duo.greenEdge
+    var color: Color = Star.aurora
+    var edge: Color = Duo.greenEdge   // 兼容旧调用签名（侧壁自动派生时忽略）
     var textColor: Color = .white
+    /// 侧壁覆盖（nil = 自动 color.darkened(0.30)）
+    var side: Color? = nil
+    /// 挤出厚度
+    var wall: CGFloat = 5
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
-            .font(.system(size: 14, weight: .heavy, design: .rounded))
-            .textCase(.uppercase)
+            .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(textColor)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, 11)
             .background(
-                RoundedRectangle(cornerRadius: 14)
+                // 顶面：按下时下沉贴住侧壁
+                RoundedRectangle(cornerRadius: 13)
                     .fill(color)
-                    .shadow(color: edge, radius: 0, x: 0, y: pressed ? 2 : 4)
+                    .offset(y: pressed ? wall - 1.5 : 0)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .offset(y: pressed ? 2 : 0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.6), value: pressed)
+            .background(
+                // 侧壁（全高，顶面抬起时露出下沿）
+                RoundedRectangle(cornerRadius: 13)
+                    .fill(side ?? color.darkened(0.30))
+            )
+            .animation(.spring(response: 0.16, dampingFraction: 0.75), value: pressed)
     }
 }
 
-/// 次级按钮：白底 + 灰描边 + 蓝字（多邻国的 SECONDARY）
+/// 次级按钮：白瓷 2.5D——白顶面 + 浅灰侧壁 + 发丝描边
 struct DuoSecondaryButtonStyle: ButtonStyle {
+    var textColor: Color = Duo.blue
+    var wall: CGFloat = 3.5
+
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
-            .font(.system(size: 14, weight: .heavy, design: .rounded))
-            .textCase(.uppercase)
-            .foregroundStyle(Duo.blue)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(textColor)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Duo.snow)
-                    .shadow(color: Duo.border, radius: 0, x: 0, y: pressed ? 1 : 3)
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(.white)
+                    .offset(y: pressed ? wall - 1 : 0)
+            )
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(hex: "#DFE4EF"))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Duo.border, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color(hex: "#141A33").opacity(0.06), lineWidth: 1)
             )
-            .offset(y: pressed ? 1 : 0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.6), value: pressed)
+            .animation(.spring(response: 0.16, dampingFraction: 0.75), value: pressed)
     }
 }
 
@@ -192,70 +222,166 @@ struct DuoIconButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - 卡片 / 横幅 / 进度条 / 统计瓦片
+// MARK: - 课程界面组件（世界地图 / 关卡详情共用的克制语言）
+// 设计意图：Soft Structuralism —— 银灰画布 + 无边框悬浮白卡 + 极柔和弥散阴影，
+// 发丝线用低透明度黑而非硬灰描边；主题色只做小面积点缀；按钮用同色柔光投影 +
+// 按压缩放。英雄卡用双层嵌套结构（外托盘 + 内白芯）营造机加工层次感。
 
-/// 白底 2px 描边大圆角卡片
-struct DuoCard: ViewModifier {
-    var padding: CGFloat = 16
+/// 课程页视觉令牌：画布 / 发丝线 / 分隔线 / 锁定卡底色（与卡片修饰器配套）
+enum CourseStyle {
+    /// 画布：冷调浅底（Star.canvas），白卡 2.5D 浮岛沉浮其上
+    static let canvas = Star.canvas
+    /// 发丝线：低透明度黑，比 #E5E5E5 硬描边更柔
+    static let hairline = Color.black.opacity(0.07)
+    /// 行间分隔线（更淡一档）
+    static let divider = Color.black.opacity(0.05)
+    /// 锁定清单卡的哑光底（无阴影的"未激活层"）
+    static let lockedFill = Color(hex: "#FAFAF9")
+}
+
+/// 悬浮白卡（2.5D 浮岛）：白瓷顶面 + 薄侧壁（4px 挤出）+ 发丝描边。
+/// 侧壁做深度、阴影只留一层软环境影——和按钮同一套 2.5D 语言。
+struct CourseCardBackground: ViewModifier {
+    var strong = false
+    /// 侧壁色覆盖（深空上下文用深色侧壁）
+    var wall: Color = Star.cardWall
+
+    func body(content: Content) -> some View {
+        let radius: CGFloat = strong ? 16 : 14
+        return content
+            .background(
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(LinearGradient(colors: [.white, Color(hex: "#FBFCFE")],
+                                         startPoint: .top, endPoint: .bottom))
+                    .offset(y: strong ? -3 : -2)
+            )
+            .background(
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(wall)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: radius)
+                    .strokeBorder(Color(hex: "#141A33").opacity(0.05), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.045),
+                    radius: 12, x: 0, y: 4)
+    }
+}
+
+extension View {
+    /// 课程页标准卡片（strong 用于页面级英雄卡；wall 换深空上下文的侧壁色）
+    func courseCard(strong: Bool = false, wall: Color = Star.cardWall) -> some View {
+        modifier(CourseCardBackground(strong: strong, wall: wall))
+    }
+}
+
+/// 双层嵌套（英雄卡）：低透明度灰托盘 + 发丝线外框，内芯是白卡 —— 玻璃板嵌进
+/// 铝托盘的机加工观感；内外圆角同心（外 19 − 边距 5 = 内 14）
+struct CourseHeroShell: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(padding)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+            .padding(5)
+            .background(RoundedRectangle(cornerRadius: 19).fill(Color.black.opacity(0.035)))
+            .overlay(
+                RoundedRectangle(cornerRadius: 19)
+                    .strokeBorder(Color.black.opacity(0.05), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.05), radius: 16, x: 0, y: 6)
     }
 }
 
-/// 章节横幅：彩色药丸 + 大写粗标题（学习路径的分节头）
-struct DuoSectionBanner: View {
+/// 课程页主按钮（2.5D，与 Duo 主按钮同一套挤出语法）。
+/// glow = 同色柔光（页面级 CTA）；false = 中性阴影（行内小按钮，不喊话）
+struct CourseButtonStyle: ButtonStyle {
+    var color: Color = Star.aurora
+    var textColor: Color = .white
+    /// 行内小按钮（关卡行的「开始」）与页面级主按钮（「继续学习」）两档
+    var compact = false
+    var glow = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let wall: CGFloat = compact ? 3.5 : 5
+        configuration.label
+            .font(.system(size: compact ? 13 : 14, weight: .semibold))
+            .foregroundStyle(textColor)
+            .padding(.horizontal, compact ? 16 : 8)
+            .padding(.vertical, compact ? 7 : 8)
+            .background(
+                RoundedRectangle(cornerRadius: compact ? 9 : 13)
+                    .fill(color)
+                    .offset(y: pressed ? wall - 1.5 : 0)
+            )
+            .background(
+                RoundedRectangle(cornerRadius: compact ? 9 : 13)
+                    .fill(color.darkened(0.30))
+            )
+            .shadow(color: glow ? color.opacity(0.28) : .black.opacity(0.08),
+                    radius: 6, x: 0, y: 2)
+            .animation(.spring(response: 0.16, dampingFraction: 0.75), value: pressed)
+    }
+}
+
+/// 主 CTA 标签：按钮中按钮 —— 尾部箭头不裸放，嵌进自己的小圆底座里；
+/// 悬停时内圆微移 + 微放大，形成内部动势（磁力按钮物理）
+struct CourseCTALabel: View {
     let title: String
-    let subtitle: String
-    let color: Color
-    let edge: Color
+    var icon: String = "arrow.right"
+    @State private var hovered = false
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title.uppercased())
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-            Spacer()
+        HStack(spacing: 10) {
+            Text(title)
+            Image(systemName: icon)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.white.opacity(0.95))
+                .frame(width: 21, height: 21)
+                .background(Circle().fill(.white.opacity(0.22)))
+                .offset(x: hovered ? 1.5 : 0, y: hovered ? -0.5 : 0)
+                .scaleEffect(hovered ? 1.07 : 1)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(color)
-                .shadow(color: edge, radius: 0, x: 0, y: 4)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .onHover { hovered = $0 }
+        .animation(.spring(response: 0.28, dampingFraction: 0.6), value: hovered)
     }
 }
 
-/// 粗壮分段进度条（顶部圆角胶囊，变化时弹一下）
+/// 紧凑星级：10pt 小星星，已得金色 / 未得浅灰——保留奖励语义但不再喧哗
+struct CourseStarsView: View {
+    let stars: Int
+    var count = 3
+    var size: CGFloat = 10
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<count, id: \.self) { i in
+                Image(systemName: i < stars ? "star.fill" : "star")
+                    .font(.system(size: size, weight: .semibold))
+                    .foregroundStyle(i < stars ? Duo.yellow : Duo.border)
+            }
+        }
+        .accessibilityLabel("\(stars) 颗星（满分 \(count)）")
+    }
+}
+
+// MARK: - 进度条 / 统计瓦片 / 分段选择器
+
+/// 分段进度条（圆角胶囊，低透明度黑轨道，变化时弹一下）
 struct DuoProgress: View {
     let value: Double
     var color: Color = Duo.green
-    /// 条高（章节进度行用细条 10，练习顶栏用默认粗条 14）
+    /// 条高（章节进度行用细条 8，练习顶栏用默认粗条 14）
     var height: CGFloat = 14
+    /// 轨道色覆盖（深空页用白 18%，默认日间黑 7%）
+    var track: Color? = nil
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Duo.border)
+                Capsule().fill(track ?? Color.black.opacity(0.07))
                 if value > 0 {
                     Capsule()
                         .fill(color)
                         .frame(width: max(height, geo.size.width * CGFloat(min(max(value, 0), 1))))
-                        .overlay(alignment: .trailing) {
-                            // 顶端高光小点，多邻国进度条的"光泽"
-                            Circle().fill(.white.opacity(0.45))
-                                .frame(width: min(8, height - 4), height: min(8, height - 4))
-                                .padding(.trailing, 4)
-                        }
                 }
             }
         }
@@ -264,33 +390,35 @@ struct DuoProgress: View {
     }
 }
 
-/// 统计瓦片：白卡 + 顶部彩色条 + 彩色图标 + 大数字（多邻国个人页样式）
+/// 统计瓦片：悬浮白卡（2.5D）+ 彩色图标 + 大数字
 struct DuoStatTile: View {
     let icon: String
     let value: String
     let label: String
     let color: Color
+    /// 侧壁色（深空上下文传 Star.cardWallDeep）
+    var wall: Color = Star.cardWall
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(color)
+                    .frame(width: 24, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(color.opacity(0.12)))
                 Text(label)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Duo.dim)
-                    .textCase(.uppercase)
             }
             Text(value)
-                .font(.system(size: 26, weight: .heavy, design: .rounded))
+                .font(.system(size: 22, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(Duo.text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.border, lineWidth: 2))
+        .courseCard(wall: wall)
     }
 }
 
@@ -312,7 +440,7 @@ struct DuoSegmentedPicker<Option: Hashable>: View {
                     selection = option
                 } label: {
                     Text(label(option))
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(selected ? .white : Duo.dim)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
@@ -324,8 +452,8 @@ struct DuoSegmentedPicker<Option: Hashable>: View {
             }
         }
         .padding(3)
-        .background(Capsule().fill(Duo.bg))
-        .overlay(Capsule().strokeBorder(Duo.border, lineWidth: 2))
+        .background(Capsule().fill(Duo.snow))
+        .overlay(Capsule().strokeBorder(CourseStyle.hairline, lineWidth: 1))
         .animation(.spring(response: 0.22, dampingFraction: 0.8), value: selection)
     }
 }
@@ -371,6 +499,27 @@ extension Color {
         } else {
             self.init(white: 0.5)
         }
+    }
+
+    /// 向白色混合（按钮顶部受光、卡片高光）
+    func lightened(_ amount: CGFloat = 0.14) -> Color {
+        mixed(with: .white, amount)
+    }
+
+    /// 向黑色混合（按钮底唇、描边）
+    func darkened(_ amount: CGFloat = 0.16) -> Color {
+        mixed(with: .black, amount)
+    }
+
+    /// sRGB 线性插值（质感系统的基元：受光渐变与唇边都从这里来）
+    func mixed(with other: Color, _ t: CGFloat) -> Color {
+        let from = NSColor(self).usingColorSpace(.sRGB) ?? NSColor.black
+        let to = NSColor(other).usingColorSpace(.sRGB) ?? NSColor.white
+        let k = min(max(t, 0), 1)
+        return Color(red: Double(from.redComponent + (to.redComponent - from.redComponent) * k),
+                     green: Double(from.greenComponent + (to.greenComponent - from.greenComponent) * k),
+                     blue: Double(from.blueComponent + (to.blueComponent - from.blueComponent) * k),
+                     opacity: Double(from.alphaComponent))
     }
 }
 

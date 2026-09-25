@@ -4,3 +4,5 @@ build/
 *.xcodeproj/
 .DS_Store
 .wrangler/
+.zcode/
+__pycache__/

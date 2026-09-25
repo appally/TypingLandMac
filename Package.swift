@@ -15,12 +15,17 @@ let package = Package(
             resources: [
                 .process("KeyboardLayouts"),
                 .process("Curriculum"),
+                .process("BuiltinPacks"),
+                .process("WordFrequency"),
             ]
         ),
         // 应用层：SwiftUI 界面 + SpriteKit 游戏宿主（M3 起加入）。
+        // Resources/HandGuide：手型引导素材（见目录 README —— 仅限本地学习/测试，
+        // 分发前必须删除或替换；缺失时 HandsOverlayView 自动回退自绘剪影）
         .executableTarget(
             name: "TypeStar",
-            dependencies: ["TypeStarCore"]
+            dependencies: ["TypeStarCore"],
+            resources: [.process("Resources")]
         ),
         // CLT 无 XCTest 期间的零依赖测试执行器（装好 Xcode 后改用 swift test）。
         .executableTarget(

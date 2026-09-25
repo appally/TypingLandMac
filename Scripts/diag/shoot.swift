@@ -35,7 +35,7 @@ if args[1].contains(",") {
 }
 guard let b = bounds else { print("no window"); exit(1) }
 
-let fullURL = URL(fileURLWithPath: "/tmp/typingland-fullscreen.png")
+let fullURL = URL(fileURLWithPath: "/tmp/typestar-fullscreen.png")
 let proc = Process()
 proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
 proc.arguments = ["-x", fullURL.path]

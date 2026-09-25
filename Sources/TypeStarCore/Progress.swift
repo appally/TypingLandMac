@@ -34,6 +34,10 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
     public var dailyStreak: Int              // 当前连续天数
     public var lastPracticeDate: Date?       // 上次练习日期
     public var learningGoal: LearningGoal    // 学习目标（旧存档缺省为 .typing）
+    public var stardust: StardustLedger      // 星尘账本（旧存档缺省为空账本）
+    /// 词级 FSRS-6 记忆状态（打字单元 → 调度状态；旧存档缺省为空表）。
+    /// 键 = 打字单元（英文单词或诗词拼音串，与生词本同一口径）
+    public var vocabFSRS: [String: FSRSState]
 
     /// 练习历史上限
     public static let maxHistory = 500
@@ -52,6 +56,8 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
         dailyStreak = 0
         lastPracticeDate = nil
         self.learningGoal = learningGoal
+        stardust = StardustLedger()
+        vocabFSRS = [:]
     }
 
     /// 向后兼容：旧存档缺少新字段时使用默认值
@@ -70,10 +76,22 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
         dailyStreak = try c.decodeIfPresent(Int.self, forKey: .dailyStreak) ?? 0
         lastPracticeDate = try c.decodeIfPresent(Date.self, forKey: .lastPracticeDate)
         learningGoal = try c.decodeIfPresent(LearningGoal.self, forKey: .learningGoal) ?? .typing
+        stardust = try c.decodeIfPresent(StardustLedger.self, forKey: .stardust) ?? StardustLedger()
+        vocabFSRS = try c.decodeIfPresent([String: FSRSState].self, forKey: .vocabFSRS) ?? [:]
     }
 
     public var accuracy: Double {
         totalKeystrokes > 0 ? Double(totalCorrect) / Double(totalKeystrokes) : 1
+    }
+
+    /// 一局练习结束后按词入账 FSRS 记忆状态：每词一个评分（打字结果 → 四档的
+    /// 映射由调用方决定），与生词本同一键口径（打字单元原文）。只更新练过的词。
+    public mutating func applyVocabSchedule(_ ratings: [String: FSRSRating],
+                                            scheduler: FSRSScheduler = FSRSScheduler(),
+                                            now: Date = Date()) {
+        for (word, rating) in ratings {
+            vocabFSRS[word] = scheduler.review(vocabFSRS[word], rating: rating, now: now)
+        }
     }
 }
 
@@ -87,6 +105,19 @@ public struct SessionOutcome: Equatable {
     public let newBadges: [Badge]            // 新获得徽章
     public let oldLevel: Int
     public let newLevel: Int
+    public let stardustEarned: Int           // 本局星尘入账（0 = 不展示）
+
+    public init(stars: Int, previousBest: Int, improved: Bool,
+                newBadges: [Badge], oldLevel: Int, newLevel: Int,
+                stardustEarned: Int) {
+        self.stars = stars
+        self.previousBest = previousBest
+        self.improved = improved
+        self.newBadges = newBadges
+        self.oldLevel = oldLevel
+        self.newLevel = newLevel
+        self.stardustEarned = stardustEarned
+    }
 }
 
 public extension PlayerProfile {
@@ -144,9 +175,17 @@ public extension PlayerProfile {
         // 更新每日连续天数
         updateDailyStreak()
 
+        // 星尘入账：正确键 × 准确率，纯挣取（红线见 StardustLedger）
+        let stardustEarned = StardustLedger.award(correct: result.correct,
+                                                  keystrokes: result.keystrokes)
+        if stardustEarned > 0 {
+            stardust.earn(stardustEarned)
+        }
+
         return SessionOutcome(stars: stars, previousBest: previousBest,
                               improved: result.stars > previousBest,
-                              newBadges: earned, oldLevel: oldLevel, newLevel: newLevel)
+                              newBadges: earned, oldLevel: oldLevel, newLevel: newLevel,
+                              stardustEarned: stardustEarned)
     }
 
     /// 更新每日连续天数
@@ -210,7 +249,8 @@ public struct ArchiveDecodeError: Error {
     public let reason: String
 }
 
-/// 多玩家档案的 JSON 存档（Application Support/TypingLandMac/profiles.json）
+/// 多玩家档案的 JSON 存档（Application Support/TypeStarMac/profiles.json；
+/// 旧 TypingLandMac 目录在 defaultDirectory() 首次访问时自动搬迁）
 public struct ProgressStore {
 
     /// 读档结果三态：「无存档」与「存档坏了」必须区分——损坏意味着用户数据丢了，
@@ -296,13 +336,28 @@ public struct ProgressStore {
         }
     }
 
+    /// 存档目录（更名前为 `TypingLandMac`）。首次用新版启动时把旧目录整体搬迁到
+    /// `TypeStarMac`（词包 VocabPacks 一并带走）；搬迁失败回落旧目录，绝不丢数据。
     public static func defaultDirectory() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory,
                                             in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        let dir = base.appendingPathComponent("TypingLandMac", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+        return migratedStoreDirectory(in: base)
+    }
+
+    /// 存档目录解析（`base` 注入便于测试）：新目录存在或旧目录不存在 → 新目录；
+    /// 否则把旧目录整体搬过来；搬迁失败回落旧目录。
+    static func migratedStoreDirectory(in base: URL) -> URL {
+        let dir = base.appendingPathComponent("TypeStarMac", isDirectory: true)
+        let legacy = base.appendingPathComponent("TypingLandMac", isDirectory: true)
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: dir.path), fm.fileExists(atPath: legacy.path) {
+            try? fm.moveItem(at: legacy, to: dir)
+        }
+        let resolved = fm.fileExists(atPath: dir.path) || !fm.fileExists(atPath: legacy.path)
+            ? dir : legacy
+        try? fm.createDirectory(at: resolved, withIntermediateDirectories: true)
+        return resolved
     }
 
     /// 存档格式版本。字段有破坏性变化时 +1，并在 migrators 里补一条升级路径。

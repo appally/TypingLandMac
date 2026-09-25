@@ -5,36 +5,263 @@
       "name": "起步草原",
       "subtitle": "主键行 · 基准指法",
       "colorHex": "#7CB342",
-      "goalDefaults": { "accuracy": 0.85, "cpm1": 10, "cpm2": 20, "cpmMax": 35 },
+      "goalDefaults": {
+        "accuracy": 0.85,
+        "cpm1": 10,
+        "cpm2": 20,
+        "cpmMax": 35
+      },
       "stages": [
-        { "id": 101, "index": 1, "x": 0.09, "y": 0.62, "title": "食指安家 F·J",
+        {
+          "id": 101,
+          "index": 1,
+          "x": 0.09,
+          "y": 0.62,
+          "title": "食指安家 F·J",
           "requires": [],
-          "lessons": [ { "id": "w1s1", "title": "F 与 J 的节奏", "game": "whackMoles", "content": { "characters": { "chars": "fj", "count": 14 } } } ] },
-        { "id": 102, "index": 2, "x": 0.29, "y": 0.62, "title": "邻居报到 D·K",
-          "requires": [101],
-          "lessons": [ { "id": "w1s2", "title": "D 与 K 的节奏", "game": "appleCatch", "content": { "characters": { "chars": "dk", "count": 14 } } } ] },
-        { "id": 103, "index": 3, "x": 0.49, "y": 0.62, "title": "无名指 S·L",
-          "requires": [102],
-          "lessons": [ { "id": "w1s3", "title": "S 与 L 的节奏", "game": "whackMoles", "content": { "characters": { "chars": "sl", "count": 14 } } } ] },
-        { "id": 104, "index": 4, "x": 0.69, "y": 0.62, "title": "小指练习 A·;",
-          "requires": [103],
-          "lessons": [ { "id": "w1s4", "title": "A 与 ; 的节奏", "game": "appleCatch", "content": { "characters": { "chars": "a;", "count": 12 } } } ] },
-        { "id": 105, "index": 5, "x": 0.89, "y": 0.62, "title": "主键行合练",
-          "requires": [104],
-          "lessons": [ { "id": "w1s5", "title": "八个基准键", "game": "whackMoles", "content": { "characters": { "chars": "asdfjkl;", "count": 16 } } } ] },
-        { "id": 106, "index": 6, "x": 0.79, "y": 0.28, "title": "短词初试",
-          "requires": [105],
-          "lessons": [ { "id": "w1s6", "title": "主键行短词", "game": "appleCatch", "content": { "wordSet": { "id": "homeShort", "count": 10 } } } ] },
-        { "id": 107, "index": 7, "x": 0.59, "y": 0.28, "title": "随机指感",
-          "requires": [106],
-          "lessons": [ { "id": "w1s7", "title": "盲打基准键", "game": "whackMoles", "content": { "pairs": { "count": 15 } } } ] },
-        { "id": 108, "index": 8, "x": 0.39, "y": 0.28, "title": "短词复习",
-          "requires": [107],
-          "lessons": [ { "id": "w1s8", "title": "混合复习", "game": "balloons", "content": { "wordSet": { "id": "homeShort", "count": 12 } } } ] },
-        { "id": 109, "index": 9, "x": 0.19, "y": 0.28, "title": "草原测验",
-          "requires": [108],
-          "goals": { "accuracy": 0.88, "cpm1": 12, "cpm2": 24, "cpmMax": 40 },
-          "lessons": [ { "id": "w1s9", "title": "毕业测验", "game": "plain", "content": { "wordSet": { "id": "homeShort", "count": 15 } } } ] }
+          "lessons": [
+            {
+              "id": "101-intro",
+              "title": "认识 F 与 J",
+              "content": {
+                "keyIntro": {
+                  "chars": "fj",
+                  "count": 8
+                }
+              }
+            },
+            {
+              "id": "w1s1",
+              "title": "F 与 J 的节奏",
+              "game": "whackMoles",
+              "content": {
+                "characters": {
+                  "chars": "fj",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 102,
+          "index": 2,
+          "x": 0.29,
+          "y": 0.62,
+          "title": "邻居报到 D·K",
+          "requires": [
+            101
+          ],
+          "lessons": [
+            {
+              "id": "102-intro",
+              "title": "认识 D 与 K",
+              "content": {
+                "keyIntro": {
+                  "chars": "dk",
+                  "count": 8
+                }
+              }
+            },
+            {
+              "id": "w1s2",
+              "title": "D 与 K 的节奏",
+              "game": "appleCatch",
+              "content": {
+                "characters": {
+                  "chars": "dk",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 103,
+          "index": 3,
+          "x": 0.49,
+          "y": 0.62,
+          "title": "无名指 S·L",
+          "requires": [
+            102
+          ],
+          "lessons": [
+            {
+              "id": "103-intro",
+              "title": "认识 S 与 L",
+              "content": {
+                "keyIntro": {
+                  "chars": "sl",
+                  "count": 8
+                }
+              }
+            },
+            {
+              "id": "w1s3",
+              "title": "S 与 L 的节奏",
+              "game": "whackMoles",
+              "content": {
+                "characters": {
+                  "chars": "sl",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 104,
+          "index": 4,
+          "x": 0.69,
+          "y": 0.62,
+          "title": "小指练习 A·;",
+          "requires": [
+            103
+          ],
+          "lessons": [
+            {
+              "id": "104-intro",
+              "title": "认识 A 与 ;",
+              "content": {
+                "keyIntro": {
+                  "chars": "a;",
+                  "count": 8
+                }
+              }
+            },
+            {
+              "id": "w1s4",
+              "title": "A 与 ; 的节奏",
+              "game": "appleCatch",
+              "content": {
+                "characters": {
+                  "chars": "a;",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 105,
+          "index": 5,
+          "x": 0.89,
+          "y": 0.62,
+          "title": "主键行合练",
+          "requires": [
+            104
+          ],
+          "lessons": [
+            {
+              "id": "w1s5",
+              "title": "八个基准键",
+              "game": "whackMoles",
+              "content": {
+                "characters": {
+                  "chars": "asdfjkl;",
+                  "count": 16
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 106,
+          "index": 6,
+          "x": 0.79,
+          "y": 0.28,
+          "title": "短词初试",
+          "requires": [
+            105
+          ],
+          "lessons": [
+            {
+              "id": "w1s6",
+              "title": "主键行短词",
+              "game": "appleCatch",
+              "content": {
+                "wordSet": {
+                  "id": "homeShort",
+                  "count": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 107,
+          "index": 7,
+          "x": 0.59,
+          "y": 0.28,
+          "title": "随机指感",
+          "requires": [
+            106
+          ],
+          "lessons": [
+            {
+              "id": "w1s7",
+              "title": "盲打基准键",
+              "game": "whackMoles",
+              "content": {
+                "pairs": {
+                  "count": 15
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 108,
+          "index": 8,
+          "x": 0.39,
+          "y": 0.28,
+          "title": "短词复习",
+          "requires": [
+            107
+          ],
+          "lessons": [
+            {
+              "id": "w1s8",
+              "title": "混合复习",
+              "game": "balloons",
+              "content": {
+                "wordSet": {
+                  "id": "homeShort",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 109,
+          "index": 9,
+          "x": 0.19,
+          "y": 0.28,
+          "title": "草原测验",
+          "requires": [
+            108
+          ],
+          "goals": {
+            "accuracy": 0.88,
+            "cpm1": 12,
+            "cpm2": 24,
+            "cpmMax": 40
+          },
+          "lessons": [
+            {
+              "id": "w1s9",
+              "title": "毕业测验",
+              "game": "plain",
+              "content": {
+                "wordSet": {
+                  "id": "homeShort",
+                  "count": 15
+                }
+              }
+            }
+          ]
+        }
       ]
     },
     {
@@ -42,35 +269,220 @@
       "name": "上排山丘",
       "subtitle": "上排键 · Q 到 P",
       "colorHex": "#F6A821",
-      "goalDefaults": { "accuracy": 0.88, "cpm1": 15, "cpm2": 30, "cpmMax": 50 },
+      "goalDefaults": {
+        "accuracy": 0.88,
+        "cpm1": 15,
+        "cpm2": 30,
+        "cpmMax": 50
+      },
       "stages": [
-        { "id": 201, "index": 1, "x": 0.09, "y": 0.62, "title": "上排启程",
-          "requires": [109],
-          "lessons": [ { "id": "w2s1", "title": "十个上排键", "game": "sword", "content": { "characters": { "chars": "qwertyuiop", "count": 14 } } } ] },
-        { "id": 202, "index": 2, "x": 0.29, "y": 0.62, "title": "左上三键",
-          "requires": [201],
-          "lessons": [ { "id": "w2s2", "title": "Q W E", "game": "sword", "content": { "characters": { "chars": "qwe", "count": 14 } } } ] },
-        { "id": 203, "index": 3, "x": 0.49, "y": 0.62, "title": "右上三键",
-          "requires": [202],
-          "lessons": [ { "id": "w2s3", "title": "I O P", "game": "sword", "content": { "characters": { "chars": "iop", "count": 14 } } } ] },
-        { "id": 204, "index": 4, "x": 0.69, "y": 0.62, "title": "上排混合",
-          "requires": [203],
-          "lessons": [ { "id": "w2s4", "title": "上排随机", "game": "whackMoles", "content": { "characters": { "chars": "qwertyuiop", "count": 16 } } } ] },
-        { "id": 205, "index": 5, "x": 0.89, "y": 0.62, "title": "上排短词",
-          "requires": [204],
-          "lessons": [ { "id": "w2s5", "title": "纯上排词", "game": "sword", "content": { "wordSet": { "id": "topShort", "count": 10 } } } ] },
-        { "id": 206, "index": 6, "x": 0.79, "y": 0.28, "title": "上排进阶词",
-          "requires": [205],
-          "lessons": [ { "id": "w2s6", "title": "跨排词汇", "game": "appleCatch", "content": { "wordSet": { "id": "topMix", "count": 10 } } } ] },
-        { "id": 207, "index": 7, "x": 0.59, "y": 0.28, "title": "短词巩固",
-          "requires": [206],
-          "lessons": [ { "id": "w2s7", "title": "上排词复习", "game": "balloons", "content": { "wordSet": { "id": "topShort", "count": 12 } } } ] },
-        { "id": 208, "index": 8, "x": 0.39, "y": 0.28, "title": "上排复习",
-          "requires": [207],
-          "lessons": [ { "id": "w2s8", "title": "进阶词复习", "game": "sword", "content": { "wordSet": { "id": "topMix", "count": 12 } } } ] },
-        { "id": 209, "index": 9, "x": 0.19, "y": 0.28, "title": "山丘测验",
-          "requires": [208],
-          "lessons": [ { "id": "w2s9", "title": "毕业测验", "game": "plain", "content": { "wordSet": { "id": "topShort", "count": 15 } } } ] }
+        {
+          "id": 201,
+          "index": 1,
+          "x": 0.09,
+          "y": 0.62,
+          "title": "上排启程",
+          "requires": [
+            109
+          ],
+          "lessons": [
+            {
+              "id": "w2s1",
+              "title": "十个上排键",
+              "game": "sword",
+              "content": {
+                "characters": {
+                  "chars": "qwertyuiop",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 202,
+          "index": 2,
+          "x": 0.29,
+          "y": 0.62,
+          "title": "左上三键",
+          "requires": [
+            201
+          ],
+          "lessons": [
+            {
+              "id": "w2s2",
+              "title": "Q W E",
+              "game": "sword",
+              "content": {
+                "characters": {
+                  "chars": "qwe",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 203,
+          "index": 3,
+          "x": 0.49,
+          "y": 0.62,
+          "title": "右上三键",
+          "requires": [
+            202
+          ],
+          "lessons": [
+            {
+              "id": "w2s3",
+              "title": "I O P",
+              "game": "sword",
+              "content": {
+                "characters": {
+                  "chars": "iop",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 204,
+          "index": 4,
+          "x": 0.69,
+          "y": 0.62,
+          "title": "上排混合",
+          "requires": [
+            203
+          ],
+          "lessons": [
+            {
+              "id": "w2s4",
+              "title": "上排随机",
+              "game": "whackMoles",
+              "content": {
+                "characters": {
+                  "chars": "qwertyuiop",
+                  "count": 16
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 205,
+          "index": 5,
+          "x": 0.89,
+          "y": 0.62,
+          "title": "上排短词",
+          "requires": [
+            204
+          ],
+          "lessons": [
+            {
+              "id": "w2s5",
+              "title": "纯上排词",
+              "game": "sword",
+              "content": {
+                "wordSet": {
+                  "id": "topShort",
+                  "count": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 206,
+          "index": 6,
+          "x": 0.79,
+          "y": 0.28,
+          "title": "上排进阶词",
+          "requires": [
+            205
+          ],
+          "lessons": [
+            {
+              "id": "w2s6",
+              "title": "跨排词汇",
+              "game": "appleCatch",
+              "content": {
+                "wordSet": {
+                  "id": "topMix",
+                  "count": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 207,
+          "index": 7,
+          "x": 0.59,
+          "y": 0.28,
+          "title": "短词巩固",
+          "requires": [
+            206
+          ],
+          "lessons": [
+            {
+              "id": "w2s7",
+              "title": "上排词复习",
+              "game": "balloons",
+              "content": {
+                "wordSet": {
+                  "id": "topShort",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 208,
+          "index": 8,
+          "x": 0.39,
+          "y": 0.28,
+          "title": "上排复习",
+          "requires": [
+            207
+          ],
+          "lessons": [
+            {
+              "id": "w2s8",
+              "title": "进阶词复习",
+              "game": "sword",
+              "content": {
+                "wordSet": {
+                  "id": "topMix",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 209,
+          "index": 9,
+          "x": 0.19,
+          "y": 0.28,
+          "title": "山丘测验",
+          "requires": [
+            208
+          ],
+          "lessons": [
+            {
+              "id": "w2s9",
+              "title": "毕业测验",
+              "game": "plain",
+              "content": {
+                "wordSet": {
+                  "id": "topShort",
+                  "count": 15
+                }
+              }
+            }
+          ]
+        }
       ]
     },
     {
@@ -78,35 +490,220 @@
       "name": "下排海岸",
       "subtitle": "下排键 · Z 到 M",
       "colorHex": "#42A5F5",
-      "goalDefaults": { "accuracy": 0.90, "cpm1": 18, "cpm2": 35, "cpmMax": 60 },
+      "goalDefaults": {
+        "accuracy": 0.9,
+        "cpm1": 18,
+        "cpm2": 35,
+        "cpmMax": 60
+      },
       "stages": [
-        { "id": 301, "index": 1, "x": 0.09, "y": 0.62, "title": "下排启程",
-          "requires": [209],
-          "lessons": [ { "id": "w3s1", "title": "七个下排键", "game": "balloons", "content": { "characters": { "chars": "zxcvbnm", "count": 14 } } } ] },
-        { "id": 302, "index": 2, "x": 0.29, "y": 0.62, "title": "左下三键",
-          "requires": [301],
-          "lessons": [ { "id": "w3s2", "title": "Z X C", "game": "balloons", "content": { "characters": { "chars": "zxc", "count": 14 } } } ] },
-        { "id": 303, "index": 3, "x": 0.49, "y": 0.62, "title": "右下三键",
-          "requires": [302],
-          "lessons": [ { "id": "w3s3", "title": "B N M", "game": "balloons", "content": { "characters": { "chars": "bnm", "count": 14 } } } ] },
-        { "id": 304, "index": 4, "x": 0.69, "y": 0.62, "title": "下排混合",
-          "requires": [303],
-          "lessons": [ { "id": "w3s4", "title": "下排随机", "game": "whackMoles", "content": { "characters": { "chars": "zxcvbnm", "count": 16 } } } ] },
-        { "id": 305, "index": 5, "x": 0.89, "y": 0.62, "title": "下排短词",
-          "requires": [304],
-          "lessons": [ { "id": "w3s5", "title": "含下排词", "game": "balloons", "content": { "wordSet": { "id": "bottomShort", "count": 10 } } } ] },
-        { "id": 306, "index": 6, "x": 0.79, "y": 0.28, "title": "下排进阶词",
-          "requires": [305],
-          "lessons": [ { "id": "w3s6", "title": "跨排词汇", "game": "sword", "content": { "wordSet": { "id": "bottomMix", "count": 10 } } } ] },
-        { "id": 307, "index": 7, "x": 0.59, "y": 0.28, "title": "交叉练习",
-          "requires": [306],
-          "lessons": [ { "id": "w3s7", "title": "下排词复习", "game": "appleCatch", "content": { "wordSet": { "id": "bottomShort", "count": 12 } } } ] },
-        { "id": 308, "index": 8, "x": 0.39, "y": 0.28, "title": "下排复习",
-          "requires": [307],
-          "lessons": [ { "id": "w3s8", "title": "进阶词复习", "game": "balloons", "content": { "wordSet": { "id": "bottomMix", "count": 12 } } } ] },
-        { "id": 309, "index": 9, "x": 0.19, "y": 0.28, "title": "海岸测验",
-          "requires": [308],
-          "lessons": [ { "id": "w3s9", "title": "毕业测验", "game": "plain", "content": { "wordSet": { "id": "bottomShort", "count": 15 } } } ] }
+        {
+          "id": 301,
+          "index": 1,
+          "x": 0.09,
+          "y": 0.62,
+          "title": "下排启程",
+          "requires": [
+            209
+          ],
+          "lessons": [
+            {
+              "id": "w3s1",
+              "title": "七个下排键",
+              "game": "balloons",
+              "content": {
+                "characters": {
+                  "chars": "zxcvbnm",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 302,
+          "index": 2,
+          "x": 0.29,
+          "y": 0.62,
+          "title": "左下三键",
+          "requires": [
+            301
+          ],
+          "lessons": [
+            {
+              "id": "w3s2",
+              "title": "Z X C",
+              "game": "balloons",
+              "content": {
+                "characters": {
+                  "chars": "zxc",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 303,
+          "index": 3,
+          "x": 0.49,
+          "y": 0.62,
+          "title": "右下三键",
+          "requires": [
+            302
+          ],
+          "lessons": [
+            {
+              "id": "w3s3",
+              "title": "B N M",
+              "game": "balloons",
+              "content": {
+                "characters": {
+                  "chars": "bnm",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 304,
+          "index": 4,
+          "x": 0.69,
+          "y": 0.62,
+          "title": "下排混合",
+          "requires": [
+            303
+          ],
+          "lessons": [
+            {
+              "id": "w3s4",
+              "title": "下排随机",
+              "game": "whackMoles",
+              "content": {
+                "characters": {
+                  "chars": "zxcvbnm",
+                  "count": 16
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 305,
+          "index": 5,
+          "x": 0.89,
+          "y": 0.62,
+          "title": "下排短词",
+          "requires": [
+            304
+          ],
+          "lessons": [
+            {
+              "id": "w3s5",
+              "title": "含下排词",
+              "game": "balloons",
+              "content": {
+                "wordSet": {
+                  "id": "bottomShort",
+                  "count": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 306,
+          "index": 6,
+          "x": 0.79,
+          "y": 0.28,
+          "title": "下排进阶词",
+          "requires": [
+            305
+          ],
+          "lessons": [
+            {
+              "id": "w3s6",
+              "title": "跨排词汇",
+              "game": "sword",
+              "content": {
+                "wordSet": {
+                  "id": "bottomMix",
+                  "count": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 307,
+          "index": 7,
+          "x": 0.59,
+          "y": 0.28,
+          "title": "交叉练习",
+          "requires": [
+            306
+          ],
+          "lessons": [
+            {
+              "id": "w3s7",
+              "title": "下排词复习",
+              "game": "appleCatch",
+              "content": {
+                "wordSet": {
+                  "id": "bottomShort",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 308,
+          "index": 8,
+          "x": 0.39,
+          "y": 0.28,
+          "title": "下排复习",
+          "requires": [
+            307
+          ],
+          "lessons": [
+            {
+              "id": "w3s8",
+              "title": "进阶词复习",
+              "game": "balloons",
+              "content": {
+                "wordSet": {
+                  "id": "bottomMix",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 309,
+          "index": 9,
+          "x": 0.19,
+          "y": 0.28,
+          "title": "海岸测验",
+          "requires": [
+            308
+          ],
+          "lessons": [
+            {
+              "id": "w3s9",
+              "title": "毕业测验",
+              "game": "plain",
+              "content": {
+                "wordSet": {
+                  "id": "bottomShort",
+                  "count": 15
+                }
+              }
+            }
+          ]
+        }
       ]
     },
     {
@@ -114,36 +711,226 @@
       "name": "词语之城",
       "subtitle": "全键盘 · 词汇与句子",
       "colorHex": "#AB47BC",
-      "goalDefaults": { "accuracy": 0.90, "cpm1": 20, "cpm2": 40, "cpmMax": 70 },
+      "goalDefaults": {
+        "accuracy": 0.9,
+        "cpm1": 20,
+        "cpm2": 40,
+        "cpmMax": 70
+      },
       "stages": [
-        { "id": 401, "index": 1, "x": 0.09, "y": 0.62, "title": "三字母常用词",
-          "requires": [309],
-          "lessons": [ { "id": "w4s1", "title": "高频短词", "game": "appleCatch", "content": { "wordSet": { "id": "commonBasic", "count": 12 } } } ] },
-        { "id": 402, "index": 2, "x": 0.29, "y": 0.62, "title": "进阶常用词",
-          "requires": [401],
-          "lessons": [ { "id": "w4s2", "title": "高频中词", "game": "sword", "content": { "wordSet": { "id": "commonMid", "count": 10 } } } ] },
-        { "id": 403, "index": 3, "x": 0.49, "y": 0.62, "title": "大写与 Shift",
-          "requires": [402],
-          "lessons": [ { "id": "w4s3", "title": "首字母大写", "game": "balloons", "content": { "wordSet": { "id": "shiftWords", "count": 12 } } } ] },
-        { "id": 404, "index": 4, "x": 0.69, "y": 0.62, "title": "全键盘流浪",
-          "requires": [403],
-          "lessons": [ { "id": "w4s4", "title": "混合词汇", "game": "appleCatch", "content": { "wordSet": { "id": "commonMid", "count": 12 } } } ] },
-        { "id": 405, "index": 5, "x": 0.89, "y": 0.62, "title": "句子马拉松 I",
-          "requires": [404],
-          "lessons": [ { "id": "w4s5", "title": "全字母句", "game": "plain", "content": { "wordSet": { "id": "sentences", "count": 6 } } } ] },
-        { "id": 406, "index": 6, "x": 0.79, "y": 0.28, "title": "句子马拉松 II",
-          "requires": [405],
-          "lessons": [ { "id": "w4s6", "title": "更长的旅程", "game": "plain", "content": { "wordSet": { "id": "sentences", "count": 8 } } } ] },
-        { "id": 407, "index": 7, "x": 0.59, "y": 0.28, "title": "极速挑战",
-          "requires": [406],
-          "lessons": [ { "id": "w4s7", "title": "速度词汇", "game": "balloons", "content": { "wordSet": { "id": "commonBasic", "count": 15 } } } ] },
-        { "id": 408, "index": 8, "x": 0.39, "y": 0.28, "title": "毕业复习",
-          "requires": [407],
-          "lessons": [ { "id": "w4s8", "title": "全部词表", "game": "sword", "content": { "wordSet": { "id": "commonMid", "count": 14 } } } ] },
-        { "id": 409, "index": 9, "x": 0.19, "y": 0.28, "title": "城市毕业考",
-          "requires": [408],
-          "goals": { "accuracy": 0.92, "cpm1": 25, "cpm2": 45, "cpmMax": 80 },
-          "lessons": [ { "id": "w4s9", "title": "最终测验", "game": "plain", "content": { "wordSet": { "id": "sentences", "count": 10 } } } ] }
+        {
+          "id": 401,
+          "index": 1,
+          "x": 0.09,
+          "y": 0.62,
+          "title": "三字母常用词",
+          "requires": [
+            309
+          ],
+          "lessons": [
+            {
+              "id": "w4s1",
+              "title": "高频短词",
+              "game": "appleCatch",
+              "content": {
+                "wordSet": {
+                  "id": "commonBasic",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 402,
+          "index": 2,
+          "x": 0.29,
+          "y": 0.62,
+          "title": "进阶常用词",
+          "requires": [
+            401
+          ],
+          "lessons": [
+            {
+              "id": "w4s2",
+              "title": "高频中词",
+              "game": "sword",
+              "content": {
+                "wordSet": {
+                  "id": "commonMid",
+                  "count": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 403,
+          "index": 3,
+          "x": 0.49,
+          "y": 0.62,
+          "title": "大写与 Shift",
+          "requires": [
+            402
+          ],
+          "lessons": [
+            {
+              "id": "w4s3",
+              "title": "首字母大写",
+              "game": "balloons",
+              "content": {
+                "wordSet": {
+                  "id": "shiftWords",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 404,
+          "index": 4,
+          "x": 0.69,
+          "y": 0.62,
+          "title": "全键盘流浪",
+          "requires": [
+            403
+          ],
+          "lessons": [
+            {
+              "id": "w4s4",
+              "title": "混合词汇",
+              "game": "appleCatch",
+              "content": {
+                "wordSet": {
+                  "id": "commonMid",
+                  "count": 12
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 405,
+          "index": 5,
+          "x": 0.89,
+          "y": 0.62,
+          "title": "句子马拉松 I",
+          "requires": [
+            404
+          ],
+          "lessons": [
+            {
+              "id": "w4s5",
+              "title": "全字母句",
+              "game": "plain",
+              "content": {
+                "wordSet": {
+                  "id": "sentences",
+                  "count": 6
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 406,
+          "index": 6,
+          "x": 0.79,
+          "y": 0.28,
+          "title": "句子马拉松 II",
+          "requires": [
+            405
+          ],
+          "lessons": [
+            {
+              "id": "w4s6",
+              "title": "更长的旅程",
+              "game": "plain",
+              "content": {
+                "wordSet": {
+                  "id": "sentences",
+                  "count": 8
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 407,
+          "index": 7,
+          "x": 0.59,
+          "y": 0.28,
+          "title": "极速挑战",
+          "requires": [
+            406
+          ],
+          "lessons": [
+            {
+              "id": "w4s7",
+              "title": "速度词汇",
+              "game": "balloons",
+              "content": {
+                "wordSet": {
+                  "id": "commonBasic",
+                  "count": 15
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 408,
+          "index": 8,
+          "x": 0.39,
+          "y": 0.28,
+          "title": "毕业复习",
+          "requires": [
+            407
+          ],
+          "lessons": [
+            {
+              "id": "w4s8",
+              "title": "全部词表",
+              "game": "sword",
+              "content": {
+                "wordSet": {
+                  "id": "commonMid",
+                  "count": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 409,
+          "index": 9,
+          "x": 0.19,
+          "y": 0.28,
+          "title": "城市毕业考",
+          "requires": [
+            408
+          ],
+          "goals": {
+            "accuracy": 0.92,
+            "cpm1": 25,
+            "cpm2": 45,
+            "cpmMax": 80
+          },
+          "lessons": [
+            {
+              "id": "w4s9",
+              "title": "最终测验",
+              "game": "plain",
+              "content": {
+                "wordSet": {
+                  "id": "sentences",
+                  "count": 10
+                }
+              }
+            }
+          ]
+        }
       ]
     }
   ]

@@ -300,9 +300,9 @@ def install_targets(out_dir: Path | None) -> list[Path]:
     读普通 App Support——两处存在就都写，保证哪种方式启动都能看到词书。"""
     if out_dir:
         return [out_dir]
-    targets = [Path.home() / "Library/Application Support/TypingLandMac/VocabPacks"]
-    container = (Path.home() / "Library/Containers/pro.toai.typing/Data/"
-                 "Library/Application Support/TypingLandMac/VocabPacks")
+    targets = [Path.home() / "Library/Application Support/TypeStarMac/VocabPacks"]
+    container = (Path.home() / "Library/Containers/pro.toai.typingstar/Data/"
+                 "Library/Application Support/TypeStarMac/VocabPacks")
     if container.parent.parent.parent.exists():        # 沙盒容器已生成过
         targets.append(container)
     return targets
@@ -316,7 +316,7 @@ def main():
     ap.add_argument("--out", type=Path, default=None,
                     help="输出目录（默认：普通 App Support + 沙盒容器各一份）")
     ap.add_argument("--cache", type=Path, default=None,
-                    help="下载缓存目录（默认 ~/Library/Caches/TypingLandVocab）")
+                    help="下载缓存目录（默认 ~/Library/Caches/TypeStarVocab）")
     ap.add_argument("--force", action="store_true", help="忽略缓存重新下载")
     args = ap.parse_args()
 
@@ -326,7 +326,7 @@ def main():
         ap.error(f"未知词书 key：{' '.join(bad)}（可选：{' '.join(BOOKS)}）")
 
     out_dirs = install_targets(args.out)
-    cache_dir = args.cache or (Path.home() / "Library/Caches/TypingLandVocab")
+    cache_dir = args.cache or (Path.home() / "Library/Caches/TypeStarVocab")
     cache_dir.mkdir(parents=True, exist_ok=True)
     for d in out_dirs:
         d.mkdir(parents=True, exist_ok=True)

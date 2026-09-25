@@ -68,10 +68,11 @@ struct TrainingLauncherView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("想练什么？")
-                                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                                .font(.system(size: 23, weight: .semibold))
+                                .tracking(-0.4)
                                 .foregroundStyle(Duo.text)
                             Text("点一张卡片，直接开始")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 13))
                                 .foregroundStyle(Duo.dim)
                         }
                         VStack(spacing: 14) {
@@ -89,7 +90,7 @@ struct TrainingLauncherView: View {
                     .frame(minHeight: geo.size.height, alignment: .center)
                 }
             }
-            .background(Duo.bg)
+            .background(CourseStyle.canvas)
             .onChange(of: appModel.tabResetTick["training"]) { _, _ in
                 path.removeAll()
             }
@@ -108,11 +109,11 @@ struct TrainingLauncherView: View {
         .onAppear { recomputeWeakPlan() }
         .onChange(of: appModel.current?.id) { _, _ in recomputeWeakPlan() }
         #if DEBUG
-        // 诊断钩子：TYPINGLAND_DIAG_PUSH=training 直达「键位练习」练习场
+        // 诊断钩子：TYPESTAR_DIAG_PUSH=training 直达「键位练习」练习场
         // （无头截图验证练习场布局，与 WorldMapView / StatsView 的 push 钩子同款；
         // 需配合 MainView 的同名钩子先落到本 Tab）
         .task {
-            guard ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] == "training",
+            guard ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] == "training",
                   let plan = makePlan(for: .keys) else { return }
             path.append(.practice(plan, recordMode(for: .keys)))
         }
@@ -134,21 +135,21 @@ struct TrainingLauncherView: View {
                 }
             } label: {
                 HStack(spacing: 14) {
+                    // 图标瓦片：主题色淡染底 + 彩色图标（替代实心 3D 色块）
                     ZStack {
                         RoundedRectangle(cornerRadius: 12)
-                            .fill(ready ? palette.color : Duo.locked)
+                            .fill(ready ? palette.color.opacity(0.12) : Color.black.opacity(0.035))
                             .frame(width: 46, height: 46)
-                            .shadow(color: ready ? palette.edge : Duo.lockedEdge, radius: 0, x: 0, y: 3)
                         Image(systemName: kind.icon)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(ready ? .white : Duo.lockedIcon)
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(ready ? palette.color : Duo.lockedIcon)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(kind.title)
-                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Duo.text)
                         Text(kind.subtitle)
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .font(.system(size: 12))
                             .foregroundStyle(Duo.dim)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -157,22 +158,19 @@ struct TrainingLauncherView: View {
                     Spacer()
                     ZStack {
                         Circle()
-                            .fill(ready ? palette.color : Duo.locked)
-                            .frame(width: 40, height: 40)
-                            .shadow(color: ready ? palette.edge : Duo.lockedEdge, radius: 0, x: 0, y: 3)
+                            .fill(ready ? palette.color : Color.black.opacity(0.05))
+                            .frame(width: 38, height: 38)
+                            .shadow(color: ready ? palette.color.opacity(0.28) : .black.opacity(0),
+                                    radius: 6, x: 0, y: 2)
                         Image(systemName: ready ? "play.fill" : "lock.fill")
-                            .font(.system(size: 14, weight: .heavy))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(ready ? .white : Duo.lockedIcon)
                     }
                 }
                 .padding(16)
                 .frame(minHeight: 96)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(ready ? palette.color.opacity(0.55) : Duo.border, lineWidth: 2)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 16))
+                .courseCard()
+                .contentShape(RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(CardPressStyle())
             .disabled(!ready)
@@ -186,25 +184,24 @@ struct TrainingLauncherView: View {
         HStack(spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(palette.color)
+                    .fill(palette.color.opacity(0.12))
                     .frame(width: 46, height: 46)
-                    .shadow(color: palette.edge, radius: 0, x: 0, y: 3)
                 Image(systemName: Kind.benchmark.icon)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(palette.color)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(Kind.benchmark.title)
-                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Duo.text)
                 Text(Kind.benchmark.subtitle)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(size: 12))
                     .foregroundStyle(Duo.dim)
                     .lineLimit(2)
 
                 HStack(spacing: 6) {
                     Text("测试时长:")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 11))
                         .foregroundStyle(Duo.dim)
                     ForEach([60, 180, 300], id: \.self) { seconds in
                         let selected = benchmarkDuration == seconds
@@ -212,12 +209,12 @@ struct TrainingLauncherView: View {
                             benchmarkDuration = seconds
                         } label: {
                             Text("\(seconds / 60) 分钟")
-                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(selected ? .white : Duo.text)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 3.5)
                                 .background(
-                                    Capsule().fill(selected ? palette.color : Duo.border.opacity(0.4))
+                                    Capsule().fill(selected ? palette.color : Color.black.opacity(0.05))
                                 )
                         }
                         .buttonStyle(.plain)
@@ -234,17 +231,17 @@ struct TrainingLauncherView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 13, weight: .heavy))
+                        .font(.system(size: 11, weight: .semibold))
                     Text("开始测速")
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold))
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
                 .background(
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: 11)
                         .fill(palette.color)
-                        .shadow(color: palette.edge, radius: 0, x: 0, y: 3)
+                        .shadow(color: palette.color.opacity(0.28), radius: 6, x: 0, y: 2)
                 )
             }
             .buttonStyle(CardPressStyle())
@@ -252,11 +249,7 @@ struct TrainingLauncherView: View {
         }
         .padding(16)
         .frame(minHeight: 96)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(palette.color.opacity(0.55), lineWidth: 2)
-        )
+        .courseCard()
     }
 
     /// 卡片上的实时状态：不用点就能看出这意图现在能不能练、练什么
@@ -281,11 +274,11 @@ struct TrainingLauncherView: View {
 
     private func chip(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .heavy, design: .rounded))
+            .font(.system(size: 10, weight: .medium))
             .foregroundStyle(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Capsule().fill(color.opacity(0.12)))
+            .background(Capsule().fill(color.opacity(0.10)))
             .padding(.top, 3)
     }
 

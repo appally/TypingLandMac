@@ -4,12 +4,12 @@ import TypeStarCore
 /// 根视图：无活跃档案 → 档案选择；否则主界面
 struct AppRoot: View {
     @Environment(AppModel.self) private var appModel
-    /// 诊断钩子：TYPINGLAND_DIAG_PROFILE=1 强制落在档案选择页（吉祥物等视觉回归截图用）
+    /// 诊断钩子：TYPESTAR_DIAG_PROFILE=1 强制落在档案选择页（吉祥物等视觉回归截图用）
     @State private var showingProfileSelect = AppRoot.startsOnProfileSelect
 
     private static var startsOnProfileSelect: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PROFILE"] == "1"
+        ProcessInfo.processInfo.environment[AppDiagnostics.diagProfile] == "1"
         #else
         false
         #endif
@@ -30,29 +30,29 @@ struct AppRoot: View {
         .overlay(alignment: .top) { noticeBanners }
         .frame(minWidth: 1180, minHeight: 780)
         #if DEBUG
-        // 诊断钩子：TYPINGLAND_DIAG=1 启动时 2 秒后自截窗口到 /tmp/typingland_self.png，
-        // 4 秒后再截一张到 /tmp/typingland_self2.png（世界地图此时已滚到底部，
-        // 用于验证外部词汇包世界）；10 秒第三拍配合 TYPINGLAND_DIAG_AUTOPLAY
+        // 诊断钩子：TYPESTAR_DIAG=1 启动时 2 秒后自截窗口到 /tmp/typestar_self.png，
+        // 4 秒后再截一张到 /tmp/typestar_self2.png（世界地图此时已滚到底部，
+        // 用于验证外部词汇包世界）；10 秒第三拍配合 TYPESTAR_DIAG_AUTOPLAY
         // 截到结算层，14 秒第四拍截到「下一关」直达换关后的新练习场。
         // 应用截自己的窗口不需要屏幕录制权限。
         // release 不参与编译：纯诊断用，也避免审核误会。
         .task {
-            guard ProcessInfo.processInfo.environment["TYPINGLAND_DIAG"] == "1" else { return }
+            guard ProcessInfo.processInfo.environment[AppDiagnostics.diag] == "1" else { return }
             Self.diagLog("课程世界: \(appModel.curriculum.worlds.map { "\($0.id).\($0.name)" }.joined(separator: " "))")
             try? await Task.sleep(for: .seconds(2))
             Self.captureSelf()
             try? await Task.sleep(for: .seconds(2))
-            Self.captureSelf(to: "/tmp/typingland_self2.png")
+            Self.captureSelf(to: "/tmp/typestar_self2.png")
             try? await Task.sleep(for: .seconds(6))
-            Self.captureSelf(to: "/tmp/typingland_self3.png")
+            Self.captureSelf(to: "/tmp/typestar_self3.png")
             try? await Task.sleep(for: .seconds(4))
-            Self.captureSelf(to: "/tmp/typingland_self4.png")
+            Self.captureSelf(to: "/tmp/typestar_self4.png")
         }
         #endif
     }
 
 #if DEBUG
-    static func captureSelf(to path: String = "/tmp/typingland_self.png") {
+    static func captureSelf(to path: String = "/tmp/typestar_self.png") {
         // 离屏渲染内容视图（CGWindowListCreateImage 已在 macOS 14 废弃）；
         // 自窗口截屏同样不需要屏幕录制权限。
         // cacheDisplay 只渲染单个 contentView，sheet 挂在独立窗口上：

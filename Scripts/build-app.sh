@@ -11,13 +11,13 @@
 #     devid  Developer ID 直接分发。universal + Hardened Runtime + 公证票据装订；
 #            不加沙盒（外部词汇包依赖 ~/Library/Application Support）
 #     mas    Mac App Store。universal + App Sandbox entitlements + provisionprofile；
-#            需先在开发者后台注册显式 App ID（pro.toai.typing）并生成 Mac Distribution 描述文件
+#            需先在开发者后台注册显式 App ID（pro.toai.typingstar）并生成 Mac Distribution 描述文件
 #
 # 可选环境变量：
 #   VERSION=1.0.0            覆盖 CFBundleShortVersionString
 #   BUILD=42                 覆盖 CFBundleVersion（MAS 每次上传必须递增）
 #   PROVISION_PROFILE=path   mas 模式描述文件（默认自动找 Support/ 或 build/ 下唯一 .provisionprofile）
-#   NOTARY_PROFILE=name      devid 模式公证用的 keychain profile（如 README 的 TYPINGLAND_NOTARY）
+#   NOTARY_PROFILE=name      devid 模式公证用的 keychain profile（如 README 的 TYPESTAR_NOTARY）
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -68,13 +68,27 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$PRODUCT_DIR/TypeStar" "$APP/Contents/MacOS/TypeStar"
 
-# SwiftPM 资源包（键盘布局 / 课程 JSON）——命名规则：<包名>_<模块名>.bundle
+# SwiftPM 资源包（键盘布局 / 课程 JSON / 内置词书）——命名规则：<包名>_<模块名>.bundle
 RESOURCE_BUNDLE="$(ls -d "$PRODUCT_DIR"/*_TypeStarCore.bundle 2>/dev/null | head -1 || true)"
 if [ -n "$RESOURCE_BUNDLE" ]; then
     cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
+    # SPM 按包标识（= 仓库目录名）生成资源包的内部 Bundle ID，会残留旧名；
+    # 打包时改写为正式标识（仅影响该内部 bundle 的元数据，运行时按路径查找不受影响）
+    plutil -replace CFBundleIdentifier -string "pro.toai.typingstar.TypeStarCore.resources" \
+        "$APP/Contents/Resources/$(basename "$RESOURCE_BUNDLE")/Contents/Info.plist"
 else
     echo "!! 未找到 SPM 资源包，App 将在启动时崩溃" >&2
     exit 1
+fi
+
+# App 层资源包（cosmos-bg 星空插画等，Bundle.module 读取）——缺失不致命，视觉自动回退
+APP_RESOURCE_BUNDLE="$(ls -d "$PRODUCT_DIR"/*_TypeStar.bundle 2>/dev/null | head -1 || true)"
+if [ -n "$APP_RESOURCE_BUNDLE" ]; then
+    cp -R "$APP_RESOURCE_BUNDLE" "$APP/Contents/Resources/"
+    plutil -replace CFBundleIdentifier -string "pro.toai.typingstar.TypeStar.resources" \
+        "$APP/Contents/Resources/$(basename "$APP_RESOURCE_BUNDLE")/Contents/Info.plist"
+else
+    echo "!! 未找到 TypeStar 资源包（星空插画将回退程序化渲染）" >&2
 fi
 
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
@@ -112,7 +126,7 @@ if [ "$MODE" = "mas" ]; then
     fi
     if [ -z "$PROFILE_PATH" ]; then
         echo "!! mas 模式需要 Mac Distribution 描述文件：放到 Support/ 或 build/，" \
-             "或 PROVISION_PROFILE=path 指定（后台需注册显式 App ID pro.toai.typing）" >&2
+             "或 PROVISION_PROFILE=path 指定（后台需注册显式 App ID pro.toai.typingstar）" >&2
         exit 1
     fi
     cp "$PROFILE_PATH" "$APP/Contents/embedded.provisionprofile"

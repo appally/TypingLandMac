@@ -1,14 +1,19 @@
 # 打字星球 TypeStar for macOS — 分发指南
 
-从 Android 版 Typing Land（Unity IL2CPP）重建的原生 Mac 打字教学游戏。
+「边打字边背单词」的双引擎学习工具：儿童指法闯关主线 + 词书馆（看词打字 /
+看义拼词 / 离线听写 / 真题例句）+ 掌握度模型与弱点特训，全离线、无账号、无追踪。
 技术栈：SwiftUI + SpriteKit，macOS 14+。
 
-> **品牌名（2026-09 由 Typing Land 更名）**：中文「打字星球」，英文 **TypeStar**。
-> 工程标识（SPM/XcodeGen 产品与目标名、可执行名、bundle 文件名 `TypeStar.app`）已同步改为
-> TypeStar；以下**数据兼容标识保持不变**，以保住用户存档、设置与签名分发配置：
-> Bundle ID `pro.toai.typing`、存档目录 `TypingLandMac`、缓存目录 `TypingLandVocab`、
-> UserDefaults 键前缀 `TypingLand.*`、隐私清单 Info.plist 键 `TypeStarPrivacyPolicyURL`、
-> 诊断环境变量 `TYPINGLAND_*`。
+> **2026-09 彻底去旧品牌化（App Store 4.3(a) 整改）**：应用标识与用户数据标识
+> 全面启用新名——Bundle ID `pro.toai.typingstar`（换新 ASC 记录，旧记录删除）、
+> 存档目录 `TypeStarMac`（旧 `TypingLandMac` 首启自动整体搬迁，含 VocabPacks）、
+> 下载缓存 `TypeStarVocab`、UserDefaults 键前缀 `TypeStar.*`（旧键首读自动迁移并删除）、
+> 诊断环境变量 `TYPESTAR_*`、导出文件 `typestar-archive.json` / `typestar-history.csv`。
+> 迁移实现：`ProgressStore.migratedStoreDirectory(in:)` + `AppPreferences`（单一来源）。
+> 内置原创词书（`Scripts/make-native-pack.py` → `Sources/TypeStarCore/BuiltinPacks/`，
+> 共 2000+ 词，释义/音标/例句均为原创）与古诗词书（`Scripts/make-poem-pack.py` →
+> `builtin_poems.json`，47 首公有领域名篇，打拼音上汉字）让首启书架即为满的，
+> 审核环境开箱可玩。
 > 注意：`Scripts/capture-game.sh` 靠窗口标题判断推入状态，主界面标题为「打字星球」。
 
 ## 快速开始（开发）
@@ -16,7 +21,7 @@
 **本项目没有 .xcodeproj——它是 Swift Package，入口是 `Package.swift`。**
 
 ```bash
-cd TypingLandMac
+cd TypingLand   # 仓库目录名不变；产物名已是 TypeStar
 swift run TypeStar              # 开发运行（包内有多个 executable，必须指名）
 swift run TypeStarCoreSpec      # 核心逻辑测试（24 用例）
 bash Scripts/build-app.sh       # 组装 build/TypeStar.app（release + adhoc 签名）
@@ -36,8 +41,8 @@ bash Scripts/build-app.sh       # 组装 build/TypeStar.app（release + adhoc �
 - **`NSGraphicsContext(bitmapImageRep:)` 是标准左下原点坐标系（非翻转）**：
   旧 `make-icon.swift` 注释声称“翻转坐标系（左上原点）”是错的——对称图案画反了也看不出来。
   现脚本开头用 `translate+scale` 统一翻成屏幕直觉坐标（y 向下），后续程序化绘制脚本请沿用该约定。
-- 诊断技巧：`TYPINGLAND_DIAG=1` 启动会在 2 秒后自截窗口到 `/tmp/typingland_self.png`，
-  4 秒后再截一张 `/tmp/typingland_self2.png`（世界地图此时已滚到最后一个世界，
+- 诊断技巧：`TYPESTAR_DIAG=1` 启动会在 2 秒后自截窗口到 `/tmp/typestar_self.png`，
+  4 秒后再截一张 `/tmp/typestar_self2.png`（世界地图此时已滚到最后一个世界，
   用于验证外部词汇包）；课程加载摘要走 stderr（nohup 重定向下 print 会丢日志）。
   （应用截自己的窗口不需要屏幕录制权限），用于无人工介入的渲染验证。
 
@@ -76,9 +81,9 @@ python3 Scripts/make-vocab-pack.py --book cet43 gre3   # 指定书（key 见脚�
 ```
 
 - 词包输出到词库目录，每书一个 `.json`；损坏/冲突/引用悬空一律整包跳过，绝不影响启动。
-  脚本默认**双写**两处：普通 `~/Library/Application Support/TypingLandMac/VocabPacks/`
+  脚本默认**双写**两处：普通 `~/Library/Application Support/TypeStarMac/VocabPacks/`
   （swift run / adhoc 非沙盒构建读这里）+ 沙盒容器
-  `~/Library/Containers/pro.toai.typing/Data/Library/Application Support/TypingLandMac/VocabPacks/`
+  `~/Library/Containers/pro.toai.typingstar/Data/Library/Application Support/TypeStarMac/VocabPacks/`
   （Xcode / MAS 沙盒构建读这里——沙盒会把 App Support 访问重定向进容器）。
   设置 →「词库」可查看、导入、移除词包（应用内导入即时生效，MAS 沙盒版也走
   这条 NSOpenPanel 路径）
@@ -124,9 +129,9 @@ python3 Scripts/make-vocab-pack.py --book cet43 gre3   # 指定书（key 见脚�
 bash Scripts/build-app.sh release devid          # 签名 + universal
 
 # 公证（首次先存 keychain profile；注意证书在 WTG6UTV87R 团队，别用错 team-id）
-xcrun notarytool store-credentials TYPINGLAND_NOTARY --apple-id 你的AppleID \
+xcrun notarytool store-credentials TYPESTAR_NOTARY --apple-id 你的AppleID \
     --team-id WTG6UTV87R --password App专用密码
-NOTARY_PROFILE=TYPINGLAND_NOTARY bash Scripts/build-app.sh release devid
+NOTARY_PROFILE=TYPESTAR_NOTARY bash Scripts/build-app.sh release devid
 ```
 
 ## 分发路径 B：Mac App Store
@@ -136,7 +141,7 @@ NOTARY_PROFILE=TYPINGLAND_NOTARY bash Scripts/build-app.sh release devid
 
 1. **Apple Distribution 证书**（当前 Keychain 只有 Apple Development + Developer ID），
    需在证书页为 App Store 分发创建/下载
-2. **Mac Distribution 描述文件**：后台注册显式 App ID `pro.toai.typing`
+2. **Mac Distribution 描述文件**：后台注册显式 App ID `pro.toai.typingstar`
    （App Sandbox 勾选），生成描述文件放到 `Support/`，然后
    `bash Scripts/build-app.sh release mas`；上传用 Transporter 或
    `xcrun altool --upload-app`
@@ -182,7 +187,7 @@ Xcode 发布步骤：
 ## 目录结构
 
 ```
-TypingLandMac/
+TypingLand/（仓库目录）
 ├── Package.swift
 ├── Scripts/
 │   ├── make-icon.swift       # 程序化绘制应用图标（AppKit → PNG）
@@ -218,6 +223,34 @@ TypingLandMac/
       离线朗读）；生词本（逐词错误加权统计 + 一键复习）；设置页词库管理
       （导入/移除即时生效）；生成式书封（程序化绘制，不用真实教材封面照片）；
       make-vocab-pack.py 全目录词书管线（raw 断流自动重试 + jsDelivr 镜像回退）
+- [x] **P5 开源价值注入 · 第一批**（2026-09，调研全文见
+      docs/open-source-value-research.md）：
+      ① 古诗词 47 → 352 首：`fetch-tang300.py` 抓 chinese-poetry（MIT）唐诗三百首
+      → OpenCC 繁转简 → 校勘注清洗（一作/通：三种形态）→ 断句 → `make-poem-pack.py`
+      词组级注音 + 100+ 条多音字短语纠错表（按字映射，杜绝偏移错位）+ CHAR_POLICY
+      （长→cháng）+ 教材口径（石径斜 xié、还分 huán/hái）；前 47 首字节级回归，
+      老用户进度零迁移；② 听写朗读自动挑系统最优英语音色 + 设置页增强音色下载
+      引导（WordSpeaker）；③ 看义打词/听写近义 scaffold（SynonymIndex，
+      NLEmbedding 系统词向量，距离阈值 ≤0.92 + 同根过滤）；④ 修复顶栏词数计数/
+      进度条整局冻结（引擎非 @Observable、缺 version 观察依赖）；⑤ 词书馆章节
+      列表 LazyVStack（352 关不卡开书）；诊断钩子 TYPESTAR_DIAG_BOOK_ID 指定书
+- [x] **P6 FSRS 间隔复习**（2026-09，第二批头号项）：
+      ① `TypeStarCore/FSRS.swift`——FSRS-6 调度器纯 Swift 移植（逐式对齐
+      open-spaced-repetition/py-fsrs，MIT；官方预训练 21 权重开箱即用、长期调度变体、
+      确定性无 fuzz），黄金值单测逐位对齐官方实现；② 档案新增 `vocabFSRS`
+      词级记忆状态（旧存档缺字段解码为空表，零迁移）；③ 生词本升级：
+      复习队列 = FSRS 到期词按可提取性升序（最濒危先复习）+ 无状态老生词按
+      加权错分兜底（复习一次即入 FSRS 轨道）；词书局结束按词入账（全对 good /
+      错 1 键 hard / 错 2+ again），复习局本身就是调度反馈闭环；④ Tab 角标与
+      「复习 N 词」改用复习队列；⑤ 顺手修复 seedDemoData 被 sync() 单向覆盖、
+      种子数据从未生效的既有 bug
+- [x] **P7 词频科学分级**（2026-09，第二批）：
+      ① `Scripts/make-wordfreq-resource.py` 导出 wordfreq 英文 Zipf top-12k
+      （171 KB，CC BY-SA 4.0）为 Core 资源；② `WordFrequency.swift` 运行时
+      词频层级（核心高频 top3000 / 高频常用 top8000 / 低频扩展）；③ 三本内置书
+      List 按词频降序重排——最高频的词先进 List 1（小学 List 1: and/a/in/I/for…），
+      书籍副标题加「按词频分级」；④ 练习页看义打词/听写提示区新增词频层级胶囊；
+      ⑤ 《小学核心词汇》分类标签初中→小学（BookshelfView 新增 primary 映射）
 - [x] **P3 打字科学**（借鉴 type.review，MIT）：双字转移计时（引擎采集 + 存档持久化，
       40ms–12s 异常值过滤）；键位掌握度模型（按局 EMA + 历史最佳双轴，置信度 = 目标/实际）；
       键盘热力图着色 + 成长页手指均速；弱点特训模式（.adaptive，从练过的键出发重点打最弱键）；
@@ -248,6 +281,10 @@ cd website && python3 -m http.server 8741   # 预览 http://127.0.0.1:8741
 ## 版权注意
 
 本仓库为全新实现：代码、词表、键盘数据、图标、音效均为原创或程序生成。
+`Sources/TypeStarCore/WordFrequency/wordfreq_top12k.json` 为 wordfreq 项目
+（github.com/rspeer/wordfreq）英文词频数据的衍生词表（仅词→Zipf 数值），
+数据 CC BY-SA 4.0、随应用分发即视为署名，本衍生数据同样以 CC BY-SA 4.0 共享；
+NGSL（Browne, Culligan & Phillips，CC BY-SA 4.0）仅用于构建期覆盖率统计，不随应用分发。
 不得将 Android APK 中提取的美术/音频/数据文件加入本仓库发布。
 同理，`import-vocab.py` / `make-vocab-pack.py` 生成的词书数据（第三方“不背单词”
 词书导出，其中词书内容版权归原出版方）只落在 App Support 供私人学习使用，

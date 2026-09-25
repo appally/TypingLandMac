@@ -29,10 +29,10 @@ launch_diag() {
   # 命令替换要等 App 退出才返回（等于永远卡住）。直接在主 shell 启动，用 $! 取 PID。
   cp ".build/debug/TypeStar" "/tmp/TypeStarDiag"
   cp -R ".build/debug/TypeStarMac_TypeStarCore.bundle" /tmp/
-  TYPINGLAND_DIAG_PUSH=practice \
-TYPINGLAND_DIAG_GAME="$GAME" \
-TYPINGLAND_DIAG_AUTOPLAY=fast \
-TYPINGLAND_DIAG_WINDOW=1280x860 \
+  TYPESTAR_DIAG_PUSH=practice \
+TYPESTAR_DIAG_GAME="$GAME" \
+TYPESTAR_DIAG_AUTOPLAY=fast \
+TYPESTAR_DIAG_WINDOW=1280x860 \
   /tmp/TypeStarDiag >/tmp/typestar-diag.log 2>&1 &
 }
 

@@ -44,24 +44,13 @@ struct ProfileSelectView: View {
                     Button {
                         onDone()
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 12, weight: .heavy))
+                                .font(.system(size: 11, weight: .semibold))
                             Text("返回主页")
-                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .font(.system(size: 13, weight: .medium))
                         }
                         .foregroundStyle(Duo.dim)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Duo.snow)
-                                .shadow(color: Duo.border, radius: 0, x: 0, y: 2)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(Duo.border, lineWidth: 1.5)
-                        )
                     }
                     .buttonStyle(.plain)
                     .help("返回当前档案 (Esc)")
@@ -81,10 +70,11 @@ struct ProfileSelectView: View {
                     StarMascotView(expression: .happy, wobble: true)
                         .frame(width: 88, height: 88)
                     Text("打字星球")
-                        .font(.system(size: 40, weight: .heavy, design: .rounded))
+                        .font(.system(size: 36, weight: .semibold))
+                        .tracking(-0.6)
                         .foregroundStyle(Duo.green)
                     Text(appModel.profiles.isEmpty ? "创建一个玩家档案，开始练习吧！" : "选择你的玩家档案")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(size: 14))
                         .foregroundStyle(Duo.dim)
                 }
 
@@ -110,7 +100,7 @@ struct ProfileSelectView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Duo.bg.ignoresSafeArea())
+        .background { SkyGradientBackground() }
         .sheet(isPresented: $addingProfile) {
             newNameSheet
         }
@@ -169,54 +159,54 @@ struct ProfileSelectView: View {
                 ZStack {
                     Circle()
                         .fill(avatar.color)
-                        .frame(width: 66, height: 66)
-                        .shadow(color: avatar.edge, radius: 0, x: 0, y: 4)
-                    Circle().strokeBorder(.white, lineWidth: 4).frame(width: 66, height: 66)
+                        .frame(width: 64, height: 64)
+                        .shadow(color: avatar.color.opacity(0.32), radius: 12, x: 0, y: 4)
                     Text(String(profile.name.prefix(1)).uppercased())
-                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .font(.system(size: 27, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 Text(profile.name)
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Duo.text)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text("LV \(level)")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Duo.text)
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(Duo.yellow))
+                        .background(Capsule().fill(Duo.yellow.opacity(0.85)))
                     Text("★ \(starTotal)")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
                         .foregroundStyle(Duo.text)
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(Duo.border))
+                        .background(Capsule().fill(Color.black.opacity(0.05)))
                 }
 
                 Button("进入") {
                     appModel.select(profile.id)
                     onDone()
                 }
-                .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                .buttonStyle(DuoButtonStyle())
                 .padding(.top, 4)
 
                 HStack(spacing: 14) {
                     Button("重命名", action: onRename)
                         .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Duo.blue)
                     Text("·").foregroundStyle(Duo.border)
                     Button("删除", action: onDelete)
                         .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Duo.red)
                 }
             }
             .padding(20)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-            .overlay(RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(hovered ? Duo.green.opacity(0.55) : Duo.border, lineWidth: 2))
+            .shadow(color: .black.opacity(hovered ? 0.09 : 0.045),
+                    radius: hovered ? 16 : 11, x: 0, y: hovered ? 6 : 3)
             .offset(y: hovered ? -2 : 0)
             .animation(.spring(response: 0.2, dampingFraction: 0.7), value: hovered)
             .onHover { hovered = $0 }
@@ -231,18 +221,18 @@ struct ProfileSelectView: View {
         } label: {
             VStack(spacing: 10) {
                 Image(systemName: "plus")
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 26, weight: .medium))
                     .foregroundStyle(Duo.lockedIcon)
-                Text("新玩家".uppercased())
-                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                Text("新玩家")
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Duo.lockedIcon)
             }
             .padding(20)
             .frame(maxWidth: .infinity, minHeight: 220)
             .background(
                 RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [7]))
-                    .foregroundStyle(Duo.border)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [7]))
+                    .foregroundStyle(CourseStyle.hairline)
             )
         }
         .buttonStyle(.plain)
@@ -255,32 +245,68 @@ struct ProfileSelectView: View {
                   text: $newName, confirmTitle: "创建", onConfirm: confirmAdd) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("这个档案主要想做什么？")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Duo.dim)
                     .textCase(.uppercase)
-                HStack(spacing: 8) {
+                VStack(spacing: 6) {
                     ForEach(LearningGoal.allCases, id: \.self) { goal in
-                        Button {
-                            newGoal = goal
-                        } label: {
-                            Text(goal.displayName)
-                                .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                .foregroundStyle(newGoal == goal ? .white : Duo.dim)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
-                                .background(
-                                    Capsule().fill(newGoal == goal ? Duo.green : Duo.snow)
-                                )
-                                .overlay(Capsule().strokeBorder(
-                                    newGoal == goal ? Duo.green : Duo.border, lineWidth: 2))
-                        }
-                        .buttonStyle(.plain)
+                        goalCard(goal)
                     }
                 }
-                Text("决定启动落点页；「学打字」档案的报告页需家长门。之后可在设置里修改")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                Text("一台 Mac 全家共用，档案各自独立；学习目标决定启动落点，之后可在设置里修改。「学打字」档案的报告页设有家长门")
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Duo.dim)
             }
+        }
+    }
+
+    /// 学习目标三选一意图卡（图标 + 名称 + 一句话定位），选中态彩色描边
+    private func goalCard(_ goal: LearningGoal) -> some View {
+        let spec = goalSpec(goal)
+        let selected = newGoal == goal
+        return Button {
+            newGoal = goal
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: spec.icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(spec.color)
+                    .frame(width: 30, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(spec.color.opacity(0.12)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(goal.displayName)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Duo.text)
+                    Text(spec.subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(Duo.dim)
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(spec.color)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 12)
+                .fill(selected ? spec.color.opacity(0.08) : Duo.snow))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(
+                selected ? spec.color.opacity(0.4) : CourseStyle.hairline,
+                lineWidth: selected ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func goalSpec(_ goal: LearningGoal) -> (icon: String, color: Color, subtitle: String) {
+        switch goal {
+        case .typing:
+            return ("keyboard", Duo.green, "闯关学指法，从基准键到全键盘")
+        case .vocab:
+            return ("text.book.closed.fill", Duo.blue, "内置词书开箱即打，看词、听写、例句四种练法")
+        case .speed:
+            return ("speedometer", Duo.orange, "基准测试 + 弱点特训，专治慢键")
         }
     }
 
@@ -290,7 +316,7 @@ struct ProfileSelectView: View {
                            onConfirm: @escaping () -> Void,
                            @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
         VStack(spacing: 18) {
-            Text(title).font(.system(size: 20, weight: .heavy, design: .rounded))
+            Text(title).font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(Duo.text)
             TextField(placeholder, text: text)
                 .textFieldStyle(.roundedBorder)
@@ -302,12 +328,12 @@ struct ProfileSelectView: View {
                 .frame(width: 260)
             Button("取消", role: .cancel) { addingProfile = false; renamingProfile = nil }
                 .buttonStyle(.plain)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Duo.dim)
         }
         .padding(30)
         .frame(width: 400)
-        .background(Duo.bg)
+        .background(Duo.snow)
         .onAppear { text.wrappedValue = initial }
     }
 

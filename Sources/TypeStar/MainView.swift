@@ -6,7 +6,7 @@ struct MainView: View {
     @Environment(AppModel.self) private var appModel
     let onSwitchProfile: () -> Void
 
-    /// Tab 用稳定英文 id 持久化（"TypingLand.lastTab"），显示名与 id 解耦；
+    /// Tab 用稳定英文 id 持久化（AppPreferences.lastTab），显示名与 id 解耦；
     /// 旧版直接存中文名，migrated(rawValue:) 做一次性迁移
     enum Tab: String, CaseIterable, Identifiable {
         case map = "map"
@@ -20,7 +20,7 @@ struct MainView: View {
             case .map: return "课程"
             case .training: return "指法训练"
             case .books: return "背单词"
-            case .stats: return "成长"
+            case .stats: return "小星"
             }
         }
 
@@ -55,7 +55,7 @@ struct MainView: View {
         }
     }
 
-    @State private var tab: Tab = Tab.migrated(rawValue: UserDefaults.standard.string(forKey: "TypingLand.lastTab")) ?? .map
+    @State private var tab: Tab = Tab.migrated(rawValue: AppPreferences.string(forKey: AppPreferences.lastTab)) ?? .map
     @State private var soundOn = SoundEngine.shared.isEnabled
     @State private var showSettings = false
     @State private var showProfileMenu = false
@@ -63,7 +63,6 @@ struct MainView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            Divider().overlay(Theme.card)
             Group {
                 switch tab {
                 case .map: WorldMapView()
@@ -74,38 +73,38 @@ struct MainView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Duo.bg.ignoresSafeArea())
+        .background(CourseStyle.canvas.ignoresSafeArea())
         // 记住上次停留的模块，下次启动直达
         .onChange(of: tab) { _, newValue in
-            UserDefaults.standard.set(newValue.rawValue, forKey: "TypingLand.lastTab")
+            AppPreferences.set(newValue.rawValue, forKey: AppPreferences.lastTab)
         }
         .onAppear {
             // 没有（或无法识别的）停留记录时，按当前档案的学习目标落点；
             // 切换档案同理——每位玩家回到自己的主页面
-            if Tab.migrated(rawValue: UserDefaults.standard.string(forKey: "TypingLand.lastTab")) == nil,
+            if Tab.migrated(rawValue: AppPreferences.string(forKey: AppPreferences.lastTab)) == nil,
                let goal = appModel.current?.learningGoal {
                 tab = Tab.defaultTab(for: goal)
             }
             #if DEBUG
-            // 诊断钩子：TYPINGLAND_DIAG_SETTINGS=1 启动即弹设置页（无头验证通用 tab 布局用）
-            if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_SETTINGS"] == "1" {
+            // 诊断钩子：TYPESTAR_DIAG_SETTINGS=1 启动即弹设置页（无头验证通用 tab 布局用）
+            if ProcessInfo.processInfo.environment[AppDiagnostics.diagSettings] == "1" {
                 showSettings = true
             }
-            // 诊断钩子：TYPINGLAND_DIAG_TAB=<map|training|books|stats> 直接落到目标 Tab 查看主界面
-            if let diagTab = ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_TAB"],
+            // 诊断钩子：TYPESTAR_DIAG_TAB=<map|training|books|stats> 直接落到目标 Tab 查看主界面
+            if let diagTab = ProcessInfo.processInfo.environment[AppDiagnostics.diagTab],
                let target = Tab(rawValue: diagTab) {
                 tab = target
             }
-            // 诊断钩子：TYPINGLAND_DIAG_PUSH=training 启动落到指法训练 Tab，
+            // 诊断钩子：TYPESTAR_DIAG_PUSH=training 启动落到指法训练 Tab，
             // 配合 TrainingLauncherView 的同名钩子直达练习场（无头截图用）
-            if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] == "training" {
+            if ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] == "training" {
                 tab = .training
             }
-            // stage/practice 的推入钩子在 WorldMapView 里：先切到地图页签，
+            // practice 的推入钩子在 WorldMapView 里：先切到地图页签，
             // 否则上次停留页签不是地图时（如背单词）钩子所在视图不在屏上，永远不触发；
             // vocab 的推入钩子在 BookshelfView 里，同理先切到背单词页签
-            if let push = ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] {
-                if push == "stage" || push == "practice" {
+            if let push = ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] {
+                if push == "practice" {
                     tab = .map
                 }
                 if push == "vocab" {
@@ -223,7 +222,7 @@ struct MainView: View {
             }
             .padding(4)
             .background(Capsule().fill(Duo.snow))
-            .overlay(Capsule().strokeBorder(Duo.border, lineWidth: 2))
+            .overlay(Capsule().strokeBorder(CourseStyle.hairline, lineWidth: 1))
 
             Spacer()
 
@@ -272,9 +271,10 @@ struct MainView: View {
             }
         }
             .padding(.horizontal, 24)
-        .padding(.vertical, 12)
-        .background(Duo.snow)
-        .overlay(alignment: .bottom) { Rectangle().fill(Duo.border).frame(height: 2) }
+            .padding(.vertical, 12)
+            .background(Duo.snow)
+            .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 2)
+            .zIndex(1)
     }
 
     /// 音效开关按钮：悬停浅灰圆底 + 指针手势
@@ -300,10 +300,10 @@ struct MainView: View {
         }
     }
 
-    /// 背单词 Tab 的待复习角标：生词本里的待复习词数（0 = 不显示）
+    /// 背单词 Tab 的待复习角标：FSRS 复习队列（到期词 + 生词，0 = 不显示）
     private var vocabReviewCount: Int {
         guard let profile = appModel.current else { return 0 }
-        return VocabNotebook.mistakes(profile: profile).count
+        return VocabNotebook.reviewCount(profile: profile)
     }
 
     private func tabShortcutKey(_ t: Tab) -> (key: KeyEquivalent, num: String) {
@@ -353,7 +353,7 @@ private struct TabPill: View {
                 Image(systemName: target.icon)
                     .font(.system(size: 12, weight: .bold))
                 Text(target.label)
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold))
                 if badge > 0 {
                     Text(badge > 99 ? "99+" : "\(badge)")
                         .font(.system(size: 10, weight: .heavy, design: .rounded))
@@ -368,8 +368,17 @@ private struct TabPill: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .background(
-                Capsule().fill(selected ? Duo.green : (hovered ? Duo.border.opacity(0.45) : Duo.snow))
+                ZStack {
+                    if selected {
+                        // 选中药丸 = 2.5D 小按键：顶面 + 3px 侧壁
+                        Capsule().fill(Star.aurora.darkened(0.30)).offset(y: 3)
+                        Capsule().fill(Star.aurora)
+                    } else {
+                        Capsule().fill(hovered ? Duo.border.opacity(0.45) : Duo.snow)
+                    }
+                }
             )
+            .animation(.spring(response: 0.16, dampingFraction: 0.75), value: tab)
         }
         .buttonStyle(.plain)
         .keyboardShortcut(shortcut.key, modifiers: .command)

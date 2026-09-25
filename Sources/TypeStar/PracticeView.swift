@@ -32,6 +32,8 @@ final class ArenaViewModel {
     /// 最近一次物理按键（供键盘闪烁反馈），version 用于驱动 SwiftUI onChange
     private(set) var lastPress: (key: KeyDef, correct: Bool)?
     private(set) var pressVersion = 0
+    /// 本局的严格模式容错档（重开一局沿用同一档）
+    let wrongTolerance: Int
 
     var onFinish: ((SessionResult) -> Void)?
     var onEvent: ((KeyResult, TypingEngine) -> Void)?
@@ -45,12 +47,18 @@ final class ArenaViewModel {
     private var benchmarkTask: Task<Void, Never>?
 
     init(plan: SessionPlan) {
-        let layoutName = UserDefaults.standard.string(forKey: "TypingLand.keyboardLayout") ?? "KeyboardUS"
+        let layoutName = AppPreferences.string(forKey: AppPreferences.keyboardLayout) ?? "KeyboardUS"
         layout = (try? KeyboardLayout.load(named: layoutName))
             ?? (try? KeyboardLayout.load(named: "KeyboardUS"))
             ?? KeyboardLayout(name: "Empty", rows: [])
         goals = plan.goals
-        engine = TypingEngine(units: plan.units, goals: plan.goals, mode: plan.mode)
+        // 严格课时的容错档来自练习设置（宽松课时天然全推进，档位无意义）
+        let tolerance = plan.mode == .blockOnError
+            ? (AppPreferences.int(forKey: AppPreferences.blockTolerance) ?? 0)
+            : 0
+        wrongTolerance = tolerance
+        engine = TypingEngine.make(units: plan.units, goals: plan.goals,
+                                   mode: plan.mode, wrongTolerance: tolerance)
         title = plan.title
         subtitle = plan.subtitle
         game = plan.game
@@ -66,7 +74,8 @@ final class ArenaViewModel {
     /// 重开一局（同一组单元、同一目标、同一验证模式）
     func restart() {
         benchmarkTask?.cancel()
-        engine = TypingEngine(units: engine.units, goals: goals, mode: mode)
+        engine = TypingEngine.make(units: engine.units, goals: goals, mode: mode,
+                                   wrongTolerance: wrongTolerance)
         combo = 0
         lastPress = nil
         wordMistakes = [:]
@@ -245,6 +254,8 @@ struct PracticeView: View {
     @FocusState private var focused: Bool
     @State private var showResult = false
     @State private var outcome: SessionOutcome?
+    /// 分享卡家长门（儿童档案卡上含档案名，与家长报告同一隐私口径）
+    @State private var showShareGate = false
     /// 已开打后退出需确认（误触 Esc 丢整局太伤）
     @State private var confirmExit = false
     #if DEBUG
@@ -254,6 +265,16 @@ struct PracticeView: View {
     @State private var gameScene: TypingGameScene?
     /// 跨局键位掌握度热力（进场时算一次；局中不重算，避免练习时热力图乱跳）
     @State private var masteryLevels: [Character: MasteryLevel] = [:]
+    /// 手型引导档位（auto = 熟练后自动收起；持久化在 AppPreferences）
+    @State private var handGuideSetting: HandGuideMode = .auto
+    /// 手型自动收起的提示气泡（>0 显示；每次触发 +1 重启计时）
+    @State private var handGuideToastTick = 0
+    /// 练习字号（持久化；介绍屏等专用界面不受影响）
+    @State private var fontScale: PracticeFontScale = .normal
+    /// 严格模式容错档（0=立即阻断 / 1=容错1键 / 2=容错2键；下一局生效）
+    @State private var blockTolerance = 0
+    /// 新键介绍课完成（跳过结算层，短暂庆祝后自动续下一课）
+    @State private var introCompleted = false
     /// 系统输入源切换监视（切回英文 → 提示条自动收起）
     @State private var imeMonitor = InputSourceMonitor.shared
 
@@ -268,9 +289,8 @@ struct PracticeView: View {
         _vm = State(initialValue: ArenaViewModel(plan: plan))
     }
 
-    var body: some View {
-        // 引擎是普通类不被 Observable 追踪：显式读版本号注册依赖，保证每键必刷
-        let _ = vm.version
+    /// 练习区主栈：左列（练习内容 + 键盘）+ 右列卡片，底部两条浮动提示
+    private var practiceStack: some View {
         VStack(spacing: 0) {
             header
             // 纵向可滚动兜底：内容超过一屏时滚动；比一屏矮时（大窗口常态）
@@ -280,7 +300,9 @@ struct PracticeView: View {
                     HStack(alignment: .top, spacing: 16) {
                         // 左列：练习区与虚拟键盘同宽，边缘对齐
                         VStack(alignment: .leading, spacing: 12) {
-                            if plan.game != .plain {
+                            if isKeyIntro {
+                                keyIntroArea
+                            } else if plan.game != .plain {
                                 gameArea
                             } else {
                                 typingArea
@@ -289,9 +311,14 @@ struct PracticeView: View {
                                          // 看义打词/听写不亮下一键提示，否则照着键盘"抄"词失去回忆价值
                                          expected: vm.drill.hidesKeyHint ? nil : vm.engine.expected,
                                          press: vm.lastPress.map { (key: $0.key, correct: $0.correct, version: vm.pressVersion) },
-                                         mastery: masteryLevels)
+                                         mastery: masteryLevels,
+                                         handGuide: handGuideResolved)
                         }
-                        StatsPanel(engine: vm.engine, goals: plan.goals)
+                        if isKeyIntro {
+                            keyIntroSideCard
+                        } else {
+                            StatsPanel(engine: vm.engine, goals: plan.goals)
+                        }
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 8)
@@ -315,8 +342,21 @@ struct PracticeView: View {
                         .padding(.bottom, 16)
                 }
             }
+            // 手型自动收起提示：与 IME 提示同锚位（二者不会同时出现）
+            .overlay(alignment: .bottom) {
+                handGuideToast
+                    .padding(.bottom, 16)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.85),
+                               value: handGuideToastTick > 0)
+            }
         }
-        .background(Theme.background.ignoresSafeArea())
+        
+    }
+
+    /// 背景、标题、焦点与进场装配 + 诊断/设置持久化 + 介绍课续课
+    private var chromeAndFocus: some View {
+        practiceStack
+.background(Theme.background.ignoresSafeArea())
         // 标题栏回显课时名：推入练习场后窗口标题不再是笼统的「打字星球」
         .navigationTitle(vm.subtitle)
         // 提示条出现/自动收起时平滑推挤下方内容，不做生硬的突现突消
@@ -327,63 +367,7 @@ struct PracticeView: View {
         // 失焦状态已有遮罩提示，关掉系统焦点光晕
         .focusEffectDisabled(true)
         .onAppear {
-            // 预热音频引擎：首键音效零延迟（AVAudioEngine 冷启动要创建 HAL 通道，
-            // 等第一次正确键才启动会让开局第一声迟到）
-            SoundEngine.shared.prepareForPlayback()
-            // 局部常量 + 弱捕获：闭包存回 vm.onFinish，强捕获会成环
-            // （vm→闭包→vm），每局泄漏一个 VM+SKScene 图；结算回调只会由 vm 自身触发，
-            // 此时弱引用必然存活
-            let model = vm
-            model.onFinish = { [weak model] session in
-                guard let model else { return }
-                // 诊断数据必须在 restart 前收集、成绩要立即落库，这两件事不等庆祝
-                let newOutcome = onSessionEnd(session, model.makeDiagnostics())
-                // 场景内庆祝（彩带+横幅）先播 0.7s 再弹结算——立刻弹会把庆祝冻在半空
-                //（sheet 弹出时场景被 isPaused）。期间用户可能 ⌘R 重开，引擎已不是
-                // 完成态，此时放弃弹结算
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(700))
-                    // 期间用户可能 ⌘R 重开，引擎已不是完成态，此时放弃弹结算
-                    guard model.engine.isFinished else { return }
-                    outcome = newOutcome
-                    showResult = true
-                }
-            }
-            masteryLevels = MasteryModel.masteryLevels(
-                records: appModel.current?.sessionHistory ?? [])
-            if plan.game != .plain, gameScene == nil, let scene = plan.game.makeScene() {
-                gameScene = scene
-                vm.onEvent = { result, engine in
-                    scene.handle(result: result, engine: engine)
-                }
-                scene.bootstrap(engine: vm.engine)
-            }
-            // 输入法预检：IME 会把首键吞进组字窗（onKeyPress 收不到事件），
-            // 等事后检测触发时孩子可能已经"打了几十键没反应"
-            if currentInputSourceIsChineseIME() {
-                vm.imeWarning = true
-            }
-            #if DEBUG
-            // 诊断钩子：TYPINGLAND_DIAG_IME=1 在无中文输入法的机器上也能强制显示
-            // 提示条（无头截图验证 toast 布局，与 AUTOPLAY/PUSH 钩子同款）；
-            // TYPINGLAND_DIAG_WINDOW=1600x980 可指定截图窗口尺寸
-            if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_IME"] == "1" {
-                vm.imeWarning = true
-            }
-            if let size = ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_WINDOW"],
-               size.split(separator: "x").count == 2,
-               let w = Double(size.split(separator: "x")[0]),
-               let h = Double(size.split(separator: "x")[1]),
-               let win = NSApp.windows.first(where: { $0.isVisible }) {
-                win.setFrame(NSRect(x: win.frame.origin.x, y: win.frame.origin.y,
-                                    width: w, height: h), display: true)
-            }
-            #endif
-            // 听写模式：进场先读第一个词
-            if vm.drill == .dictation, let unit = vm.engine.currentUnit {
-                WordSpeaker.shared.speak(unit)
-            }
-            focused = true
+            onAppearSetup()
         }
         .onChange(of: vm.engine.unitIndex) { _, _ in
             // 听写模式：进入新词自动朗读
@@ -395,41 +379,43 @@ struct PracticeView: View {
             vm.setPaused(!isFocused)
         }
         #if DEBUG
-        // 诊断钩子：TYPINGLAND_DIAG_AUTOPLAY=fast|fail|fix 自动打字，无头验证游戏中态与结算页。
+        // 诊断钩子：TYPESTAR_DIAG_AUTOPLAY=fast|fail|fix 自动打字，无头验证游戏中态与结算页。
         // fast 每键都对（速度达标 → 满星）；fail 每键先错一个再打对（准确率不过门槛 → 0 星）；
         // fix 每键先打错→退格→重打对（验证退格链路：词面无红字、误击统计照记、词正常收尾）。
         // 间隔 140ms > 引擎 100ms 防抖阈值，避免同字符连击被忽略
         .task {
-            let mode = ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_AUTOPLAY"]
-            guard mode == "fast" || mode == "fail" || mode == "fix" else { return }
-            try? await Task.sleep(for: .seconds(1))
-            vm.setPaused(false)
-            while !vm.engine.isFinished {
-                if let expected = vm.engine.expected {
-                    let wrong: Character = expected == "q" ? "j" : "q"
-                    if mode == "fail" { vm.submit(wrong) }
-                    if mode == "fix" {
-                        vm.submit(wrong)
-                        vm.backspace()
-                    }
-                    // 错误键可能把上一词打满推进到下一词：stale expected 会变成真实
-                    // 误击污染验证画面，提交前重取当前期望字符
-                    if let fresh = vm.engine.expected { vm.submit(fresh) }
-                }
-                try? await Task.sleep(for: .milliseconds(140))
-            }
-            // 结算层弹出后自动点一次「下一关」直达：无头验证换关链路
-            // （结算层收起 → 导航栈顶目的地换成下一站 → 新练习场从零开局）。
-            // 经 diagFireNext + onChange 中转，确保拿到成绩入账后的最新 onNext；
-            // 无下一站时 onNext 为 nil，触发也无副作用
-            try? await Task.sleep(for: .seconds(3))
-            diagFireNext = showResult
+            await runAutoplayDiag()
         }
         #endif
         // 用户按 ⌃空格 切回英文输入法 → 提示条自动收起，不必再点"知道了"
         .onChange(of: imeMonitor.changeTick) { _, _ in
             dismissIMETipIfSwitchedBack()
         }
+        .onChange(of: handGuideSetting) { _, mode in
+            AppPreferences.set(mode.rawValue, forKey: AppPreferences.handGuide)
+            refreshHandGuide()
+        }
+        .onChange(of: fontScale) { _, scale in
+            AppPreferences.set(scale.rawValue, forKey: AppPreferences.practiceFontScale)
+        }
+        .onChange(of: blockTolerance) { _, value in
+            AppPreferences.set(value, forKey: AppPreferences.blockTolerance)
+        }
+        // 新键介绍课完成：短暂庆祝后自动推进（有下一课进下一课，否则返回）
+        .task(id: introCompleted) {
+            guard introCompleted else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if let onNext {
+                onNext()
+            } else {
+                dismiss()
+            }
+        }
+    }
+
+    /// 输入处理与焦点丢失遮罩
+    private var inputHandlers: some View {
+        chromeAndFocus
         .onTapGesture { focused = true }
         .onKeyPress(.escape) {
             // Esc 退出练习：课程/训练是 NavigationStack push（弹回启动页），
@@ -474,6 +460,11 @@ struct PracticeView: View {
                 .animation(.easeOut(duration: 0.15), value: focused)
             }
         }
+    }
+
+    var body: some View {
+        // 引擎是普通类不被 Observable 追踪：显式读版本号注册依赖，保证每键必刷
+        inputHandlers
         .sheet(isPresented: $showResult) {
             ResultSheet(result: vm.engine.result, outcome: outcome, stageMode: plan.stageId != nil,
                         goals: plan.stageId != nil ? plan.goals : nil,
@@ -483,7 +474,8 @@ struct PracticeView: View {
                         onNext: {
                             showResult = false
                             onNext?()
-                        }) {
+                        },
+                        onShare: appModel.current == nil ? nil : { requestShareCard() }) {
                 showResult = false
                 vm.restart()
                 gameScene?.bootstrap(engine: vm.engine)
@@ -493,6 +485,12 @@ struct PracticeView: View {
                 dismiss()
             }
         }
+        .sheet(isPresented: $showShareGate) {
+            // 家长门通过后 sheet 收起，稍候再出保存面板（与档案管理同款延迟处理）
+            ParentGateSheet(purpose: "生成成绩分享卡（含档案名）") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exportShareCard() }
+            }
+        }
         // 结算层盖住画面时暂停场景：repeatForever 动画照跑会以 60fps 白耗电
         .onChange(of: showResult) { _, showing in
             gameScene?.isPaused = showing
@@ -500,7 +498,7 @@ struct PracticeView: View {
             // stderr：stdout 重定向到文件时按块缓冲，进程被杀会整段丢失。
             // nextLabel 必须在这里读：onChange 闭包随每次 body 求值刷新，
             // 拿到的是成绩入账（星级解锁下一关）之后的最新值
-            if showing, ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_AUTOPLAY"] != nil {
+            if showing, ProcessInfo.processInfo.environment[AppDiagnostics.diagAutoplay] != nil {
                 FileHandle.standardError.write(
                     ("[diag] 结算层弹出 stars=\(vm.engine.result?.stars ?? -1) nextLabel=\(nextLabel ?? "无")\n")
                         .data(using: .utf8)!)
@@ -559,22 +557,47 @@ struct PracticeView: View {
     @ViewBuilder
     private var comboAnchor: some View {
         comboChip
+            .overlay {
+                // v2 §4.2：每 25 连击一次星光迸发（事件触发不常驻）
+                StarBurstView(trigger: vm.combo / 25, radius: 42)
+                    .frame(width: 150, height: 72)
+            }
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: vm.combo)
             .padding(10)
     }
 
-    /// 连击火焰 chip：游戏区 / 打字卡共用
+    /// 连击火焰 chip：游戏区 / 打字卡共用。三档升色（蓝→橙→金，每 10 连击一档）
     @ViewBuilder
     private var comboChip: some View {
         if vm.combo >= 3 {
+            let tier = min(vm.combo / 10, 2)
+            // 金档文字用深金（starGoldEdge）：明金 #FFC800 在浅金底上对比不足
+            let colors = [Duo.blue, Duo.orange, Cosmos.starGoldEdge]
+            let bgs = [Duo.blue.opacity(0.16), Duo.orange.opacity(0.2), Duo.yellow.opacity(0.3)]
             Label("×\(vm.combo)", systemImage: "flame.fill")
                 .font(.system(size: 13, weight: .heavy, design: .rounded))
-                .foregroundStyle(Duo.orange)
+                .foregroundStyle(colors[tier])
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
-                .background(Capsule().fill(Duo.yellow.opacity(0.25)))
+                .background(Capsule().fill(bgs[tier]))
                 .transition(.scale.combined(with: .opacity))
         }
+    }
+
+    // MARK: 成绩分享卡（v2 §4.5）
+
+    /// 儿童档案先过家长门（卡上含档案名），成人档案直达
+    private func requestShareCard() {
+        if appModel.current?.learningGoal == .typing {
+            showShareGate = true
+        } else {
+            exportShareCard()
+        }
+    }
+
+    private func exportShareCard() {
+        ShareCardExporter.export(result: vm.engine.result, contextTitle: plan.title,
+                                 outcome: outcome, profile: appModel.current)
     }
 
     /// 中文输入法提示 toast：实心黄底 + 硬阴影唇边（设计系统的"必须处理"警示层级，
@@ -645,7 +668,10 @@ struct PracticeView: View {
     // 「第 x/x 词」又浮在练习区左上角，成了第三块抢注意力的小字。
     // 现在进度信息（计数+条）归为一组，操作归右侧实体按钮，左中右三段各管一件事。
     private var header: some View {
-        HStack(spacing: 14) {
+        // 引擎是普通类（非 @Observable），词数计数/进度条读的是 engine 状态——
+        // 必须显式读一次 version 建立观察依赖，否则整局冻结在第 1 词（验收实测踩中）
+        let _ = vm.version
+        return HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(vm.title)
                     .font(.system(size: 16, weight: .heavy, design: .rounded))
@@ -670,6 +696,8 @@ struct PracticeView: View {
                 .fixedSize()
 
             DuoProgress(value: vm.engine.progressFraction)
+
+            practiceSettingsMenu
 
             Button {
                 vm.restart()
@@ -711,16 +739,22 @@ struct PracticeView: View {
                 .minimumScaleFactor(0.4)
                 .padding(.vertical, 18)
                 .frame(maxWidth: .infinity, alignment: .center)
+                // 星舰舷窗（v2 §4.2）：打字卡是练习场的情绪位——安静的深空 + 少量星，
+                // 页面其余部分保持日间（键盘/统计面板可读性不动）
                 .background(
+                    ZStack {
+                        CosmosBackground(seed: 5, density: 0.35)
+                        Color(hex: "#0E1834").opacity(0.72)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                )
+                .overlay(
                     RoundedRectangle(cornerRadius: 14)
-                        .fill(Duo.snow)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .strokeBorder(vm.flashWrong ? Duo.red : Duo.border, lineWidth: 2)
-                        )
+                        .strokeBorder(vm.flashWrong ? Duo.red : Color.white.opacity(0.2), lineWidth: 2)
                         .animation(.easeOut(duration: 0.15), value: vm.flashWrong)
                 )
                 .overlay(alignment: .topTrailing) { comboAnchor }
+            wordSpeedDots
             if !vm.drill.hidesTarget {
                 // 后续单元预览；看义打词/听写隐藏（避免剧透后面的词）
                 HStack(spacing: 20) {
@@ -762,6 +796,31 @@ struct PracticeView: View {
                         Text("/\(phone)/")
                             .font(.system(size: prominent ? 15 : 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(Duo.blue)
+                    }
+                    // 词频层级 + 近义 scaffold：目标词被隐藏时（看义打词/听写），
+                    // 给「这是什么难度的词 + 语义近邻」帮助回忆而非报答案；
+                    // 系统无数据（词频表外/向量缺失）时自动消失
+                    if prominent, let unit = vm.engine.currentUnit {
+                        let tier = WordFrequency.shared.tier(unit)
+                        let synonyms = SynonymIndex.shared.synonyms(for: unit)
+                        if tier != nil || !synonyms.isEmpty {
+                            HStack(spacing: 8) {
+                                if let tier {
+                                    Text(tier.displayName)
+                                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(Duo.green)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(Capsule().fill(Duo.green.opacity(0.10)))
+                                        .overlay(Capsule().strokeBorder(Duo.green.opacity(0.25), lineWidth: 1))
+                                }
+                                if !synonyms.isEmpty {
+                                    Text("近义 " + synonyms.joined(separator: " · "))
+                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(Duo.dim)
+                                }
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -805,16 +864,245 @@ struct PracticeView: View {
         }
     }
 
-    /// 句子单元较长时自动缩小字号
+    /// 句子单元较长时自动缩小字号（再乘以用户字号档）
     private var unitFontSize: CGFloat {
         let len = vm.engine.currentUnit?.count ?? 0
-        if len > 36 { return 24 }
-        if len > 24 { return 30 }
-        return 44
+        let base: CGFloat
+        if len > 36 { base = 24 }
+        else if len > 24 { base = 30 }
+        else { base = 44 }
+        return base * fontScale.multiplier
+    }
+
+    // MARK: 新键介绍屏（TypingClub 式 Key Introduction，无计分）
+
+    /// 介绍屏主卡：大键帽 + 指法说明 + 进度；完成态换成庆祝卡
+    @ViewBuilder
+    private var keyIntroArea: some View {
+        let ch = vm.engine.expected
+        VStack(spacing: 16) {
+            if introCompleted {
+                completedIntroCard
+            } else if let ch, let info = introInstruction(for: ch) {
+                HStack(alignment: .center, spacing: 30) {
+                    bigKeycap(ch)
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(FingerPalette.color(info.finger))
+                                .frame(width: 12, height: 12)
+                            Text("\(info.hand) · \(info.finger.displayName)")
+                                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                                .foregroundStyle(Duo.text)
+                        }
+                        Text(info.direction)
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Duo.dim)
+                        if let anchor = info.anchor {
+                            Text("基准位是 \(String(anchor)).uppercased() 同侧——打完手指回家")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Duo.dim)
+                        }
+                        Text("跟着键盘上的手型敲，不用管速度；完成后自动进入下一课")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Duo.dim.opacity(0.85))
+                    }
+                }
+                VStack(spacing: 6) {
+                    Text("第 \(min(vm.engine.unitIndex + 1, vm.engine.units.count)) / \(vm.engine.units.count) 次")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Duo.dim)
+                    DuoProgress(value: vm.engine.progressFraction)
+                }
+            } else {
+                Text("热身准备中…")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Duo.dim)
+                    .padding(.vertical, 40)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 22)
+        .padding(.horizontal, 26)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Duo.snow)
+                .overlay(RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(vm.flashWrong ? Duo.red : Duo.border, lineWidth: 2))
+                .animation(.easeOut(duration: 0.15), value: vm.flashWrong)
+        )
+    }
+
+    /// 大键帽：当前要认识/敲击的键，双手指法色描边提示归属
+    @ViewBuilder
+    private func bigKeycap(_ ch: Character) -> some View {
+        let info = introInstruction(for: ch)
+        let fingerColor = info.map { FingerPalette.color($0.finger) } ?? Duo.blue
+        VStack(spacing: 6) {
+            Text(String(ch))
+                .font(.system(size: 56, weight: .heavy, design: .rounded))
+                .foregroundStyle(Duo.text)
+            if let info {
+                Text(info.hand)
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .foregroundStyle(fingerColor)
+            }
+        }
+        .frame(width: 118, height: 118)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(fingerColor.opacity(0.12))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(fingerColor, lineWidth: 3)
+        )
+    }
+
+    /// 完成庆祝卡（1.5s 后自动续课，见 task(id: introCompleted)）
+    private var completedIntroCard: some View {
+        // 单元是轮流单键（f j f j …），去重后得到本课认识的键
+        let chars = plan.units.joined().reduce(into: "") { seed, c in
+            if !seed.contains(c) { seed.append(c) }
+        }
+        let names = chars.map { String($0).uppercased() }.joined(separator: " 和 ")
+        return VStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 44))
+                .foregroundStyle(Duo.green)
+            Text("认识了 \(names)！")
+                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                .foregroundStyle(Duo.text)
+            Text("马上进入正式练习")
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(Duo.dim)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 34)
+    }
+
+    /// 当前键的指法说明：手指归属 + 相对基准行的方向 + 基准位锚键
+    private func introInstruction(for ch: Character)
+        -> (finger: Finger, hand: String, direction: String, anchor: Character?)? {
+        guard let physical = vm.layout.physicalKey(for: ch) else { return nil }
+        let finger = physical.key.fingerKind
+        guard finger != .none, finger != .thumb else { return nil }
+        let rowIdx = vm.layout.rows.firstIndex { $0.contains(physical.key) } ?? 2
+        let direction: String
+        switch rowIdx - 2 {
+        case 0: direction = "它就在基准位上，落指即打"
+        case -1: direction = "从基准位向上伸展一排，打完手指回家"
+        case -2: direction = "从基准位向上够到数字行，打完立刻回家"
+        case 1: direction = "从基准位向下伸展一排，打完手指回家"
+        case 2: direction = "从基准位向下够两排，打完立刻回家"
+        default: direction = rowIdx < 2 ? "从基准位向上伸展，打完回家" : "从基准位向下伸展，打完回家"
+        }
+        let hand = finger.handSide == .left ? "左手" : "右手"
+        // 同手指的基准位锚键（优先标准基准位）
+        let standards = Set("asdfjkl;")
+        let anchor = vm.layout.rows.count > 2
+            ? vm.layout.rows[2].first {
+                $0.fingerKind == finger
+                    && (standards.contains($0.character) || !$0.isSpecial)
+            }?.character.first
+            : nil
+        return (finger, hand, direction, anchor == ch ? nil : anchor)
+    }
+
+    /// 介绍课侧栏：指法卡替代统计面板（无计分环境不谈速度）
+    private var keyIntroSideCard: some View {
+        let ch = vm.engine.expected ?? vm.engine.units.first?.first
+        let info = ch.flatMap { introInstruction(for: $0) }
+        return VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("这节课")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Duo.dim)
+                HStack(spacing: 8) {
+                    if let info {
+                        Circle()
+                            .fill(FingerPalette.color(info.finger))
+                            .frame(width: 11, height: 11)
+                        Text("\(info.hand) · \(info.finger.displayName)")
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Duo.text)
+                    }
+                }
+                if let anchor = info?.anchor {
+                    Text("基准位 \(String(anchor).uppercased())")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(Duo.dim)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.border, lineWidth: 2))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Label("无计分 · 不评星", systemImage: "sparkles")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.blue)
+                Label("眼睛看屏幕，跟着手型敲", systemImage: "eye")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.dim)
+                Label("打错了不用管，跟着亮键重打", systemImage: "arrow.uturn.backward")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Duo.dim)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.border, lineWidth: 2))
+        }
+        .frame(width: 250)
+    }
+
+    // MARK: 每词速度点
+
+    /// 已完成单元的速度点行（对标 TypingClub 的 "Show speed on each word"）：
+    /// 每打完一词，在打字卡下方落一枚圆点，按词距 CPM 对照星级门槛三档着色
+    /// （≥二星线绿 / ≥一星线黄 / 未达标红），悬停显示词与键速——
+    /// 让"节奏"从侧栏数字变成孩子视线内的即时反馈。
+    @ViewBuilder
+    private var wordSpeedDots: some View {
+        let timings = vm.engine.unitTimings
+        if !timings.isEmpty, !isKeyIntro {
+            HStack(spacing: 6) {
+                Text("词速")
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.dim.opacity(0.7))
+                ForEach(Array(timings.suffix(14).enumerated()), id: \.offset) { _, t in
+                    Circle()
+                        .fill(wordDotColor(t))
+                        .frame(width: 7, height: 7)
+                        .help(wordDotTooltip(t))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: timings.count)
+        }
+    }
+
+    private func wordDotColor(_ t: UnitTiming) -> Color {
+        guard t.cpm > 0 else { return Duo.dim.opacity(0.35) }
+        if t.cpm >= Double(plan.goals.cpm2) { return Duo.green }
+        if t.cpm >= Double(plan.goals.cpm1) { return Duo.yellow }
+        return Duo.red
+    }
+
+    private func wordDotTooltip(_ t: UnitTiming) -> String {
+        let word = t.index < vm.engine.units.count ? vm.engine.units[t.index] : "?"
+        return t.cpm > 0 ? "“\(word)” · \(Int(t.cpm)) CPM" : "“\(word)”"
     }
 
     private var wordIndexLabel: String {
         let engine = vm.engine
+        if isKeyIntro {
+            return "热身 \(min(engine.unitIndex + 1, engine.units.count)) / \(engine.units.count) 次"
+        }
         let noun = vm.drill == .sentence ? "句" : "词"
         if engine.isFinished { return "完成！" }
         if vm.unitHints != nil {
@@ -854,7 +1142,7 @@ struct PracticeView: View {
             str.append(cursor)
             if remaining > 1 {
                 str.append(highlight(String(repeating: "_", count: remaining - 1),
-                                     fontSize: fontSize, color: Duo.dim.opacity(0.45)))
+                                     fontSize: fontSize, color: Color.white.opacity(0.35)))
             }
         }
         return str
@@ -883,7 +1171,7 @@ struct PracticeView: View {
             next.backgroundColor = Duo.blue.opacity(0.12)
             str.append(next)
             let remaining = unit.suffix(max(0, unit.count - vm.engine.charIndex - 1))
-            str.append(highlight(String(remaining), fontSize: fontSize, color: Duo.dim.opacity(0.5)))
+            str.append(highlight(String(remaining), fontSize: fontSize, color: Color.white.opacity(0.5)))
         }
         return str
     }
@@ -900,6 +1188,210 @@ struct PracticeView: View {
         let start = min(engine.unitIndex + 1, engine.units.count)
         return (start..<engine.units.count).prefix(4).map { engine.units[$0] }
     }
+
+    // MARK: 手型引导
+
+    /// 解析后的手型档位（介绍课强制双手；auto 档按掌握度解析出 both/off）
+    @State private var handGuideResolved: HandGuideMode = .both
+
+    /// 重算解析档位；auto 档从"有手型"收起为"无手型"时轻声告知
+    /// （固定档是用户主动选择，不打扰）
+    private func refreshHandGuide() {
+        let resolved = computeHandGuide()
+        if handGuideResolved != .off, resolved == .off, handGuideSetting == .auto {
+            handGuideToastTick += 1
+        }
+        handGuideResolved = resolved
+    }
+
+    /// 手型档位解析：介绍课强制双手聚光（介绍屏的意义就在手型引导）；
+    /// auto 档按跨局掌握度解析——当局涉及键位全部"达标"时收起手型（脚手架渐撤）；
+    /// 无任何掌握度数据的新档案始终显示。
+    private func computeHandGuide() -> HandGuideMode {
+        if isKeyIntro { return .both }
+        let setting = handGuideSetting
+        guard setting == .auto else { return setting }
+        if masteryLevels.isEmpty { return .both }
+        let allChars: Set<Character> = Set(plan.units.joined())
+        let chars: Set<Character> = allChars.subtracting([" "])
+        let tracked: [Character] = chars.filter { masteryLevels[$0] != nil }
+        guard tracked.count == chars.count, tracked.count >= 3 else { return .both }
+        let allMastered: Bool = tracked.allSatisfy { masteryLevels[$0] == .mastered }
+        return allMastered ? .off : .both
+    }
+
+    /// 是否为新键介绍课
+    private var isKeyIntro: Bool { plan.keyIntro }
+
+    /// 练习设置菜单（手型引导 / 字号 / 错误容错 / 音效，选择即时持久化）
+    private var practiceSettingsMenu: some View {
+        Menu {
+            Picker("手型引导", selection: $handGuideSetting) {
+                ForEach(HandGuideMode.allCases, id: \.self) { mode in
+                    Label(mode.displayName, systemImage: mode.icon).tag(mode)
+                }
+            }
+            Picker("练习字号", selection: $fontScale) {
+                ForEach(PracticeFontScale.allCases, id: \.self) { scale in
+                    Text(scale.displayName).tag(scale)
+                }
+            }
+            if vm.mode == .blockOnError {
+                Picker("打错时", selection: $blockTolerance) {
+                    Text("立即阻断").tag(0)
+                    Text("容错 1 键").tag(1)
+                    Text("容错 2 键").tag(2)
+                }
+            }
+            Toggle("音效", isOn: Binding(
+                get: { SoundEngine.shared.isEnabled },
+                set: { SoundEngine.shared.isEnabled = $0 }))
+        } label: {
+            Image(systemName: "switch.2")
+        }
+        .buttonStyle(DuoIconButtonStyle())
+        .help("练习设置：手型引导 / 字号 / 错误容错 / 音效")
+    }
+
+    /// auto 档收起手型时的一次性提示气泡
+    @ViewBuilder
+    private var handGuideToast: some View {
+        if handGuideToastTick > 0 {
+            HStack(spacing: 10) {
+                Image(systemName: "hand.raised.slash")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Duo.green)
+                Text("这些键你已经很熟练，手型引导已自动收起")
+                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Duo.text)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(Duo.snow)
+                .shadow(color: Duo.border, radius: 0, x: 0, y: 2.5))
+            .overlay(Capsule().strokeBorder(Duo.border, lineWidth: 2))
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: handGuideToastTick) {
+                try? await Task.sleep(for: .seconds(2.8))
+                handGuideToastTick = 0
+            }
+        }
+    }
+}
+
+// MARK: - 进场装配与诊断钩子
+
+extension PracticeView {
+
+    /// onAppear 装配：音效预热、结算回调、掌握度快照、设置读档、场景搭建
+    private func onAppearSetup() {
+        // 预热音频引擎：首键音效零延迟（AVAudioEngine 冷启动要创建 HAL 通道，
+        // 等第一次正确键才启动会让开局第一声迟到）
+        SoundEngine.shared.prepareForPlayback()
+        installFinishHandler()
+        masteryLevels = MasteryModel.masteryLevels(
+            records: appModel.current?.sessionHistory ?? [])
+        handGuideSetting = HandGuideMode(
+            rawValue: AppPreferences.string(forKey: AppPreferences.handGuide) ?? "") ?? .auto
+        fontScale = PracticeFontScale(
+            rawValue: AppPreferences.string(forKey: AppPreferences.practiceFontScale) ?? "") ?? .normal
+        blockTolerance = AppPreferences.int(forKey: AppPreferences.blockTolerance) ?? 0
+        refreshHandGuide()
+        if plan.game != .plain, gameScene == nil, let scene = plan.game.makeScene() {
+            gameScene = scene
+            vm.onEvent = { result, engine in
+                scene.handle(result: result, engine: engine)
+            }
+            scene.bootstrap(engine: vm.engine)
+        }
+        // 输入法预检：IME 会把首键吞进组字窗（onKeyPress 收不到事件），
+        // 等事后检测触发时孩子可能已经"打了几十键没反应"
+        if currentInputSourceIsChineseIME() {
+            vm.imeWarning = true
+        }
+        applyDiagImeAndWindow()
+        // 听写模式：进场先读第一个词
+        if vm.drill == .dictation, let unit = vm.engine.currentUnit {
+            WordSpeaker.shared.speak(unit)
+        }
+        focused = true
+    }
+
+    /// 结算回调：先落库再庆祝；新键介绍课无计分不弹结算，短暂庆祝后自动续课
+    private func installFinishHandler() {
+        // 局部常量 + 弱捕获：闭包存回 vm.onFinish，强捕获会成环
+        // （vm→闭包→vm），每局泄漏一个 VM+SKScene 图；结算回调只会由 vm 自身触发，
+        // 此时弱引用必然存活
+        let model = vm
+        model.onFinish = { [weak model] session in
+            guard let model else { return }
+            // 诊断数据必须在 restart 前收集、成绩要立即落库，这两件事不等庆祝
+            let newOutcome = onSessionEnd(session, model.makeDiagnostics())
+            // 新键介绍课无计分不弹结算：成绩照记（恒 0 星），短暂庆祝后自动续课
+            if plan.keyIntro {
+                introCompleted = true
+                return
+            }
+            // 场景内庆祝（彩带+横幅）先播 0.7s 再弹结算——立刻弹会把庆祝冻在半空
+            //（sheet 弹出时场景被 isPaused）。期间用户可能 ⌘R 重开，引擎已不是
+            // 完成态，此时放弃弹结算
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                // 期间用户可能 ⌘R 重开，引擎已不是完成态，此时放弃弹结算
+                guard model.engine.isFinished else { return }
+                outcome = newOutcome
+                showResult = true
+            }
+        }
+    }
+
+    /// 诊断钩子的窗口尺寸与 IME 强制显示（见 AppDiagnostics）
+    private func applyDiagImeAndWindow() {
+        #if DEBUG
+        // TYPESTAR_DIAG_IME=1 在无中文输入法的机器上也能强制显示提示条
+        // （无头截图验证 toast 布局，与 AUTOPLAY/PUSH 钩子同款）；
+        // TYPESTAR_DIAG_WINDOW=1600x980 可指定截图窗口尺寸
+        if ProcessInfo.processInfo.environment[AppDiagnostics.diagIME] == "1" {
+            vm.imeWarning = true
+        }
+        if let size = ProcessInfo.processInfo.environment[AppDiagnostics.diagWindow],
+           size.split(separator: "x").count == 2,
+           let w = Double(size.split(separator: "x")[0]),
+           let h = Double(size.split(separator: "x")[1]),
+           let win = NSApp.windows.first(where: { $0.isVisible }) {
+            win.setFrame(NSRect(x: win.frame.origin.x, y: win.frame.origin.y,
+                                width: w, height: h), display: true)
+        }
+        #endif
+    }
+
+    #if DEBUG
+    /// autoplay 诊断：见 body 内 .task 的注释
+    private func runAutoplayDiag() async {
+        let mode = ProcessInfo.processInfo.environment[AppDiagnostics.diagAutoplay]
+        guard mode == "fast" || mode == "fail" || mode == "fix" else { return }
+        try? await Task.sleep(for: .seconds(1))
+        vm.setPaused(false)
+        while !vm.engine.isFinished {
+            if let expected = vm.engine.expected {
+                let wrong: Character = expected == "q" ? "j" : "q"
+                if mode == "fail" { vm.submit(wrong) }
+                if mode == "fix" {
+                    vm.submit(wrong)
+                    vm.backspace()
+                }
+                // 错误键可能把上一词打满推进到下一词：stale expected 会变成真实
+                // 误击污染验证画面，提交前重取当前期望字符
+                if let fresh = vm.engine.expected { vm.submit(fresh) }
+            }
+            try? await Task.sleep(for: .milliseconds(140))
+        }
+        // 结算层弹出后自动点一次「下一关」直达：无头验证换关链路。
+        // 经 diagFireNext + onChange 中转，确保拿到成绩入账后的最新 onNext
+        try? await Task.sleep(for: .seconds(3))
+        diagFireNext = showResult
+    }
+    #endif
 }
 
 // MARK: - 输入法检测
@@ -1034,11 +1526,15 @@ struct ResultSheet: View {
     /// 「下一关/下一课」直达按钮文案（nil = 无下一站，不显示）
     var nextLabel: String? = nil
     var onNext: (() -> Void)? = nil
+    /// 成绩分享卡（nil = 不显示入口；调用方负责儿童档案的家长门）
+    var onShare: (() -> Void)? = nil
     let onRetry: () -> Void
     let onExit: () -> Void
 
     /// 已弹出的星星数（逐颗弹出动画）
     @State private var starsShown = 0
+    /// 星尘入账行的飞入动画触发器（出现即播一次）
+    @State private var stardustFly = 0
 
     /// 标题按星级分档：孩子打了低星不该看到千篇一律的"练习完成！"，
     /// 也不知道差在哪 —— 副标题直接告诉他下一颗星的条件
@@ -1063,6 +1559,16 @@ struct ResultSheet: View {
         }
     }
 
+    /// 分享成绩卡入口（金色次级按钮；onShare == nil 不显示）
+    @ViewBuilder
+    private var shareButton: some View {
+        if let onShare {
+            Button("分享成绩卡", action: onShare)
+                .buttonStyle(DuoButtonStyle(color: Duo.yellow, edge: Duo.yellowEdge,
+                                            textColor: Color(hex: "#14203B")))
+        }
+    }
+
     var body: some View {
         VStack(spacing: 20) {
             // 小星压阵：满星弯眼庆祝，低星温柔陪伴（失败时刻的情绪兜底）
@@ -1076,7 +1582,7 @@ struct ResultSheet: View {
                 if let hint = headline.hint {
                     Text(hint)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(Duo.dim)
+                        .foregroundStyle(Cosmos.moonlight)
                 }
             }
 
@@ -1091,6 +1597,12 @@ struct ResultSheet: View {
                             .opacity(i < starsShown ? 1 : 0)
                             .animation(.spring(response: 0.3, dampingFraction: 0.55), value: starsShown)
                     }
+                }
+                .overlay {
+                    // v2 §4.3：满星时第三颗星落定的瞬间一次星光迸发（事件触发不常驻）
+                    StarBurstView(trigger: (result?.stars ?? 0) >= 3 && starsShown >= 3 ? 1 : 0,
+                                  radius: 76)
+                        .frame(width: 300, height: 160)
                 }
                 .task {
                     let total = result?.stars ?? 0
@@ -1108,13 +1620,31 @@ struct ResultSheet: View {
             if let r = result {
                 HStack(spacing: 12) {
                     DuoStatTile(icon: "speedometer", value: "\(Int(r.cpm.rounded()))",
-                                label: "CPM", color: Duo.blue)
+                                label: "CPM", color: Duo.blue, wall: Star.cardWallDeep)
                     DuoStatTile(icon: "target", value: "\(Int((r.accuracy * 100).rounded()))%",
-                                label: "准确率", color: Duo.green)
+                                label: "准确率", color: Duo.green, wall: Star.cardWallDeep)
                     DuoStatTile(icon: "clock",
                                 value: String(format: "%d:%02d", Int(r.duration) / 60, Int(r.duration) % 60),
-                                label: "用时", color: Duo.orange)
+                                label: "用时", color: Duo.orange, wall: Star.cardWallDeep)
                 }
+            }
+
+            // 星尘入账（Core 账本纯挣取；星点从下方飞向本行后收口）
+            if let earned = outcome?.stardustEarned, earned > 0, stageMode {
+                ZStack {
+                    StardustFlyView(trigger: stardustFly)
+                        .frame(width: 260, height: 80)
+                    HStack(spacing: 7) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Cosmos.starGold)
+                        Text("+\(earned) 星尘")
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Cosmos.starGold)
+                    }
+                }
+                .task { stardustFly = 1 }
             }
 
             // 记录刷新 / 升级 / 新徽章
@@ -1135,10 +1665,10 @@ struct ResultSheet: View {
                             Image(systemName: badge.icon)
                                 .foregroundStyle(Duo.yellow)
                             Text(badge.name).font(.system(size: 13, weight: .heavy, design: .rounded))
-                                .foregroundStyle(Duo.text)
+                                .foregroundStyle(.white)
                             Text(badge.detail)
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Duo.dim)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(Cosmos.moonlight)
                         }
                     }
                 }
@@ -1148,9 +1678,10 @@ struct ResultSheet: View {
                 if let onNext, let nextLabel {
                     // 拿到星后最顺的下一步是继续往前打：直达下一站是主按钮
                     Button(nextLabel, action: onNext)
-                        .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                        .buttonStyle(DuoButtonStyle())
                         .keyboardShortcut(.defaultAction)
                     HStack(spacing: 12) {
+                        shareButton
                         Button("再来一局", action: onRetry)
                             .buttonStyle(DuoSecondaryButtonStyle())
                         Button("返回", action: onExit)
@@ -1158,21 +1689,24 @@ struct ResultSheet: View {
                     }
                 } else {
                     Button("完成", action: onExit)
-                        .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                        .buttonStyle(DuoButtonStyle())
                         .keyboardShortcut(.defaultAction)
-                    Button("再来一局", action: onRetry)
-                        .buttonStyle(DuoSecondaryButtonStyle())
+                    HStack(spacing: 12) {
+                        shareButton
+                        Button("再来一局", action: onRetry)
+                            .buttonStyle(DuoSecondaryButtonStyle())
+                    }
                 }
             } else if stageMode {
                 // 没拿到星：把"再来一局"提为主按钮——此刻最该做的就是再试一次
                 Button("再来一局", action: onRetry)
-                    .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                    .buttonStyle(DuoButtonStyle())
                     .keyboardShortcut(.defaultAction)
                 Button("返回关卡", action: onExit)
                     .buttonStyle(DuoSecondaryButtonStyle())
             } else {
                 Button("再来一局", action: onRetry)
-                    .buttonStyle(DuoButtonStyle(color: Duo.green, edge: Duo.greenEdge))
+                    .buttonStyle(DuoButtonStyle())
                     .keyboardShortcut(.defaultAction)
                 Button("返回", action: onExit)
                     .buttonStyle(DuoSecondaryButtonStyle())
@@ -1180,7 +1714,11 @@ struct ResultSheet: View {
         }
         .padding(32)
         .frame(width: 480)
-        .background(Duo.bg)
+        // v2 §4.3：结算模态是「另一个空间」——全 App 唯一合法的整屏深空；
+        // 白色统计瓦片在深底上自然浮起，面板不再需要玻璃卡
+        .background {
+            CosmosBackground(seed: 42)
+        }
         // 成就音接在星星落定之后（星星动画总时长 + 0.2s 缓冲），且一次结算只播
         // 最重大的一个——升级 > 徽章（与结算页视觉行序一致，避免音效堆砌）；
         // 破纪录只靠视觉行表达，不再加声。挂顶层而非星星行：0 星也可能升级/得徽章

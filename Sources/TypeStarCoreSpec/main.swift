@@ -220,8 +220,9 @@ print("课程库")
 // nil 目录 = 只加载内置课程，不受本机 App Support 已装词包影响
 let curriculum = try CurriculumStore(vocabPacksDirectory: nil)
 it("课程结构完整") {
-    try expectEqual(curriculum.worlds.count, 4)
-    try expectEqual(curriculum.allStages.count, 36)
+    try expectEqual(curriculum.visibleWorlds.count, 4)      // 儿童主线 4 世界
+    try expectEqual(curriculum.vocabWorlds.count, 4)        // 内置原创词书 4 本（含古诗词）
+    try expectEqual(curriculum.visibleStages.count, 36)
     try expect(curriculum.wordSets["homeShort"]?.contains("salad") == true)
     try expect((curriculum.wordSets["sentences"]?.count ?? 0) >= 8)
     // 所有课时引用的词表都存在
@@ -245,8 +246,9 @@ it("课时绑定的游戏 id 全部合法") {
         }
     }
     try expect(bound >= 24, "应有足够课时绑定小游戏（实际 \(bound)）")
-    // 抽查：首关绑定打地鼠、毕业测验用标准
-    try expectEqual(curriculum.stage(id: 101)?.lessons.first?.game, "whackMoles")
+    // 抽查：首关新键介绍课不绑游戏（介绍屏专用），正式课时绑打地鼠、毕业测验用标准
+    try expectEqual(curriculum.stage(id: 101)?.lessons.first?.game, nil)
+    try expectEqual(curriculum.stage(id: 101)?.lessons.dropFirst().first?.game, "whackMoles")
     try expectEqual(curriculum.stage(id: 109)?.lessons.first?.game, "plain")
     try expectEqual(curriculum.stage(id: 409)?.lessons.first?.game, "plain")
 }
@@ -281,11 +283,17 @@ it("课时单元生成") {
     let allowedWords = Set(curriculum.wordSets["homeShort"] ?? [])
     try expect(units.allSatisfy { allowedWords.contains($0) })
 
-    let charsLesson = curriculum.stage(id: 101)!.lessons[0]
+    let charsLesson = curriculum.stage(id: 101)!.lessons[0]   // 新键介绍课：fj 轮流单键
     let chars = curriculum.makeUnits(for: charsLesson)
-    try expectEqual(chars.count, 14)
-    try expect(chars.allSatisfy { $0.count == 2 && !$0.isEmpty })
+    try expectEqual(chars.count, 8)
+    try expect(chars.allSatisfy { $0.count == 1 && !$0.isEmpty })
     try expect(chars.allSatisfy { Set($0).isSubset(of: Set("fj")) })
+
+    let fjPairsLesson = curriculum.stage(id: 101)!.lessons[1]   // 正式课：fj 随机对
+    let fjPairs = curriculum.makeUnits(for: fjPairsLesson)
+    try expectEqual(fjPairs.count, 14)
+    try expect(fjPairs.allSatisfy { $0.count == 2 && !$0.isEmpty })
+    try expect(fjPairs.allSatisfy { Set($0).isSubset(of: Set("fj")) })
 
     let pairsLesson = curriculum.stage(id: 107)!.lessons[0]
     let pairs = curriculum.makeUnits(for: pairsLesson)
@@ -773,7 +781,8 @@ it("词包合并：世界 + 词表 + 课时单元 + 首关解锁") {
     defer { try? FileManager.default.removeItem(at: dir) }
 
     let store = try CurriculumStore(vocabPacksDirectory: dir)
-    try expectEqual(store.worlds.count, 5)                       // 内置 4 + 词包 1
+    try expectEqual(store.visibleWorlds.count, 5)                // 内置主线 4 + 词包世界 1（非 hidden）
+    try expectEqual(store.vocabWorlds.count, 4)                  // 内置词书 4（含古诗词；书包 hidden，外部非 hidden）
     try expectEqual(store.wordSets["t1"], ["cat", "dog"])
     let stage = try store.stage(id: 901) ?? { throw SpecError("词包关卡缺失") }()
     try expect(store.world(of: 901)?.name == "词汇大陆")
@@ -788,8 +797,8 @@ it("损坏词包跳过，不影响启动") {
     defer { try? FileManager.default.removeItem(at: dir) }
 
     let store = try CurriculumStore(vocabPacksDirectory: dir)
-    try expectEqual(store.worlds.count, 4)
-    try expectEqual(store.allStages.count, 36)
+    try expectEqual(store.visibleWorlds.count, 4)
+    try expectEqual(store.visibleStages.count, 36)
 }
 it("id 冲突的词包整包跳过") {
     // 关卡 id 901 与前一文件撞车；目录内按文件名排序，a.json 先加载
@@ -798,13 +807,12 @@ it("id 冲突的词包整包跳过") {
     defer { try? FileManager.default.removeItem(at: dir) }
 
     let store = try CurriculumStore(vocabPacksDirectory: dir)
-    try expectEqual(store.worlds.count, 5)                       // 只有 a.json 生效
+    try expectEqual(store.visibleWorlds.filter { $0.name == "词汇大陆" }.count, 1)  // 只有 a.json 生效
     try expect(store.wordSets["t2"] == nil)
     // 与内置关卡撞 id 同样整包跳过
     let dir2 = try makePackDir([("c.json", makePackJSON(stageId: 101, setId: "t3"))])
     defer { try? FileManager.default.removeItem(at: dir2) }
     let store2 = try CurriculumStore(vocabPacksDirectory: dir2)
-    try expectEqual(store2.worlds.count, 4)
     try expect(store2.wordSets["t3"] == nil)
 }
 it("课时引用悬空的词包跳过") {
@@ -815,13 +823,13 @@ it("课时引用悬空的词包跳过") {
     defer { try? FileManager.default.removeItem(at: dir) }
 
     let store = try CurriculumStore(vocabPacksDirectory: dir)
-    try expectEqual(store.worlds.count, 4)
+    try expect(!store.vocabWorlds.contains { $0.name == "词汇大陆" })
 }
 it("不存在的词包目录不报错") {
     let dir = FileManager.default.temporaryDirectory
         .appendingPathComponent("no-such-vocabpack-\(UUID().uuidString)", isDirectory: true)
     let store = try CurriculumStore(vocabPacksDirectory: dir)
-    try expectEqual(store.worlds.count, 4)
+    try expectEqual(store.visibleWorlds.count, 4)
 }
 
 print("文本导入")
@@ -909,6 +917,177 @@ it("CSV 导出：表头 + 行数 + 字段") {
     try expect(lines[1].contains("freePractice"))
     try expect(lines[1].contains("3"))                    // 星级
     try expect(lines[2].contains("stage") && lines[2].contains("101"))
+}
+
+// MARK: - 星尘账本与小星进化
+
+it("星尘产出：正确键 × 准确率，四舍五入，加成下限 1") {
+    try expectEqual(StardustLedger.award(correct: 28, keystrokes: 28), 28)   // 满准确率
+    try expectEqual(StardustLedger.award(correct: 20, keystrokes: 25), 16)   // 20 × 0.8
+    try expectEqual(StardustLedger.award(correct: 0, keystrokes: 10), 0)     // 全错不入账
+    try expectEqual(StardustLedger.award(correct: 5, keystrokes: 0), 0)      // 空局
+    try expectEqual(StardustLedger.award(correct: 10, keystrokes: 10, multiplier: 2), 20)
+    try expectEqual(StardustLedger.award(correct: 10, keystrokes: 10, multiplier: 0), 10)
+}
+it("星尘账本：只增不减，非正数忽略，入账记录封顶且新记录在前") {
+    var ledger = StardustLedger()
+    ledger.earn(10)
+    ledger.earn(0)       // 非正忽略
+    ledger.earn(-5)      // 没有支出方向
+    try expectEqual(ledger.balance, 10)
+    try expectEqual(ledger.lifetime, 10)
+    try expectEqual(ledger.entries.count, 1)
+    for i in 1...40 { ledger.earn(i) }
+    try expectEqual(ledger.entries.count, StardustLedger.maxEntries)
+    try expectEqual(ledger.entries[0].amount, 40)
+}
+it("星尘账本：Codable 往返一致") {
+    var ledger = StardustLedger()
+    ledger.earn(123, dailyWish: true)
+    ledger.earn(7)
+    let data = try JSONEncoder().encode(ledger)
+    let back = try JSONDecoder().decode(StardustLedger.self, from: data)
+    try expectEqual(back, ledger)
+}
+it("小星进化：按累计星尘分五段，边界与封顶") {
+    try expectEqual(MascotStage.stage(lifetime: 0), .meteor)
+    try expectEqual(MascotStage.stage(lifetime: 499), .meteor)
+    try expectEqual(MascotStage.stage(lifetime: 500), .core)
+    try expectEqual(MascotStage.stage(lifetime: 2_000), .star)
+    try expectEqual(MascotStage.stage(lifetime: 14_999), .astronaut)
+    try expectEqual(MascotStage.stage(lifetime: 15_000), .guardian)
+    try expectEqual(MascotStage.stage(lifetime: 999_999), .guardian) // 满段封顶
+}
+it("小星进化：阶段进度钳制在 0-1，满段恒 1") {
+    try expectNear(MascotStage.meteor.progress(lifetime: 0), 0, 0.0001)
+    try expectNear(MascotStage.core.progress(lifetime: 1_250), 0.5, 0.0001)
+    try expectNear(MascotStage.meteor.progress(lifetime: -10), 0, 0.0001)
+    try expectNear(MascotStage.guardian.progress(lifetime: 99_999), 1, 0.0001)
+}
+it("结算入账：apply 后星尘进档案，outcome 带出本局产出") {
+    var profile = PlayerProfile(name: "星尘")
+    let outcome = profile.apply(makeResult(correct: 30, wrong: 0, cpm: 60, stars: 3),
+                                stageId: 101, curriculum: curriculum)
+    try expectEqual(outcome.stardustEarned, 30)
+    try expectEqual(profile.stardust.balance, 30)
+    try expectEqual(profile.stardust.lifetime, 30)
+}
+it("旧存档兼容：缺 stardust 字段解码为空账本") {
+    let json = """
+    {"id":"11111111-1111-1111-1111-111111111111","name":"旧档案","createdAt":0,
+     "totalCorrect":5,"totalKeystrokes":5,"totalWrong":0,"totalSeconds":3.0,
+     "stageStars":{},"badges":[]}
+    """
+    let profile = try JSONDecoder().decode(PlayerProfile.self, from: Data(json.utf8))
+    try expectEqual(profile.stardust.balance, 0)
+    try expectEqual(MascotStage.stage(lifetime: profile.stardust.lifetime), .meteor)
+}
+
+// MARK: - FSRS-6 调度器（黄金值对齐官方 py-fsrs，enable_fuzzing=false、零学习步骤）
+
+let fsrs = FSRSScheduler()
+let day: TimeInterval = 86_400
+let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+func fsrsDate(_ days: TimeInterval) -> Date { t0.addingTimeInterval(days * day) }
+
+it("FSRS：新卡四档初始稳定性/难度/间隔（官方权重）") {
+    // py-fsrs 黄金值：Again(0.212, 6.4133, 1d) Hard(1.2931, 5.112171, 1d)
+    //               Good(2.3065, 2.118104, 2d) Easy(8.2956, 1.0, 8d)
+    let golden: [(FSRSRating, Double, Double, Int)] = [
+        (.again, 0.212, 6.4133, 1), (.hard, 1.2931, 5.112171, 1),
+        (.good, 2.3065, 2.118104, 2), (.easy, 8.2956, 1.0, 8),
+    ]
+    for (rating, s, d, interval) in golden {
+        let state = fsrs.review(nil, rating: rating, now: t0)
+        try expectNear(state.stability, s, 1e-6, "\(rating) 稳定性")
+        try expectNear(state.difficulty, d, 1e-6, "\(rating) 难度")
+        try expectEqual(Int(state.due.timeIntervalSince(t0) / day), interval, "\(rating) 间隔")
+    }
+}
+
+it("FSRS：8 步复习序列逐值对齐 py-fsrs") {
+    var card: FSRSState?
+    card = fsrs.review(card, rating: .good, now: fsrsDate(0))            // 1. 新卡 Good
+    try expectNear(card!.stability, 2.3065, 1e-6)
+    try expectNear(card!.difficulty, 2.118104, 1e-6)
+    try expectEqual(Int(card!.due.timeIntervalSince(t0) / day), 2)
+    card = fsrs.review(card, rating: .good, now: fsrsDate(1))            // 2. +1d Good
+    try expectNear(card!.stability, 7.315301, 1e-6)
+    try expectNear(card!.difficulty, 2.111214, 1e-6)
+    try expectEqual(Int(card!.due.timeIntervalSince(t0) / day), 8)
+    card = fsrs.review(card, rating: .good, now: fsrsDate(4))            // 3. +4d Good
+    try expectNear(card!.stability, 19.833473, 1e-6)
+    try expectEqual(Int(card!.due.timeIntervalSince(t0) / day), 24)
+    card = fsrs.review(card, rating: .again, now: fsrsDate(9))           // 4. +9d Again
+    try expectNear(card!.stability, 1.829837, 1e-6)
+    try expectNear(card!.difficulty, 7.389976, 1e-6)
+    try expectEqual(Int(card!.due.timeIntervalSince(t0) / day), 11)
+    card = fsrs.review(card, rating: .good, now: fsrsDate(9.0035))       // 5. 同日 Good（短期公式）
+    try expectNear(card!.stability, 1.847706, 1e-6)
+    try expectNear(card!.difficulty, 7.377814, 1e-6)
+    try expectNear(card!.due.timeIntervalSince(t0) / day, 11.0035, 0.001)
+    card = fsrs.review(card, rating: .good, now: fsrsDate(14))           // 6. +5d Good
+    try expectNear(card!.stability, 7.220358, 1e-6)
+    try expectEqual(Int(card!.due.timeIntervalSince(t0) / day), 21)
+    card = fsrs.review(card, rating: .again, now: fsrsDate(104))         // 7. +90d Again（遗忘公式）
+    try expectNear(card!.stability, 1.668411, 1e-6)
+    try expectNear(card!.difficulty, 9.119340, 1e-6)
+    card = fsrs.review(card, rating: .hard, now: fsrsDate(114))          // 8. +10d Hard
+    try expectNear(card!.stability, 4.228112, 1e-6)
+    try expectNear(card!.difficulty, 9.400605, 1e-6)
+    try expectEqual(Int(card!.due.timeIntervalSince(t0) / day), 118)
+}
+
+it("FSRS：可提取性语义（幂遗忘曲线、新词无数据）") {
+    let state = fsrs.review(nil, rating: .good, now: fsrsDate(0))
+    // 黄金值：Good 新卡 S=2.3065；elapsed 按整天取 floor（py-fsrs 同款），
+    // R(2d)=(1+FACTOR·2/S)^decay=0.9094932…（独立按公式计算）
+    try expectNear(fsrs.retrievability(of: state, at: fsrsDate(2)) ?? 0,
+                   0.9094932559773545, 1e-6)
+    try expectNear(fsrs.retrievability(of: state, at: fsrsDate(1)) ?? 0,
+                   0.9468474993825461, 1e-6)
+    // 刚复习完 R=1；新词（无 lastReview）返回 nil
+    try expectNear(fsrs.retrievability(of: state, at: fsrsDate(0)) ?? 0, 1.0, 1e-9)
+    let fresh = FSRSState(stability: 1, difficulty: 5, due: t0, lastReview: nil)
+    try expect(fsrs.retrievability(of: fresh, at: t0) == nil)
+    // 到期判定
+    try expect(state.isDue(now: fsrsDate(0)) == false)
+    try expect(state.isDue(now: fsrsDate(3)))
+}
+
+it("FSRS：档案入账与存档往返") {
+    var profile = PlayerProfile(name: "测试")
+    profile.applyVocabSchedule(["apple": .again, "pear": .good], now: fsrsDate(0))
+    try expect(profile.vocabFSRS["apple"]!.difficulty > profile.vocabFSRS["pear"]!.difficulty,
+               "打错的词难度更高")
+    let data = try JSONEncoder().encode(profile)
+    var decoded = try JSONDecoder().decode(PlayerProfile.self, from: data)
+    try expectEqual(decoded.vocabFSRS.count, 2)
+    // 间隔到期后再次入账：稳定性应增长（间隔效应）
+    let before = decoded.vocabFSRS["pear"]!.stability
+    decoded.applyVocabSchedule(["pear": .good], now: fsrsDate(10))
+    try expect(decoded.vocabFSRS["pear"]!.stability > before, "复习后稳定性增长")
+}
+
+it("FSRS：旧存档兼容（缺 vocabFSRS 字段解码为空表）") {
+    let json = """
+    {"id":"11111111-1111-1111-1111-111111111111","name":"旧档案","createdAt":0,
+     "totalCorrect":5,"totalKeystrokes":5,"totalWrong":0,"totalSeconds":3.0,
+     "stageStars":{},"badges":[]}
+    """
+    let profile = try JSONDecoder().decode(PlayerProfile.self, from: Data(json.utf8))
+    try expect(profile.vocabFSRS.isEmpty)
+}
+
+it("词频：层级查询与表外词（wordfreq top12k 资源）") {
+    let wf = WordFrequency.shared
+    try expect(wf.zipf("the") ?? 0 > 7, "the 应为最高频段")
+    try expect(wf.zipf("THE") ?? 0 > 7, "大小写归一")
+    try expectEqual(wf.tier("the"), .core)
+    try expectEqual(wf.tier("yankees"), .common)
+    try expect(wf.tier("paddle") == nil, "top12k 之外的词无层级")
+    try expect(wf.zipf("词典里根本不会有的一长串") == nil)
 }
 
 // MARK: - 汇总

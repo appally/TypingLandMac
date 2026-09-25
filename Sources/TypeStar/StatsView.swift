@@ -21,16 +21,19 @@ struct StatsView: View {
                         // 页面头：标题给这一页一个身份，报告入口收进同一行右缘
                         HStack(alignment: .center) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("成长记录")
-                                    .font(.system(size: 24, weight: .heavy, design: .rounded))
+                                Text("小星之家")
+                                    .font(.system(size: 23, weight: .semibold))
+                                    .tracking(-0.4)
                                     .foregroundStyle(Duo.text)
-                                Text("星星、等级和徽章都在这里")
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                Text("小星、伙伴和徽章都在这里")
+                                    .font(.system(size: 13))
                                     .foregroundStyle(Duo.dim)
                             }
                             Spacer()
                             reportEntry
                         }
+                        mascotSceneCard(profile)
+                        guardiansCard(profile)
                         levelCard(profile)
                         statTiles(profile)
                         worldsCard(profile)
@@ -41,7 +44,7 @@ struct StatsView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .background(Duo.bg)
+            .background(CourseStyle.canvas)
             .onChange(of: appModel.tabResetTick["stats"]) { _, _ in
                 path.removeAll()
             }
@@ -61,10 +64,10 @@ struct StatsView: View {
             }
         }
         #if DEBUG
-        // 诊断钩子：TYPINGLAND_DIAG_PUSH=report 直达报告页（配合 TYPINGLAND_DIAG 自截
+        // 诊断钩子：TYPESTAR_DIAG_PUSH=report 直达报告页（配合 TYPESTAR_DIAG 自截
         // 验证布局；无沙盒点击环境下的无头验证用）。release 不参与编译。
         .task {
-            if ProcessInfo.processInfo.environment["TYPINGLAND_DIAG_PUSH"] == "report" {
+            if ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] == "report" {
                 path.append(.report)
             }
         }
@@ -81,11 +84,118 @@ struct StatsView: View {
         } label: {
             Label(isKidProfile ? "家长报告" : "数据报告",
                   systemImage: isKidProfile ? "lock.shield" : "doc.text.magnifyingglass")
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .font(.system(size: 12, weight: .semibold))
         }
         .buttonStyle(DuoSecondaryButtonStyle())
         .frame(width: 150)
         .help(isKidProfile ? "指法诊断与练习数据（家长查看）" : "指法诊断与练习数据")
+    }
+
+    // MARK: 小星场景卡（v2 §4.4，晨空版）：淡晨空 + 进化环 + 阶段进度
+
+    private func mascotSceneCard(_ profile: PlayerProfile) -> some View {
+        let lifetime = profile.stardust.lifetime
+        let stage = MascotStage.stage(lifetime: lifetime)
+        let progress = stage.progress(lifetime: lifetime)
+        let nextHint: String
+        if stage == .guardian {
+            nextHint = "已是星球守护者，谢谢你陪小星走到这里"
+        } else if let next = MascotStage(rawValue: stage.rawValue + 1) {
+            let need = MascotStage.thresholds[stage.rawValue + 1] - lifetime
+            nextHint = "再攒 \(need) 星尘，进化成「\(next.displayName)」"
+        } else {
+            nextHint = ""
+        }
+        let streak = profile.dailyStreak
+        return SkyHeroBand(height: 136, seed: 9) {
+            HStack(spacing: 20) {
+                ZStack {
+                    EvolutionProgressRing(progress: progress, size: 108,
+                                          track: Color.black.opacity(0.08))
+                    StarMascotView(expression: streak >= 3 ? .happy : .gentle)
+                        .frame(width: 72, height: 72)
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("小星 · \(stage.displayName)")
+                        .font(.system(size: 17, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Duo.text)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.black.opacity(0.08))
+                            Capsule().fill(Cosmos.starGold)
+                                .frame(width: geo.size.width * progress)
+                        }
+                    }
+                    .frame(height: 7)
+                    .frame(maxWidth: 210)
+                    Text("累计 \(lifetime) 星尘")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Duo.dim)
+                    Text(nextHint)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Duo.dim.opacity(0.85))
+                }
+                Spacer()
+                StardustChip(count: profile.stardust.balance)
+            }
+        }
+    }
+
+    // MARK: 伙伴图鉴（v2 §4.4）：五世界守护兽，毕业测验 ★★ 解锁；锁定为单色剪影
+
+    private func guardiansCard(_ profile: PlayerProfile) -> some View {
+        let unlocked = GuardianKind.unlockedSet(stageStars: profile.stageStars,
+                                                worlds: appModel.curriculum.worlds)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("伙伴图鉴")
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(Duo.dim)
+                Spacer()
+                Text("\(unlocked.count) / \(GuardianKind.allCases.count)")
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Duo.dim)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12)], spacing: 12) {
+                ForEach(GuardianKind.allCases) { kind in
+                    let has = unlocked.contains(kind)
+                    VStack(spacing: 7) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Circle()
+                                .fill(has ? kind.tint.opacity(0.14) : Color.black.opacity(0.035))
+                                .frame(width: 52, height: 52)
+                            GuardianCreatureView(kind: kind, mono: !has)
+                                .frame(width: 58, height: 58)
+                            if !has {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(Duo.lockedIcon)
+                                    .padding(4)
+                                    .background(Circle().fill(Duo.snow))
+                                    .offset(x: 4, y: 3)
+                            }
+                        }
+                        Text(kind.name)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(has ? Duo.text : Duo.lockedIcon)
+                        Text(kind.unlockHint)
+                            .font(.system(size: 10))
+                            .foregroundStyle(Duo.dim.opacity(0.85))
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
+                    .shadow(color: .black.opacity(0.035), radius: 8, x: 0, y: 2)
+                    .help(has ? "\(kind.name)已在你身边" : "解锁条件：\(kind.unlockHint)")
+                }
+            }
+        }
+        .padding(18)
+        .courseCard()
     }
 
     // MARK: 等级
@@ -95,39 +205,37 @@ struct StatsView: View {
         return HStack(spacing: 22) {
             ZStack {
                 Circle().fill(Duo.yellow)
-                    .frame(width: 92, height: 92)
-                    .shadow(color: Duo.yellowEdge, radius: 0, x: 0, y: 5)
-                Circle().strokeBorder(.white, lineWidth: 5).frame(width: 92, height: 92)
+                    .frame(width: 88, height: 88)
+                    .shadow(color: Duo.yellow.opacity(0.35), radius: 14, x: 0, y: 5)
                 VStack(spacing: -2) {
                     Text("\(progress.level)")
-                        .font(.system(size: 34, weight: .heavy, design: .rounded))
+                        .font(.system(size: 32, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(Duo.text)
-                    Text("LV").font(.system(size: 10, weight: .heavy, design: .rounded))
+                    Text("LV").font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Duo.text.opacity(0.7))
                 }
             }
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(profile.name)
-                    .font(.system(size: 24, weight: .heavy, design: .rounded))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Duo.text)
                 if progress.needed > 0 {
                     Text("再正确 \(progress.needed - progress.current) 键升到 LV \(progress.level + 1)")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(size: 13))
                         .foregroundStyle(Duo.dim)
                 } else {
                     Text("已达最高等级 🎉")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(size: 13))
                         .foregroundStyle(Duo.green)
                 }
-                DuoProgress(value: fraction(progress), color: Duo.yellow)
+                DuoProgress(value: fraction(progress), color: Duo.yellow, height: 8)
             }
             Spacer()
         }
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+        .courseCard(strong: true)
     }
 
     private func fraction(_ p: (level: Int, current: Int, needed: Int)) -> Double {
@@ -174,8 +282,9 @@ struct StatsView: View {
 
     private func worldsCard(_ profile: PlayerProfile) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("世界进度".uppercased())
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
+            Text("世界进度")
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(0.8)
                 .foregroundStyle(Duo.dim)
             // 词书馆世界（hidden）不在这里：词书进度在报告页看
             ForEach(appModel.curriculum.visibleWorlds) { world in
@@ -189,13 +298,13 @@ struct StatsView: View {
                         .foregroundStyle(palette.color)
                         .frame(width: 22)
                     Text(world.name)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Duo.text)
                         .frame(width: 90, alignment: .leading)
                     DuoProgress(value: total > 0 ? Double(earned) / Double(total) : 0,
-                                color: palette.color)
+                                color: palette.color, height: 6)
                     Text("\(cleared)/\(world.stages.count)")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(Duo.dim)
                         .frame(width: 52, alignment: .trailing)
@@ -203,8 +312,7 @@ struct StatsView: View {
             }
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+        .courseCard()
     }
 
     // MARK: 徽章图鉴
@@ -215,12 +323,13 @@ struct StatsView: View {
         let owned = Set(profile.badges)
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("徽章图鉴".uppercased())
-                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                Text("徽章图鉴")
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(0.8)
                     .foregroundStyle(Duo.dim)
                 Spacer()
                 Text("\(owned.count) / \(BadgeEngine.catalog.count)")
-                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(Duo.dim)
             }
@@ -233,27 +342,24 @@ struct StatsView: View {
                         VStack(spacing: 6) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 12)
-                                    .fill(has ? Duo.yellow.opacity(0.2) : Color(hex: "#F1F1F5"))
-                                    .frame(width: 46, height: 46)
+                                    .fill(has ? Duo.yellow.opacity(0.18) : Color.black.opacity(0.035))
+                                    .frame(width: 44, height: 44)
                                 Image(systemName: badge.icon)
-                                    .font(.system(size: 20, weight: .bold))
+                                    .font(.system(size: 19, weight: .semibold))
                                     .foregroundStyle(has ? Duo.orange : Duo.lockedIcon)
                             }
                             Text(badge.name)
-                                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(has ? Duo.text : Duo.lockedIcon)
                             Text(badge.detail)
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(Duo.dim.opacity(0.8))
+                                .font(.system(size: 10))
+                                .foregroundStyle(Duo.dim.opacity(0.85))
                                 .multilineTextAlignment(.center)
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity)
                         .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .strokeBorder(has ? Duo.yellow : Duo.border, lineWidth: 2)
-                        )
+                        .shadow(color: .black.opacity(0.035), radius: 8, x: 0, y: 2)
                     }
                     .buttonStyle(.plain)
                     .cursor(.pointingHand)
@@ -262,8 +368,7 @@ struct StatsView: View {
             }
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Duo.border, lineWidth: 2))
+        .courseCard()
         .popover(item: $selectedBadge) { badge in
             badgeDetailPopover(badge, profile: profile)
         }

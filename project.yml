@@ -34,8 +34,9 @@ targets:
         product: TypeStarCore
     settings:
       base:
-        # 沿用更名前的 Bundle ID：保住既有签名/描述文件与 MAS App 记录
-        PRODUCT_BUNDLE_IDENTIFIER: pro.toai.typing
+        # 2026-09 换新 Bundle ID（pro.toai.typing → typingstar）：旧 ASC 记录的提交
+        # 历史含更名前元数据，是 4.3(a) 的暴露源；新记录全新起步，本地旧存档走目录迁移
+        PRODUCT_BUNDLE_IDENTIFIER: pro.toai.typingstar
         # 与 Support/Info.plist 保持单一来源；Xcode 归档时以其为 Info.plist
         INFOPLIST_FILE: Support/Info.plist
         GENERATE_INFOPLIST_FILE: NO

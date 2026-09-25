@@ -4,9 +4,39 @@ import XCTest
 final class ProgressStoreTests: XCTestCase {
 
     private func tmpDir() -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("TypingLandTest-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("TypeStarTest-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
+    }
+
+    // MARK: - 存档目录更名搬迁（TypingLandMac → TypeStarMac）
+
+    func testLegacyStoreDirectoryMigratesWholesale() throws {
+        let base = tmpDir()
+        defer { try? FileManager.default.removeItem(at: base) }
+        // 旧目录带存档与词包（VocabPacks 一并搬迁）
+        let legacy = base.appendingPathComponent("TypingLandMac", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacy.appendingPathComponent("VocabPacks"),
+                                                withIntermediateDirectories: true)
+        try "{}".write(to: legacy.appendingPathComponent("profiles.json"), atomically: true, encoding: .utf8)
+        try "[]".write(to: legacy.appendingPathComponent("VocabPacks/x.json"), atomically: true, encoding: .utf8)
+
+        let resolved = ProgressStore.migratedStoreDirectory(in: base)
+        XCTAssertEqual(resolved.lastPathComponent, "TypeStarMac")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: resolved.appendingPathComponent("profiles.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: resolved.appendingPathComponent("VocabPacks/x.json").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+    }
+
+    func testFreshInstallUsesNewStoreDirectory() {
+        let base = tmpDir()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let resolved = ProgressStore.migratedStoreDirectory(in: base)
+        XCTAssertEqual(resolved.lastPathComponent, "TypeStarMac")
+        // 目录已就绪（createDirectory），后续存档直接可写
+        var isDir: ObjCBool = false
+        XCTAssertTrue(FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDir))
+        XCTAssertTrue(isDir.boolValue)
     }
 
     // MARK: - PlayerProfile 历史
