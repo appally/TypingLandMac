@@ -8,11 +8,12 @@ options:
   deploymentTarget:
     macOS: "14.0"
 
-# 本地 SwiftPM 包：TypeStarCore（含课程/键盘布局资源，SPM 自动产出资源包，
-# Bundle.module 在包内解析，Xcode 构建下无需任何额外处理）
+# 本地 SwiftPM 包：整包在 Packages/TypeStarMac（与仓库文档/官网/构建产物隔离，
+# Xcode 侧栏只显示包自身内容）。TypeStarCore 含课程/键盘布局资源，SPM 自动产出
+# 资源包，Bundle.module 在包内解析，Xcode 构建下无需任何额外处理
 packages:
   TypeStarCore:
-    path: .
+    path: Packages/TypeStarMac
 
 settings:
   base:
@@ -24,7 +25,7 @@ targets:
     type: application
     platform: macOS
     sources:
-      - path: Sources/TypeStar
+      - path: Packages/TypeStarMac/Sources/TypeStar
       # 应用图标（make-icon.swift 程序化生成的 1024 单尺寸）与隐私清单进 Resources
       - path: Support/Assets.xcassets
       - path: Support/PrivacyInfo.xcprivacy
@@ -55,7 +56,7 @@ targets:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - path: Tests/TypeStarCoreTests
+      - path: Packages/TypeStarMac/Tests/TypeStarCoreTests
     dependencies:
       - package: TypeStarCore
         product: TypeStarCore

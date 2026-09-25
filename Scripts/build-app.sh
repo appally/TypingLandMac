@@ -25,6 +25,7 @@ CONFIG="${1:-release}"
 MODE="${2:-adhoc}"
 APP="build/TypeStar.app"
 ENTITLEMENTS="Support/TypeStar.entitlements"
+PKG="Packages/TypeStarMac"   # SwiftPM 包根（swift build 在此执行）
 
 case "$MODE" in
     adhoc|devid|mas) ;;
@@ -39,12 +40,12 @@ if [ "$MODE" != "adhoc" ]; then
 else
     echo "==> swift build ${BUILD_ARGS[*]}"
 fi
-swift build "${BUILD_ARGS[@]}"
+(cd "$PKG" && swift build "${BUILD_ARGS[@]}")
 
 # --arch 交叉编译时 SwiftPM 产物落在 .build/apple/Products/<CONFIG>/，单架构在 .build/<CONFIG>/
-PRODUCT_DIR=".build/$CONFIG"
-if [ "$MODE" != "adhoc" ] && [ -d ".build/apple/Products/$CONFIG" ]; then
-    PRODUCT_DIR=".build/apple/Products/$CONFIG"
+PRODUCT_DIR="$PKG/.build/$CONFIG"
+if [ "$MODE" != "adhoc" ] && [ -d "$PKG/.build/apple/Products/$CONFIG" ]; then
+    PRODUCT_DIR="$PKG/.build/apple/Products/$CONFIG"
 fi
 
 # ---------- 图标（源脚本更新后强制重生成） ----------
@@ -88,7 +89,7 @@ if [ -n "$APP_RESOURCE_BUNDLE" ]; then
     plutil -replace CFBundleIdentifier -string "pro.toai.typingstar.TypeStar.resources" \
         "$APP/Contents/Resources/$(basename "$APP_RESOURCE_BUNDLE")/Contents/Info.plist"
 else
-    echo "!! 未找到 TypeStar 资源包（星空插画将回退程序化渲染）" >&2
+    echo "-- 无 App 层 SPM 资源包（预期：TypeStar 目标未声明资源，插画走程序化渲染）"
 fi
 
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

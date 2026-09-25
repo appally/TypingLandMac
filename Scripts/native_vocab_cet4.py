@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """四级高频词汇 — 打字星球内置原创词书数据。
 词表、释义、音标、例句均为本仓库原创内容（非第三方词书数据），随应用分发。
-由 Scripts/make-native-pack.py 消费，生成 Sources/TypeStarCore/BuiltinPacks/builtin_cet4core.json。
+由 Scripts/make-native-pack.py 消费，生成 Packages/TypeStarMac/Sources/TypeStarCore/BuiltinPacks/builtin_cet4core.json。
 词条格式：(word, 美式IPA, 释义, 例句(纯ASCII), 例句中文)"""
 
 META = {

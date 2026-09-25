@@ -1,6 +1,6 @@
 #!/bin/bash
 # 逐屏截图诊断：用 TYPESTAR_DIAG 钩子落到各界面，2 秒后自截窗口到 PNG。
-# 前置：swift build（debug 产物 TypeStar + TypeStarMac_TypeStarCore.bundle）
+# 前置：在 Packages/TypeStarMac 下 swift build（debug 产物 TypeStar + TypeStarMac_TypeStarCore.bundle）
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,8 +10,8 @@ mkdir -p "$OUT"
 APP_COPY="/tmp/TypeStarDiag"
 pkill -9 -f "$APP_COPY" 2>/dev/null || true
 sleep 0.5
-cp -f ".build/debug/TypeStar" "$APP_COPY"
-cp -Rf ".build/debug/TypeStarMac_TypeStarCore.bundle" /tmp/
+cp -f "Packages/TypeStarMac/.build/debug/TypeStar" "$APP_COPY"
+cp -Rf "Packages/TypeStarMac/.build/debug/TypeStarMac_TypeStarCore.bundle" /tmp/
 
 caffeinate -u -t 2
 caffeinate -d &

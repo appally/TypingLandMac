@@ -295,6 +295,13 @@ struct ReportView: View {
 
     // MARK: 生词本明细（只读；复习入口在「背单词」Tab 顶部）
 
+    /// 到期时间的相对文案（明天 / N 天后 / 已到期）
+    private static func dueLabel(_ due: Date) -> String {
+        let days = Calendar.current.dateComponents([.day], from: Date(), to: due).day ?? 0
+        if days <= 0 { return "已到期" }
+        return days == 1 ? "明天" : "\(days)天后"
+    }
+
     private func wordMistakesCard(_ profile: PlayerProfile) -> some View {
         let mistakes = VocabNotebook.mistakes(profile: profile)
         return Group {
@@ -316,7 +323,7 @@ struct ReportView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(Duo.dim)
                                 .lineLimit(1)
-                                .frame(maxWidth: 200, alignment: .leading)
+                                .frame(maxWidth: 170, alignment: .leading)
                             GeometryReader { proxy in
                                 Capsule()
                                     .fill(Duo.red.opacity(0.6))
@@ -324,9 +331,17 @@ struct ReportView: View {
                                            height: 8, alignment: .leading)
                             }
                             .frame(height: 8)
+                            // FSRS 记忆调度：下次复习时间（老生词复习一次即入轨）
+                            if let due = profile.vocabFSRS[item.word]?.due {
+                                Text(Self.dueLabel(due))
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Duo.blue)
+                                    .frame(width: 58, alignment: .trailing)
+                            }
                         }
                     }
-                    Text("打错的词会自动进生词本，答对后逐渐淡出；到「背单词」页可一键复习。")
+                    Text("打错的词自动进生词本；FSRS 按每次回忆表现安排下次复习（蓝字 = 下次到期）。到「背单词」页可一键复习。")
                         .font(.system(size: 11))
                         .foregroundStyle(Duo.dim)
                 }

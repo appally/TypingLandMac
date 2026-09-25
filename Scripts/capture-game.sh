@@ -27,8 +27,8 @@ done
 launch_diag() {
   # 注意：不能放进 $( ) 取 PID——后台进程会继承替换体的 stdout 管道，
   # 命令替换要等 App 退出才返回（等于永远卡住）。直接在主 shell 启动，用 $! 取 PID。
-  cp ".build/debug/TypeStar" "/tmp/TypeStarDiag"
-  cp -R ".build/debug/TypeStarMac_TypeStarCore.bundle" /tmp/
+  cp "Packages/TypeStarMac/.build/debug/TypeStar" "/tmp/TypeStarDiag"
+  cp -R "Packages/TypeStarMac/.build/debug/TypeStarMac_TypeStarCore.bundle" /tmp/
   TYPESTAR_DIAG_PUSH=practice \
 TYPESTAR_DIAG_GAME="$GAME" \
 TYPESTAR_DIAG_AUTOPLAY=fast \

@@ -4,7 +4,7 @@
 make-wordfreq-resource.py — 导出英文词频资源 + NGSL 覆盖率报告。
 
 产物：
-  1. Sources/TypeStarCore/WordFrequency/wordfreq_top12k.json
+  1. Packages/TypeStarMac/Sources/TypeStarCore/WordFrequency/wordfreq_top12k.json
      词 → Zipf 频率（top 12000，保留 2 位小数），供 WordFrequency.swift 运行时
      查询词频层级。数据来自 wordfreq 项目（数据 CC BY-SA 4.0，代码 Apache-2.0，
      github.com/rspeer/wordfreq），随应用分发需保留署名（见同目录 README.md）。
@@ -22,7 +22,7 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 CACHE = SCRIPTS.parent / "build" / "poem-cache"
-OUT_DIR = SCRIPTS.parent / "Sources" / "TypeStarCore" / "WordFrequency"
+OUT_DIR = SCRIPTS.parent / "Packages" / "TypeStarMac" / "Sources" / "TypeStarCore" / "WordFrequency"
 OUT_JSON = OUT_DIR / "wordfreq_top12k.json"
 NGSL_CACHE = CACHE / "ngsl.txt"
 NGSL_URL = ("https://raw.githubusercontent.com/lpmi-13/machine_readable_wordlists/"

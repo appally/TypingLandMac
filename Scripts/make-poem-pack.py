@@ -39,7 +39,7 @@ except ImportError:
 import poem_sources
 import poem_tang300
 
-OUT = SCRIPTS.parent / "Sources" / "TypeStarCore" / "BuiltinPacks" / "builtin_poems.json"
+OUT = SCRIPTS.parent / "Packages" / "TypeStarMac" / "Sources" / "TypeStarCore" / "BuiltinPacks" / "builtin_poems.json"
 PHRASE_CACHE = SCRIPTS.parent / "build" / "poem-cache" / "large_pinyin.txt"
 
 WORLD_ID = 14                      # 内置书 11-13 已占，主线 1-4 / 人教 5 / 外部 61-104 均避开

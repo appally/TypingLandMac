@@ -375,78 +375,132 @@ struct BookshelfView: View {
         }
     }
 
-    // MARK: 生词本复习卡（词书练习打错的词在这里一键复习；成长/报告页只留只读明细）
+    // MARK: 今日复习 hero（FSRS 记忆调度前台化，uiux-upgrade-plan P0-1）
+    // 背单词 Tab 的首屏第一答：「今天该复习多少」——到期数 + 三段记忆统计 + 一键开始。
 
     @ViewBuilder
     private var notebookCard: some View {
-        if let profile = appModel.current,
-           let plan = VocabNotebook.reviewPlan(profile: profile,
-                                               curriculum: appModel.curriculum) {
-            // 角标数 = FSRS 复习队列（到期词 + 生词）；星光 chips 仍按错分展示最近错在哪
-            let entries = VocabNotebook.mistakes(profile: profile)
-            let dueCount = VocabNotebook.reviewCount(profile: profile)
-            HStack(spacing: 20) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "rectangle.stack.badge.plus")
-                            .foregroundStyle(Duo.red)
-                        Text("生词本")
-                            .font(.system(size: 15, weight: .heavy, design: .rounded))
-                            .foregroundStyle(Duo.text)
-                        Text("\(dueCount) 个待复习")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(Duo.dim)
-                    }
-                    HStack(spacing: 6) {
-                        ForEach(entries.prefix(6)) { entry in
-                            Text(entry.word)
-                                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+        if let profile = appModel.current {
+            let stats = VocabNotebook.memoryStats(profile: profile)
+            if stats.due == 0 {
+                emptyNotebookHint
+            } else if let plan = VocabNotebook.reviewPlan(profile: profile,
+                                                          curriculum: appModel.curriculum) {
+                let words = VocabNotebook.reviewWords(profile: profile)
+                // ~7.5s/词（看义打词平均节奏），15 词封顶一局
+                let minutes = max(1, Int((Double(min(stats.due, 15)) * 7.5 / 60).rounded()))
+                HStack(spacing: 20) {
+                    // 左：到期大数字 + 三段统计
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("\(stats.due)")
+                                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
                                 .foregroundStyle(Duo.red)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(Duo.red.opacity(0.08)))
-                                .overlay(Capsule().strokeBorder(Duo.red.opacity(0.3), lineWidth: 1))
+                            Text("个词等你复习")
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .foregroundStyle(Duo.text)
                         }
-                        if entries.count > 6 {
-                            Text("…")
-                                .font(.system(size: 11, weight: .heavy))
-                                .foregroundStyle(Duo.dim)
+                        HStack(spacing: 6) {
+                            memoryStat("已学", stats.learned, color: Duo.green)
+                            memoryStat("记忆中", stats.inMemory, color: Duo.blue)
+                            memoryStat("待复习", stats.due, color: Duo.red)
+                            Text("FSRS 记忆调度 · 最濒危的优先")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Duo.dim.opacity(0.8))
+                        }
+                        // 词 chips：星光 = FSRS 记忆强度（可提取性越低越亮），角标 = 下次到期
+                        HStack(spacing: 6) {
+                            ForEach(words.prefix(6)) { word in
+                                wordChip(word)
+                            }
+                            if words.count > 6 {
+                                Text("…")
+                                    .font(.system(size: 11, weight: .heavy))
+                                    .foregroundStyle(Duo.dim)
+                            }
                         }
                     }
-                    // 记忆强度星光（v2 §4.6）：一颗星一个词，越亮 = 错得越近、忘得越快。
-                    // 亮度映射现有错分（≥3 分封顶）；FSRS 调度进 Core 后换记忆强度数据源
-                    HStack(spacing: 5) {
-                        ForEach(entries.prefix(10)) { entry in
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Cosmos.starGold)
-                                .opacity(0.25 + 0.75 * min(entry.score / 3, 1))
+                    Spacer()
+                    Button {
+                        path.append(.review(plan))
+                    } label: {
+                        VStack(spacing: 3) {
+                            Label("开始复习", systemImage: "arrow.triangle.2.circlepath")
+                            Text("约 \(minutes) 分钟 · 前 \(min(stats.due, 15)) 词")
+                                .font(.system(size: 10, weight: .semibold))
+                                .opacity(0.85)
                         }
-                        if entries.count > 10 {
-                            Text("…")
-                                .font(.system(size: 10, weight: .heavy))
-                                .foregroundStyle(Duo.dim)
-                        }
-                        Text("星光越亮 = 越快忘")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Duo.dim.opacity(0.8))
                     }
+                    .buttonStyle(DuoButtonStyle(color: Duo.red, edge: Duo.redEdge))
+                    .frame(width: 160)
+                    .help("看义打词，FSRS 会按这次的回忆表现安排下次复习")
                 }
-                Spacer()
-                Button {
-                    path.append(.review(plan))
-                } label: {
-                    Label("复习 \(min(dueCount, 15)) 词", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .buttonStyle(DuoButtonStyle(color: Duo.red, edge: Duo.redEdge))
-                .frame(width: 160)
-                .help("看义打词，把生词再拼一遍")
+                .padding(18)
+                .courseCard()
             }
-            .padding(18)
-            .courseCard()
         }
-        // 生词本为空时不占版面：错词自动进本，有了待复习词复习卡自然出现
+    }
+
+    /// 空状态：队列空时给动线引导（不占太多版面）
+    private var emptyNotebookHint: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .foregroundStyle(Duo.blue)
+            Text("先去打一本书的任意一课——打错的词会自动收进生词本，学过的词也会按记忆节奏提醒复习。")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Duo.dim)
+            Spacer()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Duo.blue.opacity(0.05)))
+    }
+
+    /// 三段统计小胶囊
+    private func memoryStat(_ label: String, _ value: Int, color: Color) -> some View {
+        HStack(spacing: 3) {
+            Text("\(value)")
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(color.opacity(0.09)))
+    }
+
+    /// 生词 chip：星光 = FSRS 记忆强度（可提取性越低越亮）；角标 = 下次到期天数
+    private func wordChip(_ word: VocabNotebook.ReviewWord) -> some View {
+        // 有调度数据：亮度 = 1 − 可提取性（越快忘越亮）；老生词沿用错分最亮档
+        let strength = word.retrievability.map { 1 - $0 } ?? 1.0
+        let days = word.due.map { max(1, Calendar.current.dateComponents(
+            [.day], from: Date(), to: $0).day ?? 0) }
+        return HStack(spacing: 4) {
+            Text(word.word)
+                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+            if let days {
+                Text(days == 1 ? "明天" : "\(days)天")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Duo.dim)
+            }
+        }
+        .foregroundStyle(Duo.red)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Duo.red.opacity(0.08)))
+        .overlay(Capsule().strokeBorder(Duo.red.opacity(0.3), lineWidth: 1))
+        .overlay(alignment: .topTrailing) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 7, weight: .bold))
+                .foregroundStyle(Cosmos.starGold)
+                .opacity(0.25 + 0.75 * min(strength / 0.6, 1))
+                .offset(x: 4, y: -4)
+        }
+        .help(word.retrievability.map { "记忆强度 \(Int($0 * 100))%" } ?? "老生词，复习一次即入记忆调度")
     }
 
     // MARK: 书卡：书封即卡片——没有白壳、没有按钮、没有徽章。

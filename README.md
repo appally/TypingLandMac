@@ -10,7 +10,7 @@
 > 下载缓存 `TypeStarVocab`、UserDefaults 键前缀 `TypeStar.*`（旧键首读自动迁移并删除）、
 > 诊断环境变量 `TYPESTAR_*`、导出文件 `typestar-archive.json` / `typestar-history.csv`。
 > 迁移实现：`ProgressStore.migratedStoreDirectory(in:)` + `AppPreferences`（单一来源）。
-> 内置原创词书（`Scripts/make-native-pack.py` → `Sources/TypeStarCore/BuiltinPacks/`，
+> 内置原创词书（`Scripts/make-native-pack.py` → `Packages/TypeStarMac/Sources/TypeStarCore/BuiltinPacks/`，
 > 共 2000+ 词，释义/音标/例句均为原创）与古诗词书（`Scripts/make-poem-pack.py` →
 > `builtin_poems.json`，47 首公有领域名篇，打拼音上汉字）让首启书架即为满的，
 > 审核环境开箱可玩。
@@ -18,17 +18,18 @@
 
 ## 快速开始（开发）
 
-**本项目没有 .xcodeproj——它是 Swift Package，入口是 `Package.swift`。**
+**本项目没有 .xcodeproj——它是 Swift Package，入口是 `Packages/TypeStarMac/Package.swift`。**
 
 ```bash
-cd TypingLand   # 仓库目录名不变；产物名已是 TypeStar
+cd TypingLand/Packages/TypeStarMac   # SwiftPM 包根（仓库文档/官网都在包外）
 swift run TypeStar              # 开发运行（包内有多个 executable，必须指名）
 swift run TypeStarCoreSpec      # 核心逻辑测试（24 用例）
-bash Scripts/build-app.sh       # 组装 build/TypeStar.app（release + adhoc 签名）
+bash Scripts/build-app.sh       # 回仓库根执行：组装 build/TypeStar.app（release + adhoc）
 ```
 
 - 不想敲命令：双击仓库根目录的 **`启动开发版.command`**
-- 装了完整版 Xcode 后：双击 **`Package.swift`**（或终端 `open Package.swift`），
+- 装了完整版 Xcode 后：双击 **`Packages/TypeStarMac/Package.swift`**（或终端
+  `open Packages/TypeStarMac/Package.swift`），
   Xcode 原生支持 SwiftPM 包，会有完整的 Run 按钮 / 预览 / 断点调试
 
 > 当前机器只有 Command Line Tools。`Tests/` 里的 XCTest 版用例需完整版 Xcode（`swift test`）。
@@ -166,7 +167,7 @@ NOTARY_PROFILE=TYPESTAR_NOTARY bash Scripts/build-app.sh release devid
 xcodegen generate && open TypeStar.xcodeproj
 ```
 
-工程结构：App target 直接编译 `Sources/TypeStar`，链接本地包 `TypeStarCore`
+工程结构：App target 直接编译 `Packages/TypeStarMac/Sources/TypeStar`，链接本地包 `TypeStarCore`
 （课程/键盘布局资源由 SPM 自动带出）；Info.plist / entitlements / 资产目录图标 /
 隐私清单全部接好，⌘U 跑 XCTest（62 用例），Product → Archive 走通。
 
@@ -188,22 +189,25 @@ Xcode 发布步骤：
 
 ```
 TypingLand/（仓库目录）
-├── Package.swift
+├── Packages/
+│   └── TypeStarMac/          # SwiftPM 包（swift build / run / test 在此执行）
+│       ├── Package.swift
+│       ├── Sources/
+│       │   ├── TypeStarCore/        # 纯逻辑层：引擎/课程/进度（无 UI 依赖，可完整单测）
+│       │   │   ├── Curriculum/       #   Worlds.json（4 世界 36 关）+ WordSets.json
+│       │   │   └── KeyboardLayouts/  #   KeyboardUS.json（含每键手指归属）
+│       │   ├── TypeStar/            # SwiftUI 应用 + SpriteKit 游戏层
+│       │   │   └── GameKit/          #   TypingGameScene 模板 + 4 游戏 + SoundEngine
+│       │   └── TypeStarCoreSpec/    # 零依赖测试执行器
+│       └── Tests/                    # XCTest 版用例（需完整版 Xcode）
 ├── Scripts/
 │   ├── make-icon.swift       # 程序化绘制应用图标（AppKit → PNG）
 │   ├── import-vocab.py       # 人教版小学词书 → 外部词汇包（App Support，不进仓库）
 │   ├── make-vocab-pack.py    # 考试级词书（四六级/考研/雅思…40+ 本）→ 词书馆词汇包
 │   └── build-app.sh          # release 构建 → .app 组装 → 签名
-├── Support/
-│   └── Info.plist
-├── Sources/
-│   ├── TypeStarCore/        # 纯逻辑层：引擎/课程/进度（无 UI 依赖，可完整单测）
-│   │   ├── Curriculum/       #   Worlds.json（4 世界 36 关）+ WordSets.json
-│   │   └── KeyboardLayouts/  #   KeyboardUS.json（含每键手指归属）
-│   ├── TypeStar/            # SwiftUI 应用 + SpriteKit 游戏层
-│   │   └── GameKit/          #   TypingGameScene 模板 + 4 游戏 + SoundEngine
-│   └── TypeStarCoreSpec/    # 零依赖测试执行器
-└── Tests/                    # XCTest 版用例（需完整版 Xcode）
+├── Support/                  # Info.plist / entitlements / 图标资产目录 / 隐私清单
+├── docs/ · design/ · website/ # 文档 / 设计稿（design/handguide 手型素材仅限本地）/ 官网
+└── project.yml               # XcodeGen 配置（xcodegen generate 产出 TypeStar.xcodeproj）
 ```
 
 ## 里程碑
@@ -281,11 +285,13 @@ cd website && python3 -m http.server 8741   # 预览 http://127.0.0.1:8741
 ## 版权注意
 
 本仓库为全新实现：代码、词表、键盘数据、图标、音效均为原创或程序生成。
-`Sources/TypeStarCore/WordFrequency/wordfreq_top12k.json` 为 wordfreq 项目
+`Packages/TypeStarMac/Sources/TypeStarCore/WordFrequency/wordfreq_top12k.json` 为 wordfreq 项目
 （github.com/rspeer/wordfreq）英文词频数据的衍生词表（仅词→Zipf 数值），
 数据 CC BY-SA 4.0、随应用分发即视为署名，本衍生数据同样以 CC BY-SA 4.0 共享；
 NGSL（Browne, Culligan & Phillips，CC BY-SA 4.0）仅用于构建期覆盖率统计，不随应用分发。
 不得将 Android APK 中提取的美术/音频/数据文件加入本仓库发布。
+`design/handguide/` 的手型引导 SVG 提取自 TypingClub（edclub），**仅限本地
+学习/测试，不在任何构建目标的资源声明内、绝不随应用分发**（见 `docs/handguide-assets.md`）。
 同理，`import-vocab.py` / `make-vocab-pack.py` 生成的词书数据（第三方“不背单词”
 词书导出，其中词书内容版权归原出版方）只落在 App Support 供私人学习使用，
 **不得提交进本仓库或随应用分发**——脚本本身不含数据，可以提交；

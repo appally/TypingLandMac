@@ -18,6 +18,52 @@ enum VocabNotebook {
         var id: String { word }
     }
 
+    /// 复习卡词条：在队列口径上附带 FSRS 元数据（供 hero 卡星光/天后角标）
+    struct ReviewWord: Identifiable {
+        let word: String
+        /// FSRS 可提取性（0-1，越小越濒危）；nil = 尚无调度数据的老生词
+        let retrievability: Double?
+        /// 下次到期时间；nil = 老生词
+        let due: Date?
+        var id: String { word }
+    }
+
+    /// 记忆三段统计（hero 卡）：已学 = 有调度状态 ∪ 生词；待复习 = 复习队列；
+    /// 记忆中 = 已学 − 待复习（口径自洽）
+    struct MemoryStats {
+        let learned: Int
+        let inMemory: Int
+        let due: Int
+    }
+
+    /// 复习队列的带元数据版本（与 reviewQueue 同序同口径）
+    static func reviewWords(profile: PlayerProfile) -> [ReviewWord] {
+        let now = Date()
+        let scheduler = FSRSScheduler()
+        var words: [ReviewWord] = []
+        var queued = Set<String>()
+        for (word, state) in profile.vocabFSRS where state.isDue(now: now) {
+            words.append(ReviewWord(
+                word: word,
+                retrievability: scheduler.retrievability(of: state, at: now),
+                due: state.due))
+            queued.insert(word)
+        }
+        words.sort { ($0.retrievability ?? 0) < ($1.retrievability ?? 0) }
+        for entry in mistakes(profile: profile) where !queued.contains(entry.word) {
+            words.append(ReviewWord(word: entry.word, retrievability: nil, due: nil))
+        }
+        return words
+    }
+
+    /// 记忆三段统计
+    static func memoryStats(profile: PlayerProfile) -> MemoryStats {
+        let legacy = mistakes(profile: profile).map(\.word)
+        let learned = Set(profile.vocabFSRS.keys).union(legacy).count
+        let due = reviewQueue(profile: profile).count
+        return MemoryStats(learned: learned, inMemory: learned - due, due: due)
+    }
+
     /// 生词本词条：累计加权错误分（每 20 局权重减半），分数低于 0.5 视为已掌握。
     /// 报告页明细与星光记忆强度仍用它（描述"最近错在哪"）；复习时机看 reviewQueue。
     static func mistakes(profile: PlayerProfile) -> [Entry] {
@@ -39,24 +85,7 @@ enum VocabNotebook {
     /// ① 有记忆状态且到期的词，按可提取性升序（score = 当前可提取性，越小越濒危）；
     /// ② 其余生词（含当天打错尚未到期的），按加权错分（score = 错分）。
     static func reviewQueue(profile: PlayerProfile) -> [Entry] {
-        let now = Date()
-        let scheduler = FSRSScheduler()
-
-        var queue: [Entry] = []
-        var queued = Set<String>()
-        for (word, state) in profile.vocabFSRS where state.isDue(now: now) {
-            let retrievability = scheduler.retrievability(of: state, at: now) ?? 0
-            queue.append(Entry(word: word, score: retrievability))
-            queued.insert(word)
-        }
-        // FSRS 段内：可提取性升序 = 最先忘的先复习
-        queue.sort { $0.score < $1.score }
-
-        // 老生词兜底（含当天刚错、还没到期的）：沿用加权错分
-        for entry in mistakes(profile: profile) where !queued.contains(entry.word) {
-            queue.append(entry)
-        }
-        return queue
+        reviewWords(profile: profile).map { Entry(word: $0.word, score: $0.retrievability ?? 0) }
     }
 
     /// 待复习词数（Tab 角标用）

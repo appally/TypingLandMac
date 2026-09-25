@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 make-native-pack.py — 把内置原创词书数据（native_vocab_*.py）切成
-打字星球「词书馆」词汇包 JSON，写入 Sources/TypeStarCore/BuiltinPacks/，
+打字星球「词书馆」词汇包 JSON，写入 Packages/TypeStarMac/Sources/TypeStarCore/BuiltinPacks/，
 作为 SPM 资源随应用分发，让首次启动（含审核环境）的书架就是满的。
 
 三本内置书均为本仓库原创内容：词表取自公开通用高频词表（纯单词列表），
@@ -63,7 +63,7 @@ def high_frequency_share(words: list[tuple]) -> tuple[int, int]:
     return core, common
 
 
-OUT_DIR = SCRIPTS.parent / "Sources" / "TypeStarCore" / "BuiltinPacks"
+OUT_DIR = SCRIPTS.parent / "Packages" / "TypeStarMac" / "Sources" / "TypeStarCore" / "BuiltinPacks"
 
 WORD_RE = re.compile(r"^[A-Za-z]+( [A-Za-z]+)?$")
 WORDS_PER_LIST = 50
