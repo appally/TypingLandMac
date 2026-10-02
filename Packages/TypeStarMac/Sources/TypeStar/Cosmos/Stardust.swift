@@ -14,7 +14,7 @@ struct StardustChip: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(ink)
             Text("\(count)")
-                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .font(.system(size: 13, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(ink)
         }

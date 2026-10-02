@@ -105,7 +105,7 @@ enum VocabNotebook {
             hints[word] = curriculum.meta(for: word) ?? WordMeta()
         }
         return SessionPlan(title: "生词本复习",
-                           subtitle: "FSRS 记忆调度 · 看义打词",
+                           subtitle: "看意思，打单词 · 复习时间已排好",
                            units: words.shuffled(),
                            goals: StageGoals(),
                            stageId: nil,

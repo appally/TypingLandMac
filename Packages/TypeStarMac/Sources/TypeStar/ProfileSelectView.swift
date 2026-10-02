@@ -8,8 +8,12 @@ struct ProfileSelectView: View {
 
     @State private var addingProfile = false
     @State private var newName = ""
-    /// 新档案的学习目标（决定启动落点 Tab 与报告页家长门）
+    /// 新档案的学习目标（决定启动落点 Tab）
     @State private var newGoal: LearningGoal = .typing
+    /// 新档案的受众（儿童保护判定依据：分享卡家长门等）
+    @State private var newAudience: Audience = .child
+    /// 新档案的年级（儿童档案的达标线锚点；nil = 先不设置，周报里可再补）
+    @State private var newGrade: Int?
     /// 待确认删除的档案（非空时弹确认）
     @State private var pendingDelete: PlayerProfile?
     /// 正在重命名的档案（非空时弹输入层，与新建档案同一套样式）
@@ -17,6 +21,9 @@ struct ProfileSelectView: View {
     @State private var renameText = ""
     /// 通过家长门后待执行的管理操作（儿童不得独自触达删除/重命名）
     @State private var gatedAction: GateAction?
+    /// 新建「大人」档案的家长门：成人档案解锁成人文库与免确认分享卡，
+    /// 与"改已有档案为大人"同级保护（SettingsView），儿童不得自建绕过
+    @State private var showAdultGate = false
 
     /// 家长门保护的管理操作
     private enum GateAction: Identifiable {
@@ -39,43 +46,46 @@ struct ProfileSelectView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            if appModel.current != nil {
-                HStack {
-                    Button {
-                        onDone()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text("返回主页")
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .foregroundStyle(Duo.dim)
+            // chrome 行：档案管理是推入态（有当前档案时），返回入口与全 App 同位同款；
+            // 首启动没有返回行，也留出红绿灯安全区并提供窗口拖拽
+            Group {
+                if appModel.current != nil {
+                    HStack {
+                        ChromeBackButton(label: "主页", action: onDone,
+                                         helpText: "返回当前档案 (Esc)")
+                        Spacer()
                     }
-                    .buttonStyle(.plain)
-                    .help("返回当前档案 (Esc)")
-                    .keyboardShortcut(.escape, modifiers: [])
-                    Spacer()
+                } else {
+                    Color.clear
                 }
-                .padding(.horizontal, 40)
-                .padding(.top, 20)
             }
+            .padding(.leading, Chrome.leadingInset)
+            .padding(.trailing, 20)
+            .frame(height: Chrome.headerHeight)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ChromeDragRegion())
 
             // 品牌区 + 档案网格整体限宽、在剩余空间里垂直居中：
             // 宽窗口下不再顶着上沿留一整屏空底
             Spacer(minLength: 0)
 
             VStack(spacing: 28) {
-                VStack(spacing: 8) {
-                    StarMascotView(expression: .happy, wobble: true)
-                        .frame(width: 88, height: 88)
-                    Text("打字星球")
-                        .font(.system(size: 36, weight: .semibold))
-                        .tracking(-0.6)
-                        .foregroundStyle(Duo.green)
+                VStack(spacing: 10) {
+                    // 品牌位吉祥物：待机眨眼；停留 45 秒无操作睡着（zzZ），
+                    // 任意键鼠操作即醒（napEgg 生命周期见 onAppear/onDisappear）。
+                    // 可戳：睡着时戳一下惊醒（alert 一闪），醒着时戳一下眯眼笑。
+                    // 戴进化配饰——进门第一眼就看到自己的成长（无档案 = 陨石段灰尘态）
+                    StageMascotView(pose: heroPose, stage: heroStage)
+                        .frame(width: 80, height: 80)
+                        .contentShape(Rectangle())
+                        .onTapGesture { pokeHeroStar() }
+                    Text("键盘星球")
+                        .font(.system(size: 30, weight: .semibold))
+                        .tracking(-0.4)
+                        .foregroundStyle(DS.ink)
                     Text(appModel.profiles.isEmpty ? "创建一个玩家档案，开始练习吧！" : "选择你的玩家档案")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Duo.dim)
+                        .font(.system(size: 13))
+                        .foregroundStyle(DS.muted)
                 }
 
                 if appModel.profiles.isEmpty {
@@ -92,10 +102,13 @@ struct ProfileSelectView: View {
                         }
                         addButton
                     }
+                    .frame(maxWidth: 660)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .frame(maxWidth: 780)
             .padding(.horizontal, 40)
+            .frame(maxWidth: 780)
+            .frame(maxWidth: .infinity)
 
             Spacer(minLength: 0)
         }
@@ -125,23 +138,112 @@ struct ProfileSelectView: View {
                 }
             }
         }
+        .sheet(isPresented: $showAdultGate) {
+            ParentGateSheet(purpose: "创建「大人」档案（解锁成人文库，分享成绩不再需家长确认）") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { performAdd() }
+            }
+        }
         .confirmationDialog("删除玩家档案",
                             isPresented: Binding(get: { pendingDelete != nil },
                                                  set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible) {
-            Button("删除 “\(pendingDelete?.name ?? "")” 的全部进度", role: .destructive) {
+            Button("删除「\(pendingDelete?.name ?? "")」的全部进度", role: .destructive) {
                 if let profile = pendingDelete { appModel.delete(profile.id) }
                 pendingDelete = nil
             }
         } message: {
             Text("将永久删除 \(pendingDelete?.name ?? "") 的等级、星级、徽章和练习历史，无法恢复。")
         }
-        .onAppear { newName = "" }
+        .onAppear {
+            newName = ""
+            installNapEgg()
+            #if DEBUG
+            // 诊断钩子：TYPESTAR_DIAG_NEW_PROFILE=1 启动即弹新建档案层
+            // （受众/年级选择的无头截图机位，配 TYPESTAR_DIAG 自截）
+            if ProcessInfo.processInfo.environment[AppDiagnostics.diagNewProfile] == "1" {
+                addingProfile = true
+            }
+            #endif
+        }
+        // 戳星瞬态 1.2s 回基础态（tick 换新即取消上一个倒计时）
+        .task(id: starFlashTick) {
+            guard starFlash != nil else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            starFlash = nil
+        }
+        .onDisappear {
+            napTask?.cancel()
+            if let monitor = napMonitor { NSEvent.removeMonitor(monitor) }
+            napMonitor = nil
+        }
+    }
+
+    // MARK: 闲置睡眠彩蛋 + 戳星互动
+
+    /// 档案页停留 45s 无键鼠操作，小星睡着；任意键鼠事件即醒并重计时。
+    /// 用 NSEvent 本地监听而非 SwiftUI 手势：键盘/鼠标移动/滚轮都算「醒」，
+    /// 且不必逐个控件挂手势。进出场即装拆，不泄漏。
+    @State private var napped = false
+    @State private var napMonitor: Any?
+    @State private var napTask: Task<Void, Never>?
+
+    // 戳星瞬态：惊醒 alert / 开心 success，tick 保证重复戳也重置倒计时
+    @State private var starFlash: DotsMascotView.Pose?
+    @State private var starFlashTick = 0
+
+    /// 品牌位姿态：戳星瞬态 > 睡觉 > 待机
+    private var heroPose: DotsMascotView.Pose {
+        if let starFlash { return starFlash }
+        return napped ? .sleep : .idle
+    }
+
+    /// 进化阶段跟随当前档案（无档案 = 陨石段：初来乍到的灰尘小星）
+    private var heroStage: MascotStage? {
+        appModel.current.map { MascotStage.stage(lifetime: $0.stardust.lifetime) }
+    }
+
+    private func pokeHeroStar() {
+        if napped {
+            // 戳醒：吓一跳的表情，比直接睁眼更有戏
+            napped = false
+            scheduleNap()
+            flashHeroStar(.alert)
+        } else {
+            flashHeroStar(.success)
+        }
+    }
+
+    private func flashHeroStar(_ pose: DotsMascotView.Pose) {
+        starFlash = pose
+        starFlashTick += 1
+    }
+
+    private func installNapEgg() {
+        // 只监听移动/滚轮/键盘：这些是「孩子在别处活动」的信号，静默唤醒。
+        // 鼠标点击不进监听——点击星星要走 pokeHeroStar 的「戳醒」分支（惊吓表情），
+        // 若被监听抢先静默唤醒，戳醒永远轮不到执行
+        napMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.keyDown, .mouseMoved, .scrollWheel]
+        ) { event in
+            napped = false
+            scheduleNap()
+            return event
+        }
+        scheduleNap()
+    }
+
+    private func scheduleNap() {
+        napTask?.cancel()
+        napTask = Task {
+            try? await Task.sleep(for: .seconds(45))
+            if !Task.isCancelled { napped = true }
+        }
     }
 
     // MARK: 档案卡片
 
-    /// 档案卡：头像按名字取色（同一玩家处处同色），悬停轻微上浮
+    /// 档案卡：纸面一格 + 发丝线（零阴影，悬停只把线画深半度）。
+    /// 头像按名字取色（同一玩家处处同色），是这张卡上唯一的色彩
     private struct ProfileCard: View {
         @Environment(AppModel.self) private var appModel
         let profile: PlayerProfile
@@ -159,29 +261,19 @@ struct ProfileSelectView: View {
                 ZStack {
                     Circle()
                         .fill(avatar.color)
-                        .frame(width: 64, height: 64)
-                        .shadow(color: avatar.color.opacity(0.32), radius: 12, x: 0, y: 4)
+                        .frame(width: 60, height: 60)
                     Text(String(profile.name.prefix(1)).uppercased())
-                        .font(.system(size: 27, weight: .semibold))
+                        .font(.system(size: 25, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 Text(profile.name)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Duo.text)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(DS.ink)
                     .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text("LV \(level)")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Duo.text)
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(Duo.yellow.opacity(0.85)))
-                    Text("★ \(starTotal)")
-                        .font(.system(size: 11, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Duo.text)
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(Color.black.opacity(0.05)))
-                }
+                Text("LV \(level) · ★ \(starTotal)")
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(DS.muted)
 
                 Button("进入") {
                     appModel.select(profile.id)
@@ -194,21 +286,22 @@ struct ProfileSelectView: View {
                     Button("重命名", action: onRename)
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Duo.blue)
-                    Text("·").foregroundStyle(Duo.border)
+                        .foregroundStyle(DS.muted)
+                    Text("·").foregroundStyle(DS.line)
                     Button("删除", action: onDelete)
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Duo.red)
+                        .foregroundStyle(DS.danger.opacity(0.85))
                 }
             }
             .padding(20)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Duo.snow))
-            .shadow(color: .black.opacity(hovered ? 0.09 : 0.045),
-                    radius: hovered ? 16 : 11, x: 0, y: hovered ? 6 : 3)
-            .offset(y: hovered ? -2 : 0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: hovered)
+            .background(RoundedRectangle(cornerRadius: 16).fill(DS.surface))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(hovered ? DS.muted.opacity(0.45) : DS.line, lineWidth: 1)
+            )
+            .animation(.easeOut(duration: 0.12), value: hovered)
             .onHover { hovered = $0 }
             .cursor(.pointingHand)
         }
@@ -217,25 +310,29 @@ struct ProfileSelectView: View {
     private var addButton: some View {
         Button {
             newName = ""
+            newAudience = .child
+            newGrade = nil
             addingProfile = true
         } label: {
             VStack(spacing: 10) {
                 Image(systemName: "plus")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(Duo.lockedIcon)
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundStyle(DS.faint)
                 Text("新玩家")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Duo.lockedIcon)
+                    .foregroundStyle(DS.faint)
             }
             .padding(20)
-            .frame(maxWidth: .infinity, minHeight: 220)
+            .frame(maxWidth: .infinity, minHeight: 214)
             .background(
                 RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [7]))
-                    .foregroundStyle(CourseStyle.hairline)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6])
+                    )
+                    .foregroundStyle(DS.line)
             )
         }
         .buttonStyle(.plain)
+        .cursor(.pointingHand)
     }
 
     // MARK: 新建弹层
@@ -244,6 +341,22 @@ struct ProfileSelectView: View {
         nameSheet(title: "新玩家", placeholder: "输入名字", initial: "",
                   text: $newName, confirmTitle: "创建", onConfirm: confirmAdd) {
             VStack(alignment: .leading, spacing: 8) {
+                Text("这个档案是给谁用的？")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Duo.dim)
+                    .textCase(.uppercase)
+                HStack(spacing: 6) {
+                    ForEach(Audience.allCases, id: \.self) { audience in
+                        audienceCard(audience)
+                    }
+                }
+                if newAudience == .child {
+                    Text("孩子读几年级？（家长周报达标线的锚点，之后可改）")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Duo.dim)
+                        .textCase(.uppercase)
+                    gradeChips
+                }
                 Text("这个档案主要想做什么？")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Duo.dim)
@@ -253,11 +366,90 @@ struct ProfileSelectView: View {
                         goalCard(goal)
                     }
                 }
-                Text("一台 Mac 全家共用，档案各自独立；学习目标决定启动落点，之后可在设置里修改。「学打字」档案的报告页设有家长门")
+                Text("一台 Mac 全家共用，档案各自独立；学习目标决定启动落点，之后可在设置里修改")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Duo.dim)
             }
         }
+    }
+
+    /// 受众二选一卡（孩子 / 大人）：儿童保护行为的开关，与学习意图无关
+    private func audienceCard(_ audience: Audience) -> some View {
+        let selected = newAudience == audience
+        let spec: (icon: String, color: Color, subtitle: String) = audience == .child
+            ? ("figure.and.child.hands", Duo.green, "分享成绩需家长确认")
+            : ("person.fill", Duo.blue, "全功能直达，无家长确认")
+        return Button {
+            newAudience = audience
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: spec.icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(spec.color)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(audience.displayName)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Duo.text)
+                    Text(spec.subtitle)
+                        .font(.system(size: 9))
+                        .foregroundStyle(Duo.dim)
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(spec.color)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 12)
+                .fill(selected ? spec.color.opacity(0.08) : Duo.snow))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(
+                selected ? spec.color.opacity(0.4) : CourseStyle.hairline,
+                lineWidth: selected ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 年级快选（未设置 + 1-12）：周报页用的是 Menu，这里给两排小药丸——
+    /// 建档场景一眼可见全部选项，Menu 多一层点击反而费事。
+    /// 药丸只放数字：弹层限宽下"1年级"三字会截断，标题已说明语义
+    private var gradeChips: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                gradeChip(nil, label: "不设")
+                ForEach(1...6, id: \.self) { gradeChip($0) }
+            }
+            HStack(spacing: 4) {
+                ForEach(7...12, id: \.self) { gradeChip($0) }
+            }
+        }
+    }
+
+    private func gradeChip(_ grade: Int?, label: String? = nil) -> some View {
+        let selected = newGrade == grade
+        return Button {
+            newGrade = grade
+        } label: {
+            Text(label ?? grade.map(String.init) ?? "")
+                .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                .monospacedDigit()
+                .foregroundStyle(selected ? Duo.text : Duo.dim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(selected ? Duo.green.opacity(0.12) : Duo.snow)
+                )
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(
+                    selected ? Duo.green.opacity(0.4) : CourseStyle.hairline,
+                    lineWidth: selected ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(grade.map { "\($0) 年级" } ?? "不设置年级")
     }
 
     /// 学习目标三选一意图卡（图标 + 名称 + 一句话定位），选中态彩色描边
@@ -304,27 +496,36 @@ struct ProfileSelectView: View {
         case .typing:
             return ("keyboard", Duo.green, "闯关学指法，从基准键到全键盘")
         case .vocab:
-            return ("text.book.closed.fill", Duo.blue, "内置词书开箱即打，看词、听写、例句四种练法")
+            return ("text.book.closed.fill", Duo.blue, "内置词书开箱即打，看词、看义、听写、例句四种练法")
         case .speed:
             return ("speedometer", Duo.orange, "基准测试 + 弱点特训，专治慢键")
         }
     }
 
-    /// 新建 / 重命名共用的名字输入层（新建额外带学习目标选择）
+    /// 新建 / 重命名共用的名字输入层（新建额外带学习目标选择）。
+    /// 空名字时按钮禁用 + 行内提示——守卫若只做静默 return，孩子会以为按坏了
     private func nameSheet(title: String, placeholder: String, initial: String,
                            text: Binding<String>, confirmTitle: String,
                            onConfirm: @escaping () -> Void,
                            @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
-        VStack(spacing: 18) {
+        let nameFilled = !text.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty
+        return VStack(spacing: 18) {
             Text(title).font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(Duo.text)
             TextField(placeholder, text: text)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 260)
-                .onSubmit(onConfirm)
+                .onSubmit { if nameFilled { onConfirm() } }
             extra()
+            if !nameFilled {
+                Text("先给玩家起个名字")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(DS.danger)
+            }
             Button(confirmTitle, action: onConfirm)
                 .buttonStyle(DuoButtonStyle())
+                .disabled(!nameFilled)
+                .opacity(nameFilled ? 1 : 0.45)
                 .frame(width: 260)
             Button("取消", role: .cancel) { addingProfile = false; renamingProfile = nil }
                 .buttonStyle(.plain)
@@ -338,9 +539,26 @@ struct ProfileSelectView: View {
     }
 
     private func confirmAdd() {
-        appModel.addProfile(name: newName, learningGoal: newGoal)
+        // 空名守卫显式化：静默关闭弹层会让孩子以为"按坏了"
+        guard !newName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        if newAudience == .adult {
+            // 大人档案先过家长门（与 gatedAction 同款延迟：等新建 sheet 收起再呈现）
+            addingProfile = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showAdultGate = true }
+        } else {
+            performAdd()
+        }
+    }
+
+    /// 真正建档（孩子档案直达；大人档案由家长门放行后调用，受众字段此时仍为 .adult）
+    private func performAdd() {
+        appModel.addProfile(name: newName, learningGoal: newGoal,
+                            audience: newAudience, grade: newGrade)
         addingProfile = false
+        newName = ""
         newGoal = .typing
+        newAudience = .child
+        newGrade = nil
         if appModel.profiles.count == 1 { onDone() }   // 首个档案直接进入
     }
 }

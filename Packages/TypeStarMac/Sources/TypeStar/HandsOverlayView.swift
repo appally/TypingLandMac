@@ -65,15 +65,17 @@ extension Finger {
 
 // MARK: - 双手覆盖层
 
-/// 键盘上的双手剪影覆盖层（TypingClub 式 Hand Guide 效果的自绘实现）。
+/// 键盘上的双手剪影覆盖层（TypingClub 式 Hand Guide 效果）。
 ///
-/// 每只手是一整块贝塞尔剪影：四根手指从掌顶的指蹼里长出来、指尖圆头收尾、
-/// 拇指从虎口自然斜出。当前目标手指以指法色点亮，指尖落点进 Shape 的
-/// animatableData，SwiftUI 在落点间插值 → 整块剪影连续形变（不是贴图跳格）。
+/// 首选手型 SVG 素材（Resources/HandGuide，本地开发常驻，分发构建剔除）：
+/// 按当前目标键点亮素材里对应的按键分组，仿射标定把素材坐标系贴合到键位布局。
+/// 素材缺失/被剔除时回退到内置自绘贝塞尔剪影：四根手指从掌顶的指蹼里长出来、
+/// 指尖圆头收尾、拇指从虎口自然斜出。当前目标手指以指法色点亮，指尖落点进
+/// Shape 的 animatableData，SwiftUI 在落点间插值 → 整块剪影连续形变。
 ///
 /// 几何完全由布局数据推导：键位坐标与 KeyboardView 用同一套「行宽居中 + 累进 x」
-/// 公式。绘制统一在"左手系"里完成（右手骨架先镜像存储，路径整体再翻回屏幕）。
-/// 覆盖层不拦截事件，半透明白掌不遮键帽字符。
+/// 公式。自绘统一在"左手系"里完成（右手骨架先镜像存储，路径整体再翻回屏幕）。
+/// 覆盖层不拦截事件，半透明手型不遮键帽字符。
 struct HandsOverlayView: View {
     let rows: [[KeyDef]]
     let containerWidth: CGFloat
@@ -85,31 +87,58 @@ struct HandsOverlayView: View {
     let sides: [HandSide]
 
     var body: some View {
-        Group {
-            if let asset = HandGuideAsset.cached {
-                // 首选：TypingClub 手型素材剪影（本地学习/测试用占位，见
-                // Resources/HandGuide/README.md —— 分发前必须移除该目录）
-                let affine = svgToLayoutAffine
-                HandAssetCanvas(asset: asset,
-                                containerWidth: containerWidth,
-                                groupIDs: assetRenderGroups,
-                                affine: affine)
-                    .frame(width: containerWidth,
-                           height: max(0, affine.sy * asset.viewBox.height + affine.ty),
-                           alignment: .top)
-            } else {
-                // 回退：自绘贝塞尔剪影（素材缺失/被移除时功能不受影响）
-                ZStack {
-                    ForEach(Array(sides.enumerated()), id: \.offset) { _, side in
-                        handView(side)
+        ZStack {
+            Group {
+                if let asset = HandGuideAsset.asset(for: sides) {
+                    // 首选：手型 SVG 素材（本地开发启用；分发构建由 build-app.sh
+                    // 剔除 Resources/HandGuide → 落到下方自绘回退）
+                    let affine = svgToLayoutAffine
+                    HandAssetCanvas(asset: asset,
+                                    containerWidth: containerWidth,
+                                    groupIDs: assetRenderGroups(asset),
+                                    affine: affine)
+                        .frame(width: containerWidth,
+                               height: max(0, affine.sy * asset.viewBox.height + affine.ty),
+                               alignment: .top)
+                } else {
+                    // 回退：自绘贝塞尔剪影（素材缺失/被剔除时功能不受影响）
+                    ZStack {
+                        ForEach(Array(sides.enumerated()), id: \.offset) { _, side in
+                            handView(side)
+                        }
                     }
                 }
+            }
+            // 期望键在剪影之上重描一遍：伸展键（g/h/t/y…）恰在手指路径下方，
+            // 半透明手掌会把叶绿高亮压得发暗——孩子最需要看清的那颗键必须
+            // 从手型里"透"出来（色板与 KeyboardView 键帽同源，两层说得一致）
+            if let target, let ch = target.key.character.first,
+               !target.key.character.isEmpty,
+               let frame = keyFrame(for: ch) {
+                expectedCap(ch: ch, frame: frame)
             }
         }
         .allowsHitTesting(false)
         // 目标键变化 → 整块剪影形变 + 活动指颜色过渡，共用同一弹簧
         .animation(.spring(response: 0.3, dampingFraction: 0.8),
                    value: target.map { "\($0.key.id)#\($0.needsShift)" } ?? "-")
+    }
+
+    /// 剪影之上的期望键帽重描：与 KeyCapView 同一层渐变面 + 同字号印刷
+    private func expectedCap(ch: Character, frame: CGRect) -> some View {
+        let corner = min(10, max(7, unit * 0.18))
+        return ZStack {
+            RoundedRectangle(cornerRadius: corner)
+                .fill(LinearGradient(colors: [KeycapInk.accent.lightened(0.10), KeycapInk.accent],
+                                     startPoint: .top, endPoint: .bottom))
+            Text(String(ch))
+                .font(.system(size: unit * 0.42, weight: .semibold))
+                .foregroundStyle(Color.white)
+        }
+        .frame(width: frame.width, height: frame.height)
+        .overlay(RoundedRectangle(cornerRadius: corner)
+            .strokeBorder(KeycapInk.accentDeep, lineWidth: 1))
+        .position(x: frame.midX, y: frame.midY)
     }
 
     // MARK: 素材坐标系 → 本项目键位坐标系的仿射
@@ -158,41 +187,53 @@ struct HandsOverlayView: View {
     }
 
     /// 素材渲染的分组清单（顺序 = 图层顺序，目标指组放最上层）。
-    /// 与网站同机制：本侧手换成目标键的伸展姿势组，对侧保持基准姿势组；
+    /// 双手素材：本侧手换成目标键的伸展姿势组，对侧保持基准姿势组；
     /// 空格 = 双侧基准 + space 拇指组。
-    private var assetRenderGroups: [String] {
-        guard let asset = HandGuideAsset.cached else { return [] }
+    /// 单手素材：每个键位分组即该手的完整姿势（另一侧键位也由这只手跨按），
+    /// 直接渲染目标分组；静息态用「拇指搭空格」组。
+    private func assetRenderGroups(_ asset: HandGuideAsset) -> [String] {
         let renderLeft = sides.contains(.left)
         let renderRight = sides.contains(.right)
+        let singleHand = !(renderLeft && renderRight)
 
         func neutral(_ side: HandSide) -> String? {
             let id = side == .left ? "neutral-left" : "neutral-right"
             return asset.groups[id] != nil ? id : nil
         }
+        /// 单手素材无 neutral 组：静息姿势退而求其次用拇指搭空格的分组
+        func singleRest() -> String? {
+            let candidates = renderLeft ? ["space-left", "space"] : ["space"]
+            return candidates.first { asset.groups[$0] != nil }
+        }
 
         var ids: [String] = []
-        guard let target,
-              let ch = target.key.character.first,
-              let activeID = HandGuideAsset.groupID(for: ch),
-              asset.groups[activeID] != nil else {
-            // 无提示态：渲染模式内的基准姿势
-            if renderLeft, let n = neutral(.left) { ids.append(n) }
-            if renderRight, let n = neutral(.right) { ids.append(n) }
-            return ids
-        }
-
-        let finger = target.key.fingerKind
-        if finger == .thumb {
-            // 空格：双侧基准 + 拇指组
-            if renderLeft, let n = neutral(.left) { ids.append(n) }
-            if renderRight, let n = neutral(.right) { ids.append(n) }
+        if let target,
+           let ch = target.key.character.first,
+           let activeID = HandGuideAsset.groupID(for: ch),
+           asset.groups[activeID] != nil {
+            if !singleHand {
+                let finger = target.key.fingerKind
+                if finger == .thumb {
+                    // 空格：双侧基准 + 拇指组
+                    if renderLeft, let n = neutral(.left) { ids.append(n) }
+                    if renderRight, let n = neutral(.right) { ids.append(n) }
+                } else {
+                    // 本侧换成目标键的伸展姿势组，对侧保持基准
+                    let targetSide = finger.handSide
+                    if targetSide == .left, renderRight, let n = neutral(.right) { ids.append(n) }
+                    if targetSide == .right, renderLeft, let n = neutral(.left) { ids.append(n) }
+                }
+            }
+            ids.append(activeID)
         } else {
-            // 本侧换成目标键的伸展姿势组，对侧保持基准
-            let targetSide = finger.handSide
-            if targetSide == .left, renderRight, let n = neutral(.right) { ids.append(n) }
-            if targetSide == .right, renderLeft, let n = neutral(.left) { ids.append(n) }
+            // 无提示态：渲染模式内的基准姿势
+            if singleHand {
+                if let r = singleRest() { ids.append(r) }
+            } else {
+                if renderLeft, let n = neutral(.left) { ids.append(n) }
+                if renderRight, let n = neutral(.right) { ids.append(n) }
+            }
         }
-        ids.append(activeID)
         return ids
     }
 

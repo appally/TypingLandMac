@@ -161,10 +161,14 @@ enum DiagSnapshot {
     private static let viewSize = CGSize(width: 692, height: 272)
 
     private static func snap(scene: TypingGameScene, game: GameKind, units: [String], out: String) {
+        // 离屏渲染没有 SKView，.resizeFill 不会把场景改成真实视口——场景会停在
+        // 780×360 设计稿被放大裁切（布局失真）。这里显式置为真实视口尺寸，
+        // 触发 didChangeSize 让各场景的布局钩子按 App 内条件重排
+        scene.size = viewSize
         let goals = StageGoals()
         let engine = TypingEngine(units: units, goals: goals, mode: .blockOnError)
-        scene.bootstrap(engine: engine)
-
+        // 彻底预热：bootstrap 前空转若干帧并丢弃渲染。新建的 SKRenderer 头几帧
+        // encode 拿不到内容（0-new 恒黑的根因），与渲染次数/时序相关，先烧掉
         var time: TimeInterval = 0
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         let renderer = SKRenderer(device: device)
@@ -185,6 +189,16 @@ enum DiagSnapshot {
             RunLoop.main.run(until: Date().addingTimeInterval(dt))
             advance(dt)
         }
+
+        for _ in 0..<20 { advance(1.0 / 60.0) }
+        writePNG(renderer: renderer, game: game, tag: "warmup", out: out, discard: true)
+
+        // 预热的 renderer.update 会把 .resizeFill 场景尺寸瞬时归零（无视口可量），
+        // 若就此 bootstrap，引擎事件里按 scene.size 推导的锚点（气球升点、洞口、
+        // 胶囊带…）全部算成 0 点，之后尺寸恢复也追不回已排定的动作——bootstrap
+        // 前必须把尺寸再摆正一次
+        scene.size = viewSize
+        scene.bootstrap(engine: engine)
 
         // 0：新词入场（动画走到一半的姿势）
         pump(0.12)
@@ -214,6 +228,20 @@ enum DiagSnapshot {
         }
         pump(0.3)   // 全同步状态机：换词当帧已完成，这里只给出场动画留点时间
         writePNG(renderer: renderer, game: game, tag: "3-done", out: out)
+
+        // 4：打完整局（sessionCompleted → 通用庆祝横幅 + 彩带）。
+        // 键间隔要大于引擎同字符防抖窗口，否则收尾键被吞、整局永远打不完
+        outer: for unit in units.dropFirst(1) {
+            for ch in unit {
+                if let r = engine.input(ch) {
+                    scene.handle(result: r, engine: engine)
+                    if case .sessionCompleted = r { break outer }
+                }
+                pump(0.13)
+            }
+        }
+        pump(0.5)
+        writePNG(renderer: renderer, game: game, tag: "4-celebration", out: out)
     }
 
     private static func handle(_ result: KeyResult?, engine: TypingEngine, scene: TypingGameScene) {
@@ -223,8 +251,8 @@ enum DiagSnapshot {
 
     // MARK: 离屏渲染
 
-    /// 2x 分辨率渲染（retina 品质，肉眼看细节足够）
-    private static func writePNG(renderer: SKRenderer, game: GameKind, tag: String, out: String) {
+    /// 2x 分辨率渲染（retina 品质，肉眼看细节足够）；discard=true 只渲染不落盘（预热用）
+    private static func writePNG(renderer: SKRenderer, game: GameKind, tag: String, out: String, discard: Bool = false) {
         guard let device = MTLCreateSystemDefaultDevice() else {
             print("[snap] 无 Metal 设备，跳过 \(game.rawValue)")
             return
@@ -246,10 +274,18 @@ enum DiagSnapshot {
         pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
 
+        // 首帧管线预热：writePNG 每次新建 device/queue，首次渲染撞上 shader
+        // 管线惰性编译会拿到全黑图（每批第一张 0-new 恒黑的根因），先渲一帧弃掉
         renderer.render(withViewport: CGRect(x: 0, y: 0, width: width, height: height),
                         commandBuffer: buffer, renderPassDescriptor: pass)
-        buffer.commit()               // 不 commit 的话 waitUntilCompleted 永远等不到
+        buffer.commit()
         buffer.waitUntilCompleted()
+
+        guard let buffer2 = queue.makeCommandBuffer() else { return }
+        renderer.render(withViewport: CGRect(x: 0, y: 0, width: width, height: height),
+                        commandBuffer: buffer2, renderPassDescriptor: pass)
+        buffer2.commit()               // 不 commit 的话 waitUntilCompleted 永远等不到
+        buffer2.waitUntilCompleted()
 
         // RGBA 字节 → CGImage → PNG
         let bytesPerRow = width * 4
@@ -261,6 +297,7 @@ enum DiagSnapshot {
                             bytesPerRow: bytesPerRow, space: colorSpace,
                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         guard let image = ctx.makeImage() else { return }
+        if discard { return }
         let url = URL(fileURLWithPath: "\(out)/\(game.rawValue)-\(tag).png")
         let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil)!
         CGImageDestinationAddImage(dest, image, nil)

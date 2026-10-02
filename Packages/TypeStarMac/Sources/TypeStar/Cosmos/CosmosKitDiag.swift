@@ -13,7 +13,7 @@ struct CosmosKitDiag: View {
         VStack(spacing: 20) {
             heroCard
 
-            // 原语②：参数化行星（五世界预设 + 环/表情/伴星开关）
+            // 原语②：参数化行星（主线世界预设 + 环/表情/伴星开关）
             HStack(spacing: 22) {
                 ForEach(Array(PlanetNodeView.worldPresets.enumerated()), id: \.offset) { _, theme in
                     PlanetNodeView(theme: theme, ring: true, face: theme.style == .keycaps)
@@ -33,7 +33,7 @@ struct CosmosKitDiag: View {
                     CosmosBackground(seed: 3)
                     VStack(spacing: 6) {
                         Text("玻璃卡")
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.white)
                         Text("深底面板专用，正文容器禁用")
                             .font(.system(size: 10, weight: .medium))
@@ -54,7 +54,7 @@ struct CosmosKitDiag: View {
                     .frame(width: 220)
                     ZStack {
                         Text("25 连击！")
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Cosmos.rocketOrange)
                         StarBurstView(trigger: burst)
                             .frame(width: 220, height: 80)
@@ -69,7 +69,7 @@ struct CosmosKitDiag: View {
                 // 原语⑥：进化时刻（2s 仪式，机位截在金环扩散中段）
                 // 金环扩散按「面板内」设计，宿主容器负责裁切（结算面板天然有界）
                 EvolutionMomentView(onComplete: {}) {
-                    StarMascotView(expression: .proud, sparkle: true)
+                    DotsMascotView(pose: .success)
                         .frame(width: 92, height: 92)
                 }
                 .frame(width: 220, height: 110)
@@ -102,11 +102,11 @@ struct CosmosKitDiag: View {
         ZStack {
             CosmosBackground(seed: 7)
             HStack(spacing: 16) {
-                StarMascotView(expression: .happy, wobble: true)
+                DotsMascotView(pose: .idle)
                     .frame(width: 64, height: 64)
                 VStack(alignment: .leading, spacing: 7) {
                     Text("小星与你同行")
-                        .font(.system(size: 18, weight: .heavy, design: .rounded))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white)
                     HStack(spacing: 12) {
                         StardustChip(count: 128)

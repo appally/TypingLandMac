@@ -13,9 +13,23 @@ enum AppPreferences {
 
     static let keyboardLayout = key("keyboardLayout")
     static let lastTab = key("lastTab")
+    /// 书房分馆 TAB（ShelfHall.rawValue：英语/诗词/文学，跨启动记忆停留的馆）
+    static let shelfHall = key("shelfHall")
     static let vocabDrill = key("vocabDrill")
+    /// 诗词馆学法偏好（跟练/默写按馆记忆，不与词汇馆互相带跑）
+    static let poemDrill = key("poemDrill")
+    /// 文库馆学法偏好（逐页/整章，独立记忆）
+    static let libraryDrill = key("libraryDrill")
     static let soundEnabled = key("soundEnabled")
     static let soundVolume = key("soundVolume")
+    /// 击键音色（SoundEngine.Timbre.rawValue；v1.2 音色工坊）
+    static let soundTimbre = key("soundTimbre")
+    /// 外观模式（AppAppearance.rawValue：system/paper/starry；v1.2 星空模式）
+    static let appearance = key("appearance")
+    /// 护眼休息提醒（默认开：连续练习 20 分钟温和提示一次）
+    static let restReminder = key("restReminder")
+    /// 「我的句子」AI 增强（默认关 = L0 模板已完整；开启 = macOS 26 端上 FM 渐进增强）
+    static let aiSentencesEnabled = key("aiSentencesEnabled")
     /// 练习页手型引导模式（HandGuideMode.rawValue）
     static let handGuide = key("handGuide")
     /// 练习字号（small/normal/large）
@@ -76,16 +90,27 @@ enum AppDiagnostics {
     /// 与 diagPush=vocab 搭配：seeWord|seeMeaning|dictation|sentence（默认 seeMeaning）
     static let diagDrill = "TYPESTAR_DIAG_DRILL"
     static let diagScroll = "TYPESTAR_DIAG_SCROLL"
+    /// 诊断钩子：书房分馆 TAB 直达（english/poem/library，无头截图用；
+    /// 旧的 TYPESTAR_DIAG_SCROLL=词汇馆/诗词馆/文库馆 也会顺带切馆，脚本免改）
+    static let diagHall = "TYPESTAR_DIAG_HALL"
     static let diagProfile = "TYPESTAR_DIAG_PROFILE"
     static let diagSettings = "TYPESTAR_DIAG_SETTINGS"
+    /// 与 diagSettings=1 搭配：设置打开时落定的分组（learning|general|data|about，无头截图用）
+    static let diagSettingsTab = "TYPESTAR_DIAG_SETTINGS_TAB"
+    /// 启动即弹「新建玩家」弹层（受众/年级选择的无头截图机位）
+    static let diagNewProfile = "TYPESTAR_DIAG_NEW_PROFILE"
     static let diagTab = "TYPESTAR_DIAG_TAB"
     static let diagIME = "TYPESTAR_DIAG_IME"
     static let diagWindow = "TYPESTAR_DIAG_WINDOW"
     static let diagAutoplay = "TYPESTAR_DIAG_AUTOPLAY"
+    /// 进练习场打几个键后直接拉起退出确认弹窗（弹窗的无头截图机位，配 TYPESTAR_DIAG=1 自截）
+    static let diagExitDialog = "TYPESTAR_DIAG_EXIT_DIALOG"
     static let diagMap = "TYPESTAR_DIAG_MAP"
     static let diagGame = "TYPESTAR_DIAG_GAME"
     /// 灌入演示进度与练习记录（成长页/报告页/热力图的无头截图种子）
     static let diagSeed = "TYPESTAR_DIAG_SEED"
+    /// 配合 diagSeed：=child 把种子切成儿童档（星乐场 3/14 解锁机位，仅 DEBUG）
+    static let diagAudience = "TYPESTAR_DIAG_AUDIENCE"
     static let snap = "TYPESTAR_SNAP"
     static let snapOut = "TYPESTAR_SNAP_OUT"
     static let snapResult = "TYPESTAR_SNAP_RESULT"
@@ -97,4 +122,8 @@ enum AppDiagnostics {
     static let stress = "TYPESTAR_STRESS"
     /// 存档目录隔离（测试/自动打分专用，避免污染真实进度）
     static let store = "TYPESTAR_STORE"
+    /// 书店诊断：=1 预填全部内购权益（无头截图/自动回归不需沙盒账号，仅 DEBUG）
+    static let storeUnlock = "TYPESTAR_STORE_UNLOCK"
+    /// 外观诊断：paper|starry|system 强制指定外观（星空模式的截图回归机位，仅 DEBUG）
+    static let diagAppearance = "TYPESTAR_DIAG_APPEARANCE"
 }

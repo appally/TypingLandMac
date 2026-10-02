@@ -1,14 +1,23 @@
 import SwiftUI
 import TypeStarCore
 
-/// 课程页：课程大纲式布局 —— 「接下来学习」卡 + 单元章节头 + 关卡清单行。
-/// 取代旧的多邻国蜿蜒地图（3D 圆钮/脉冲光环/START 气泡）：学习产品需要的是
-/// 结构化、可扫读、内容前置——关卡标题、单元进度一眼可见，动效只保留悬停反馈。
+/// 练习页：课程与自由练二合一 ——「继续学习」hero 回答"接下来做什么"，
+/// 其下一枚分段（课程 / 自由练）承载两种练法：课程 = 大纲式单元章节清单；
+/// 自由练 = 键位练习 / 弱点特训 / 基准测试（原「指法训练」页并入，见 FreePracticeSection）。
+/// 星乐场已升为一级模块（见 ArcadeView）。
 /// 点「继续学习」/ 关卡行 / 回车即一键直达练习场：关卡详情过渡页已移除，
 /// 目标与星级信息由课程页行内与结算层承载。
 struct WorldMapView: View {
     @Environment(AppModel.self) private var appModel
-    @State private var path: [Route] = []
+    /// 推入统一导航栈（AppRoute 由 MainView 组装目的地与记档闭包）
+    let onPush: (AppRoute) -> Void
+    /// 从练习场返回时 +1：据此重新定位到推进后的当前关
+    let courseReturnTick: Int
+
+    /// 练习页分段：课程大纲 / 自由练
+    enum Segment: Hashable { case course, free }
+    @State private var segment: Segment = .course
+
     /// 键盘导航焦点（扁平关卡列表的下标；nil = 未进入键盘模式）
     @State private var keyboardIndex: Int?
     @FocusState private var mapFocused: Bool
@@ -16,41 +25,42 @@ struct WorldMapView: View {
     @State private var hasPositioned = false
     /// 点击锁定关卡时弹出的解锁条件气泡（关卡 id；nil = 不显示）
     @State private var lockedPopoverId: Int?
-
-    enum Route: Hashable {
-        case practice(SessionPlan)
-    }
+    /// 结业证书（全部主线通关后从完成卡领取）
+    @State private var showCertificate = false
 
     var body: some View {
-        NavigationStack(path: $path) {
-            ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 36) {
-                        pageHeader
-                        cosmosHero
-                        resumeCard
-                        welcomeCard
+                    VStack(alignment: .leading, spacing: 22) {
+                        resumeHero
                         completedCard
+                        controlRow
                         // 只画可见世界：词书馆的隐藏世界（hidden == true）不进课程页，
                         // 否则 40+ 本词书 × 9 关全渲染成清单，主线程能卡十几秒
-                        ForEach(Array(mapWorlds.enumerated()), id: \.element.id) { worldIndex, world in
-                            worldSection(world,
-                                         previous: mapWorlds.first { $0.id == world.id - 1 },
-                                         sectionIndex: worldIndex)
-                                .id(world.id)
-                                .modifier(EntryReveal(delay: 0.08 + Double(min(worldIndex, 3)) * 0.06,
-                                                       distance: 16))
+                        if segment == .course {
+                            ForEach(Array(mapWorlds.enumerated()), id: \.element.id) { worldIndex, world in
+                                worldSection(world,
+                                             previous: mapWorlds.first { $0.id == world.id - 1 },
+                                             sectionIndex: worldIndex)
+                                    .id(world.id)
+                                    .modifier(EntryReveal(delay: 0.08 + Double(min(worldIndex, 3)) * 0.06,
+                                                           distance: 16))
+                            }
+                        } else {
+                            FreePracticeSection(onPush: onPush)
                         }
                     }
-                    .padding(.horizontal, 40)
-                    .padding(.top, 24)
+                    .padding(.horizontal, Chrome.contentGutter)
+                    .padding(.top, 22)
                     .padding(.bottom, 72)   // 底部留白：最后一行不被窗口底边裁切
-                    .frame(maxWidth: 720)
+                    .frame(maxWidth: Chrome.contentWidth)
                     .frame(maxWidth: .infinity)
                 }
                 .background(CourseStyle.canvas)
                 .overlay(alignment: .bottomTrailing) {
-                    jumpToCurrentButton(proxy)
+                    if segment == .course {
+                        jumpToCurrentButton(proxy)
+                    }
                 }
                 .focusable(true)
                 .focused($mapFocused)
@@ -85,14 +95,19 @@ struct WorldMapView: View {
                     let stage = mapWorlds.flatMap(\.stages).first { appModel.isUnlocked($0) && (stars[$0.id] ?? 0) == 0 }
                         ?? mapWorlds.flatMap(\.stages).first
                     guard let stage else { return }
-                    guard let lesson = stage.lessons.first else { return }
-                    var mode: ValidationMode = .blockOnError
-                    if case .wordSet(let id, _) = lesson.content, id == "sentences" { mode = .freeTyping }
+                    // 强制指定游戏机位时跳过新键介绍课：介绍课恒为 plain 键盘教学屏，
+                    // 落在它上面会让 TYPESTAR_DIAG_GAME 静默失效（截图机位截到引导页）
+                    let lesson = env[AppDiagnostics.diagGame] != nil
+                        ? (stage.lessons.first { if case .keyIntro = $0.content { return false }; return true }
+                           ?? stage.lessons.first)
+                        : stage.lessons.first
+                    guard let lesson else { return }
+                    let mode: ValidationMode = lesson.freeTyping == true ? .freeTyping : .blockOnError
                     let game = env[AppDiagnostics.diagGame].map { GameKind(id: $0) }
                         ?? GameKind(id: lesson.game)
                     var keyIntro = false
                     if case .keyIntro = lesson.content { keyIntro = true }
-                    path.append(.practice(SessionPlan(
+                    onPush(.course(SessionPlan(
                         title: stage.title, subtitle: lesson.title,
                         units: appModel.curriculum.makeUnits(for: lesson),
                         goals: keyIntro
@@ -105,183 +120,120 @@ struct WorldMapView: View {
                 #endif
                 .onAppear {
                     mapFocused = true
+                    // 诊断钩子：TYPESTAR_DIAG_TAB=training 落到自由练分段
+                    // （指法训练页并入练习页后，截图链路保持同一入口名；
+                    //  arcade 已是一级 Tab，由 MainView 直接落）
+                    if ProcessInfo.processInfo.environment[AppDiagnostics.diagTab] == "training" {
+                        segment = .free
+                    }
                     positionOnFirstAppear(proxy)
                 }
                 // 窗口每次变为 key（启动、⌘Tab 回来）都恢复键盘焦点，否则方向键静默失效
                 .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
                     mapFocused = true
                 }
-                .onChange(of: path) { old, new in
-                    // 从练习返回 → 重新定位到推进后的当前关
-                    if old.count == 1 && new.isEmpty {
-                        keyboardIndex = nil
-                        mapFocused = true
-                        if let id = currentStageId {
-                            withAnimation(.easeOut(duration: 0.3)) {
-                                proxy.scrollTo("stage-\(id)", anchor: .center)
-                            }
+                .onChange(of: courseReturnTick) { _, _ in
+                    // 从练习返回 → 回到课程分段并重新定位到推进后的当前关
+                    segment = .course
+                    keyboardIndex = nil
+                    mapFocused = true
+                    if let id = currentStageId {
+                        withAnimation(.easeOut(duration: 0.3)) {
+                            proxy.scrollTo("stage-\(id)", anchor: .center)
                         }
                     }
                 }
-                .onChange(of: appModel.tabResetTick["map"]) { _, _ in
-                    path.removeAll()
-                }
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .practice(let plan):
-                        practiceView(plan)
-                    }
-                }
             }
-        }
     }
 
+    // MARK: 页面骨架（继续学习 hero / 分段控制 / 完成）
+
+    /// 「继续学习」hero：整页唯一的主动行动卡，回答"我接下来学什么"。
+    /// 原品牌横幅（晨空 + 吉祥物 + 星尘）已并入成长页——练习页只留学习本身；
+    /// 新玩家在此拿到第一课指引，不再单独弹欢迎卡。
     @ViewBuilder
-    private func practiceView(_ plan: SessionPlan) -> some View {
-        let next = appModel.nextStagePlan(after: plan)
-        // .id：直达下一关时强制重建练习场（引擎/场景/计时全部随新计划重来），
-        // 防止同一路径槽位复用旧局 @State
-        PracticeView(plan: plan,
-                     nextLabel: next.map { $0.stageId == plan.stageId ? "下一课" : "下一关" },
-                     onNext: next.map { n in { path[path.count - 1] = .practice(n) } }) { result, diagnostics in
-            if let stageId = plan.stageId {
-                appModel.record(result, stageId: stageId, diagnostics: diagnostics,
-                                forProfile: plan.profileId)
-            } else {
-                appModel.recordFree(result, diagnostics: diagnostics,
-                                    forProfile: plan.profileId)
-            }
-        }
-        .id(plan.id)
-    }
-
-    // MARK: 页面骨架（总览 / 继续学习 / 引导 / 完成）
-
-    /// 页面头：页面身份 + 全课程进度（已通过关卡数，星数是奖励不在头部展示）
-    private var pageHeader: some View {
-        let stages = appModel.curriculum.visibleStages
-        let stars = appModel.current?.stageStars ?? [:]
-        let passed = stages.filter { (stars[$0.id] ?? 0) >= 1 }.count
-        let ratio = stages.isEmpty ? 0 : Double(passed) / Double(stages.count)
-
-        return HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("课程")
-                    .font(.system(size: 23, weight: .semibold))
-                    .tracking(-0.4)
-                    .foregroundStyle(Duo.text)
-                Text("从基准键位到全键盘词汇，按顺序逐关学习")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Duo.dim)
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 6) {
-                Text("\(passed)/\(stages.count) 关")
-                    .font(.system(size: 13, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Duo.text)
-                ProgressBackground(width: 96, ratio: ratio, color: Duo.green)
-            }
-        }
-    }
-
-    /// 品牌 hero 横幅（v2 §4.1）：星空框内 + 小星 + 星尘——课程大纲 IA 不动，
-    /// 宇宙感只进这张卡。「每日星愿」入口等星愿系统上线再加，不做假按钮。
-    private var cosmosHero: some View {
-        let streak = appModel.current?.dailyStreak ?? 0
-        // 晨空条（三次修订）：轻量的品牌时刻——极淡晨空渐变 + 稀疏小星
-        return SkyHeroBand(height: 92) {
-            HStack(spacing: 14) {
-                StarMascotView(expression: streak >= 3 ? .happy : .gentle)
-                    .frame(width: 56, height: 56)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("小星陪你练指法")
-                        .font(.system(size: 17, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Duo.text)
-                    Text(streak >= 3 ? "连续 \(streak) 天了，保持住！" : "今天也从 F 和 J 开始")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Duo.dim)
-                }
-                Spacer()
-                StardustChip(count: appModel.current?.stardust.balance ?? 0)
-            }
-        }
-        .modifier(EntryReveal(delay: 0.0, distance: 12))
-    }
-
-    /// 「接下来学习」卡：把旧的脉冲光环 + START 气泡 + 悬浮定位按钮收拢成
-    /// 一个明确的行动入口——回答"我接下来学什么"，一键直达练习场
-    @ViewBuilder
-    private var resumeCard: some View {
+    private var resumeHero: some View {
         if let id = currentStageId,
            let stage = appModel.curriculum.stage(id: id),
            let world = appModel.curriculum.world(of: id) {
             let palette = Duo.worldPalette(world.colorHex)
             let goals = appModel.curriculum.resolvedGoals(for: stage)
             let plan = appModel.directStagePlan(stage: stage)
+            let isNew = (appModel.current?.stageStars.values.reduce(0, +) ?? 0) == 0
             HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) {
                         Circle().fill(palette.color).frame(width: 6, height: 6)
-                        Text("接下来学习 · 单元 \(world.id) \(world.name)")
+                        Text("接下来 · 单元 \(world.id) \(world.name)")
                             .font(.system(size: 11, weight: .medium))
                             .tracking(0.8)
-                            .foregroundStyle(Duo.dim)
+                            .foregroundStyle(DS.muted)
                     }
                     Text("第 \(stage.index) 关 · \(stage.title)")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Duo.text)
-                    Text("目标：准确率 ≥ \(Int(goals.accuracy * 100))%，速度 ≥ \(goals.cpm1) 字/分")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(DS.ink)
+                    Text(isNew
+                         ? "打字时跟着下方键盘亮起的键位敲，从 F 和 J 开始"
+                         : "目标：准确率 ≥ \(Int(goals.accuracy * 100))% · 速度 ≥ \(goals.cpm1) 字/分")
                         .font(.system(size: 12))
-                        .foregroundStyle(Duo.dim)
+                        .foregroundStyle(DS.muted)
                 }
                 Spacer()
                 Button {
                     keyboardIndex = nil
-                    if let plan { path.append(.practice(plan)) }
+                    if let plan { onPush(.course(plan)) }
                 } label: {
-                    CourseCTALabel(title: "继续学习")
+                    CourseCTALabel(title: isNew ? "开始学习" : "继续学习")
                 }
                 .buttonStyle(CourseButtonStyle())
                 .keyboardShortcut(.defaultAction)
+                .focusEffectDisabled()   // 默认按钮的系统焦点光圈在纸面白卡上显形为键帽上缘灰晕，压掉
                 .disabled(plan == nil)
                 .help(plan != nil ? "直接开始练习 (Return)" : "词包缺失，暂时无法开始")
             }
-            .padding(18)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Duo.snow))
-            .modifier(CourseHeroShell())
+            .padding(20)
+            .courseCard(strong: true)
             .modifier(EntryReveal(delay: 0.02, distance: 14))
         }
     }
 
-    /// 新玩家引导（第一次进入且尚未拿星时显示）
-    @ViewBuilder
-    private var welcomeCard: some View {
-        if let profile = appModel.current,
-           profile.sessionHistory.isEmpty,
-           profile.stageStars.values.allSatisfy({ $0 == 0 }) {
-            HStack(spacing: 12) {
-                Image(systemName: "keyboard")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Duo.green)
-                    .frame(width: 34, height: 34)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Duo.green.opacity(0.12)))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("欢迎来到打字星球")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Duo.text)
-                    Text("点击上方「继续学习」开始第一课，打字时跟着下方键盘亮起的键位敲即可。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Duo.dim)
-                }
-                Spacer()
+    /// 分段控制行：课程 / 自由练 + 全课程进度（进度只在课程分段出现，
+    /// 自由练没有"关卡数"的语义）
+    private var controlRow: some View {
+        HStack {
+            DuoSegmentedPicker(options: [Segment.course, .free],
+                               selection: $segment,
+                               label: { segment in
+                                   switch segment {
+                                   case .course: return "课程"
+                                   case .free: return "自由练"
+                                   }
+                               })
+            Spacer()
+            if segment == .course {
+                overallProgress
             }
-            .padding(14)
-            .courseCard()
+        }
+        .animation(Motion.smooth, value: segment)
+    }
+
+    /// 全课程进度（已通过关卡数；星数是奖励，不在头部展示）
+    private var overallProgress: some View {
+        let stages = appModel.curriculum.visibleStages
+        let stars = appModel.current?.stageStars ?? [:]
+        let passed = stages.filter { (stars[$0.id] ?? 0) >= 1 }.count
+        let ratio = stages.isEmpty ? 0 : Double(passed) / Double(stages.count)
+        return HStack(spacing: 10) {
+            Text("\(passed)/\(stages.count) 关")
+                .font(.system(size: 12, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(DS.muted)
+            ProgressBackground(width: 88, ratio: ratio, color: DS.accent)
         }
     }
 
-    /// 全部通关状态：课程页不出现"无当前关"的空白，给一个明确的完成面
+    /// 全部通关状态：课程页不出现"无当前关"的空白，给一个明确的完成面；
+    /// 通关即解锁结业证书（N1 成果证明：名字 + 日期 + 三项成绩，可导出留念）
     @ViewBuilder
     private var completedCard: some View {
         let stars = appModel.current?.stageStars ?? [:]
@@ -294,10 +246,29 @@ struct WorldMapView: View {
                 Text("全部关卡已完成")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Duo.text)
-                Text("可以回头挑战三星，或去「背单词」扩展词汇量")
+                Text("可以回头挑战白金星，或去「书房」扩展词汇量")
                     .font(.system(size: 12))
                     .foregroundStyle(Duo.dim)
                 Spacer()
+                if let profile = appModel.current {
+                    Button {
+                        showCertificate = true
+                    } label: {
+                        Label("结业证书", systemImage: "seal.fill")
+                    }
+                    .buttonStyle(DuoButtonStyle(color: DS.goldSoft, textColor: DS.ink))
+                    .fixedSize()
+                    .sheet(isPresented: $showCertificate) {
+                        CertificateView(profile: profile,
+                                        worldCount: mapWorlds.count,
+                                        stageCount: appModel.curriculum.visibleStages.count,
+                                        // 星数与 completedCard 同口径：只算可见世界
+                                        // （词书/文库的章节星记在同一本账，混入会超分母）
+                                        totalStars: appModel.curriculum.visibleStages
+                                            .reduce(0) { $0 + (profile.stageStars[$1.id] ?? 0) },
+                                        onClose: { showCertificate = false })
+                    }
+                }
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 14).fill(Duo.green.opacity(0.06)))
@@ -361,14 +332,14 @@ struct WorldMapView: View {
             } label: {
                 Image(systemName: "location.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Duo.text)
+                    .foregroundStyle(DS.muted)
                     .frame(width: 38, height: 38)
                     .background(
                         Circle()
-                            .fill(Duo.snow)
-                            .shadow(color: .black.opacity(0.12), radius: 10, x: 0, y: 3)
+                            .fill(DS.surface)
+                            .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 2)
                     )
-                    .overlay(Circle().strokeBorder(CourseStyle.hairline, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(DS.line, lineWidth: 1))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -392,7 +363,7 @@ struct WorldMapView: View {
         case .return:
             if let i = keyboardIndex, stages.indices.contains(i), stageUnlocked(stages[i]),
                let plan = appModel.directStagePlan(stage: stages[i]) {
-                path.append(.practice(plan))
+                onPush(.course(plan))
                 return .handled
             }
             return .ignored
@@ -440,7 +411,7 @@ struct WorldMapView: View {
                              passed: Int, total: Int, previous: WorldData?) -> some View {
         HStack(spacing: 12) {
             let theme: PlanetNodeView.Theme = {
-                // 内置四世界 + 拼音大陆直接用预设；词包世界从主题色派生通用样式
+                // 内置六世界（含数字群岛、标点海湾）直接用预设；词包世界从主题色派生通用样式
                 if world.id >= 1, world.id <= PlanetNodeView.worldPresets.count {
                     return PlanetNodeView.worldPresets[world.id - 1]
                 }
@@ -518,7 +489,7 @@ struct WorldMapView: View {
             if unlocked {
                 keyboardIndex = nil
                 if let plan = appModel.directStagePlan(stage: stage) {
-                    path.append(.practice(plan))
+                    onPush(.course(plan))
                 }
             } else {
                 lockedPopoverId = stage.id
@@ -580,24 +551,47 @@ struct WorldMapView: View {
     }
 }
 
+/// 词表 id → 孩子能读懂的名字（关卡行副标题用）。漏网 id 一律落「常用词」
+/// 兜底，绝不把内部标识符裸露在界面上
+private func wordSetLabel(_ id: String) -> String {
+    switch id {
+    case "homeShort": return "主键行短词"
+    case "homeMore": return "主键行词"
+    case "topShort": return "上排词"
+    case "topMore": return "上排巩固词"
+    case "topMix": return "跨排词"
+    case "bottomShort": return "下排词"
+    case "bottomMix": return "下排进阶词"
+    case "bottomMore": return "下排巩固词"
+    case "commonBasic": return "三字母常用词"
+    case "commonMid": return "进阶常用词"
+    case "commonLong": return "长常用词"
+    case "numberWords": return "数字词"
+    case "shiftWords": return "大写词"
+    case "sentences": return "句子"
+    case "realSentences": return "真实句子"
+    case "pinyinInitials": return "声母"
+    case "pinyinFinals": return "韵母"
+    case "pinyinV": return "含 ü 的拼音词"
+    case "pinyinWhole": return "整体认读音节"
+    case "pinyinSyllables": return "拼音音节"
+    case "pinyinWords": return "拼音词"
+    case "pinyinPhrases": return "拼音短语"
+    case "punctBasic": return "基础标点"
+    case "punctPeriod": return "句号"
+    case "punctQuote": return "引号"
+    case "punctApos": return "撇号"
+    case "punctMixed": return "标点混合"
+    case "punctShift": return "上档标点"
+    default: return "常用词"
+    }
+}
+
 /// 课时内容摘要（关卡行副标题用它预告"这一关练什么"）
 private func lessonContentSummary(_ lesson: LessonData) -> String {
     switch lesson.content {
     case .wordSet(let id, let count):
-        let label: String
-        switch id {
-        case "homeShort": label = "主键行短词"
-        case "topShort": label = "上排词"
-        case "topMix": label = "跨排词"
-        case "bottomShort": label = "下排词"
-        case "bottomMix": label = "下排进阶词"
-        case "commonBasic": label = "三字母常用词"
-        case "commonMid": label = "进阶常用词"
-        case "shiftWords": label = "大写词"
-        case "sentences": label = "句子"
-        default: label = "词表 \(id)"
-        }
-        return "词表 · \(label) ×\(count)"
+        return "词表 · \(wordSetLabel(id)) ×\(count)"
     case .characters(let chars, let count):
         return "字符练习 · \(chars) ×\(count)"
     case .pairs(let count):
@@ -646,34 +640,37 @@ private struct StageRowView: View {
             if isCurrent {
                 Text("开始")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DS.onFill)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 7)
-                    .background(
-                        Capsule()
-                            .fill(Duo.green)
-                            .shadow(color: Duo.green.opacity(0.25), radius: 5, x: 0, y: 2)
-                    )
+                    // 多邻国式键帽：圆角矩形面 + 向下探出的厚唇边（与继续学习同款
+                    // KeycapChrome；胶囊的 offset 唇边会在两端露细条，故用圆角矩形）
+                    .modifier(KeycapChrome(pressed: false,
+                                           face: DS.accent,
+                                           edge: DS.accentDeep,
+                                           cornerRadius: 9,
+                                           lipDepth: 3))
             } else if stars > 0 {
-                CourseStarsView(stars: stars)
+                CourseStarsView(stars: stars, count: 5)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .background {
             if isCurrent {
+                // 当前关 = 3px 强调色边条 + 极淡同色衬底，全页唯一的"进行中"标记
                 HStack(spacing: 0) {
-                    Rectangle().fill(palette.color).frame(width: 3)
-                    Rectangle().fill(palette.color.opacity(0.05))
+                    Rectangle().fill(DS.accent).frame(width: 3)
+                    Rectangle().fill(DS.accent.opacity(0.045))
                 }
             } else if hovered && unlocked {
-                Rectangle().fill(Color.black.opacity(0.035))
+                Rectangle().fill(DS.hover)
             }
         }
         .overlay {
             if isKeyboardFocused {
                 RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(Duo.blue, lineWidth: 2)
+                    .strokeBorder(DS.accent, lineWidth: 2)
                     .padding(2)
             }
         }
@@ -717,9 +714,9 @@ private struct StageRowView: View {
             Text("\(stage.index)")
                 .font(.system(size: 12, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(DS.onFill)
                 .frame(width: diameter, height: diameter)
-                .background(Circle().fill(palette.color))
+                .background(Circle().fill(DS.accent))
         } else {
             Text("\(stage.index)")
                 .font(.system(size: 12, weight: .semibold))
@@ -745,7 +742,7 @@ struct ProgressBackground: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(track ?? Color.black.opacity(0.07))
+            Capsule().fill(track ?? DS.divider)
             if ratio > 0 {
                 Capsule()
                     .fill(color)

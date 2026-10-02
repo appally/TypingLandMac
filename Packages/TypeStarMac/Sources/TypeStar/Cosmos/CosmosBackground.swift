@@ -30,29 +30,29 @@ struct CosmosBackground: View {
         Canvas { ctx, size in
             let bounds = CGRect(origin: .zero, size: size)
 
-            // ① 夜空对角渐变
+            // ① 暖炭黑底（平铺，微渐变只做纵深不做色相）
             ctx.fill(Path(bounds), with: .linearGradient(
-                Gradient(colors: [Cosmos.night700, Cosmos.nebula700]),
+                Gradient(colors: [Cosmos.night700, Cosmos.night900]),
                 startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: size.width, y: size.height)))
 
-            // ② 双星云斑（紫晕在左上、蓝晕在右下，低透明度只做氛围）
-            let nebulaRadius = max(size.width, size.height) * 0.55
-            ctx.fill(Path(ellipseIn: CGRect(x: size.width * 0.18 - nebulaRadius,
-                                            y: size.height * 0.10 - nebulaRadius,
-                                            width: nebulaRadius * 2, height: nebulaRadius * 2)),
+            // ② 两处极淡光斑（金晕在上、白晕在下，opacity ≤ 0.06 只做氛围）
+            let glowRadius = max(size.width, size.height) * 0.55
+            ctx.fill(Path(ellipseIn: CGRect(x: size.width * 0.18 - glowRadius,
+                                            y: size.height * 0.10 - glowRadius,
+                                            width: glowRadius * 2, height: glowRadius * 2)),
                      with: .radialGradient(
-                        Gradient(colors: [Cosmos.aiViolet.opacity(0.26), .clear]),
+                        Gradient(colors: [Cosmos.starGold.opacity(0.06), .clear]),
                         center: CGPoint(x: size.width * 0.18, y: size.height * 0.10),
-                        startRadius: 0, endRadius: nebulaRadius))
-            ctx.fill(Path(ellipseIn: CGRect(x: size.width * 0.86 - nebulaRadius,
-                                            y: size.height * 0.88 - nebulaRadius,
-                                            width: nebulaRadius * 2, height: nebulaRadius * 2)),
+                        startRadius: 0, endRadius: glowRadius))
+            ctx.fill(Path(ellipseIn: CGRect(x: size.width * 0.86 - glowRadius,
+                                            y: size.height * 0.88 - glowRadius,
+                                            width: glowRadius * 2, height: glowRadius * 2)),
                      with: .radialGradient(
-                        Gradient(colors: [Duo.blue.opacity(0.18), .clear]),
+                        Gradient(colors: [Color.white.opacity(0.04), .clear]),
                         center: CGPoint(x: size.width * 0.86, y: size.height * 0.88),
-                        startRadius: 0, endRadius: nebulaRadius))
+                        startRadius: 0, endRadius: glowRadius))
 
-            // ③ 星点：三层亮度 + 少量金/紫点缀；最大几颗画四芒闪光
+            // ③ 星点：三层亮度，白/金两色；最大几颗画四芒闪光
             var rng = CosmosRandom(seed: seed)
             let count = Int(110 * density)
             var bigStars: [(CGPoint, CGFloat, Color)] = []
@@ -62,15 +62,7 @@ struct CosmosBackground: View {
                 let tier = rng.next()
                 let radius: CGFloat = tier < 0.72 ? 0.8 : (tier < 0.94 ? 1.2 : 1.8)
                 var alpha = 0.3 + 0.7 * rng.next()
-                let pick = rng.next()
-                let color: Color
-                if pick < 0.07 {
-                    color = Cosmos.starGold
-                } else if pick < 0.13 {
-                    color = Color(hex: "#CE82FF")
-                } else {
-                    color = .white
-                }
+                let color: Color = rng.next() < 0.10 ? Cosmos.starGold : .white
                 if phase > 0 {
                     // 轻闪烁：相位随位置错开，幅度克制
                     alpha *= 0.68 + 0.32 * sin(phase * 2 + x * 0.05 + y * 0.03)

@@ -18,6 +18,10 @@ struct ShareCardView: View {
     let contextTitle: String? // 关卡语境（如「第 7 关 · 短词巩固」），自由练习为 nil
     let playerName: String?
     let date: Date
+    /// 吉祥物位图（MascotRenderer 物化的 success 起始帧）：分享卡走 ImageRenderer
+    /// 出图，NSViewRepresentable 不参与其渲染，导出路径必须传入；nil 时回退
+    /// 动态视图（布局夹具/预览语境，captureSelf 走真实窗口截屏能截到）
+    var mascotImage: NSImage? = nil
 
     var body: some View {
         ZStack {
@@ -29,28 +33,36 @@ struct ShareCardView: View {
                         .frame(width: 40, height: 40)
                     Spacer()
                     Text(dateText)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Cosmos.moonlight)
                     Spacer()
                     PlanetNodeView(theme: PlanetNodeView.worldPresets[4], companion: true)
                         .frame(width: 40, height: 40)
                 }
-                // 小星压阵
-                StarMascotView(expression: .proud, sparkle: true)
-                    .frame(width: 108, height: 108)
-                    .padding(.top, 6)
+                // 小星压阵：导出走物化位图（success 弯眼笑起始帧），夹具/预览走动态视图
+                Group {
+                    if let mascotImage {
+                        Image(nsImage: mascotImage)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    } else {
+                        DotsMascotView(pose: .success)
+                    }
+                }
+                .frame(width: 108, height: 108)
+                .padding(.top, 6)
 
                 Text("\(wpm)")
-                    .font(.system(size: 78, weight: .heavy, design: .rounded))
+                    .font(.system(size: 78, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Cosmos.starGold)
                     .shadow(color: Cosmos.starGold.opacity(0.4), radius: 14, y: 0)
                 Text("WPM")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .tracking(4)
                     .foregroundStyle(.white.opacity(0.9))
-                Text("CPM \(cpm) · 准确率 \(Int((accuracy * 100).rounded()))%")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                Text("\(cpm) 字/分 · 准确率 \(Int((accuracy * 100).rounded()))%")
+                    .font(.system(size: 13, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Cosmos.moonlight)
                     .padding(.top, 6)
@@ -73,7 +85,7 @@ struct ShareCardView: View {
                 }
                 if let level {
                     Text("Lv.\(level)")
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
@@ -85,7 +97,7 @@ struct ShareCardView: View {
                 Spacer()
 
                 Text(playerName.map { "\($0) 的打字冒险" } ?? "我的打字冒险")
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.bottom, 16)
 
@@ -93,8 +105,8 @@ struct ShareCardView: View {
                 HStack(spacing: 10) {
                     BrandPlanetView()
                         .frame(width: 26, height: 26)
-                    Text("打字星球 · typing.toai.pro")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    Text("键盘星球 · typing.toai.pro")
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Cosmos.moonlight)
                     Spacer()
                     qr
@@ -133,13 +145,16 @@ struct ShareCardView: View {
     }
 }
 
-/// 出图与保存：ImageRenderer 2x 渲染 → NSSavePanel 用户自选位置
+/// 出图与保存：吉祥物物化 → ImageRenderer 2x 渲染 → NSSavePanel 用户自选位置
 /// （MAS 沙盒走用户授权路径，零特权、零网络）。
 @MainActor
 enum ShareCardExporter {
     static func export(result: SessionResult?, contextTitle: String?,
-                       outcome: SessionOutcome?, profile: PlayerProfile?) {
+                       outcome: SessionOutcome?, profile: PlayerProfile?) async {
         guard let result else { return }
+        // ImageRenderer 渲染不了 WKWebView：先把满星小星物化为透明位图
+        //（216 = 108pt 槽位 @2x，与 renderer.scale 对齐）
+        let mascot = await MascotRenderer.image(pose: .success, side: 216)
         let card = ShareCardView(
             wpm: Int(result.wpm.rounded()),
             cpm: Int(result.cpm.rounded()),
@@ -148,7 +163,8 @@ enum ShareCardExporter {
             level: outcome.map { max($0.oldLevel, $0.newLevel) },
             contextTitle: contextTitle,
             playerName: profile?.name,
-            date: Date())
+            date: Date(),
+            mascotImage: mascot)
         let renderer = ImageRenderer(content: card)
         renderer.scale = 2
         guard let image = renderer.nsImage else { return }
@@ -157,7 +173,7 @@ enum ShareCardExporter {
         panel.allowedContentTypes = [.png]
         let df = DateFormatter()
         df.dateFormat = "yyyyMMdd-HHmm"
-        panel.nameFieldStringValue = "打字星球成绩卡-\(df.string(from: Date())).png"
+        panel.nameFieldStringValue = "键盘星球成绩卡-\(df.string(from: Date())).png"
         panel.begin { response in
             guard response == .OK, let url = panel.url,
                   let tiff = image.tiffRepresentation,

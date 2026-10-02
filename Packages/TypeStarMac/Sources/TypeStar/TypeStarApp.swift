@@ -3,9 +3,10 @@ import TypeStarCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 锁定浅色外观：整套 UI 是按 Duo 浅色设计系统画的（白卡硬边、深灰文字），
-        // 跟随系统深色会导致 popover/面板等系统容器里出现"深灰字压深底"不可读。
-        NSApp.appearance = NSAppearance(named: .aqua)
+        // 外观（v1.2 星空模式）：纸面/星空锁定对应系统外观（整套 UI 是自绘的，
+        // 系统容器 popover/TextField 需同步亮暗，避免"浅色控件浮在深底"不可读）；
+        // 跟随系统不锁，交给系统解析。
+        applyAppearance()
         #if DEBUG
         // 诊断实例（TYPESTAR_DIAG* 环境变量驱动，从 shell 直启裸二进制）不会自动
         // 激活到前台，截图链路会被浏览器等前置窗口盖住：自激活 + 临时浮层级双保险
@@ -38,7 +39,7 @@ struct TypeStarApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("打字星球") {
+        WindowGroup("键盘星球") {
             #if DEBUG
             // 结算层无头截图：TYPESTAR_SNAP_RESULT=1 直渲一张满星结算层
             // （伪造成绩，不落库不依赖真实对局），1.6 秒后自截窗口退出
@@ -62,6 +63,12 @@ struct TypeStarApp: App {
                 .environment(appModel)
             #endif
         }
+        // 原生标题栏隐藏（Chrome.swift 统一页头体系）：窗口 chrome 全部自绘，
+        // 每一屏顶行是同一个 56pt 页头（根页=品牌导航 / 推入页=返回+标题 /
+        // 练习局=会话页头），推入弹出不再出现系统返回按钮导致的标题区高度跳动。
+        // 红绿灯悬停在页头上（Chrome.leadingInset 留位），页头背景即拖拽区。
+        // 设置 scene 不受影响：独立窗口保留系统标题栏（macOS 规范）。
+        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
 
         // macOS 规范：设置必须出现在应用菜单 "Settings… ⌘,"（审核关注项）。
@@ -77,16 +84,22 @@ struct TypeStarApp: App {
 }
 
 #if DEBUG
-/// 分享卡布局回归夹具：满星 + 关卡语境 + 档案名的典型形态
+/// 分享卡布局回归夹具：满星 + 关卡语境 + 档案名的典型形态。
+/// 走真实导出管线：先 MascotRenderer 物化吉祥物位图（ImageRenderer 出图路径），
+/// 无位图则回退动态视图（动态分支由吉祥物八状态夹具覆盖）
 @MainActor
 private struct ShareCardDiag: View {
+    @State private var mascot: NSImage?
     var body: some View {
         ShareCardView(wpm: 13, cpm: 64, accuracy: 1.0, stars: 3, level: 2,
                       contextTitle: "第 7 关 · 短词巩固",
-                      playerName: "小宇", date: Date())
+                      playerName: "小宇", date: Date(),
+                      mascotImage: mascot)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(CourseStyle.canvas)
             .task {
+                mascot = await MascotRenderer.image(pose: .success, side: 216)
+                AppRoot.diagLog("[sharediag] 物化吉祥物=\(mascot != nil ? "\(Int(mascot!.size.width))x\(Int(mascot!.size.height))" : "nil(回退动态视图)")")
                 try? await Task.sleep(for: .seconds(0.6))
                 AppRoot.captureSelf(to: "/tmp/typestar_share.png")
                 exit(0)
@@ -108,7 +121,7 @@ private struct ResultSheetDiag: View {
                     stageMode: true,
                     goals: StageGoals(accuracy: 0.85, cpm1: 20, cpm2: 40, cpmMax: 35),
                     nextLabel: "下一关", onNext: {},
-                    onRetry: {}, onExit: {})
+                    onShare: {}, onRetry: {}, onExit: {})
             .task {
                 // 结算层布局回归基线：2.4s 时星星全部落定、迸发已结束（迸发本身
                 // 的视觉验收走 CosmosKit 机位与 t0 实测，见 docs/ui-ux-redesign-plan.md §4.3）
@@ -119,22 +132,47 @@ private struct ResultSheetDiag: View {
     }
 }
 
-/// 吉祥物三表情回归夹具：happy / proud(庆祝星光) / gentle
+/// 吉祥物回归夹具：八状态 2×4 大图 + 五段进化配饰一行（视觉回归用；
+/// WKWebView 渲染需留足载入时间再自截，窗口需高于默认尺寸）
 @MainActor
 private struct MascotSheetDiag: View {
     var body: some View {
-        HStack(spacing: 56) {
-            StarMascotView(expression: .happy, wobble: true)
-                .frame(width: 240, height: 240)
-            StarMascotView(expression: .proud, sparkle: true)
-                .frame(width: 240, height: 240)
-            StarMascotView(expression: .gentle)
-                .frame(width: 240, height: 240)
+        let poses = DotsMascotView.Pose.allCases
+        VStack(spacing: 26) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 46) {
+                    ForEach(poses[row * 4..<(row + 1) * 4], id: \.self) { pose in
+                        VStack(spacing: 10) {
+                            DotsMascotView(pose: pose)
+                                .frame(width: 140, height: 140)
+                            Text(pose.rawValue)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(DS.muted)
+                        }
+                    }
+                }
+            }
+            // 进化配饰几何回归：五段并排（配饰画在头顶，星体轮廓静止不脱节）
+            HStack(spacing: 40) {
+                ForEach(MascotStage.allCases, id: \.self) { stage in
+                    VStack(spacing: 8) {
+                        StageMascotView(pose: .idle, stage: stage)
+                            .frame(width: 96, height: 96)
+                        Text(stage.displayName)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(DS.muted)
+                    }
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Duo.bg)
         .task {
-            try? await Task.sleep(for: .seconds(0.8))
+            if let win = NSApp.windows.first(where: { $0.isVisible }) {
+                win.setFrame(NSRect(x: win.frame.origin.x, y: win.frame.origin.y,
+                                    width: 1280, height: 780), display: true)
+            }
+            try? await Task.sleep(for: .seconds(1.4))
             AppRoot.captureSelf(to: "/tmp/typestar_mascot.png")
             exit(0)
         }

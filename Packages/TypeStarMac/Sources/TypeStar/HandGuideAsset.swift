@@ -1,17 +1,22 @@
 import SwiftUI
 import TypeStarCore
 
-// MARK: - 手型引导素材（TypingClub 手型 SVG 的运行时解析）
+// MARK: - 手型引导素材（键盘手型 SVG 的运行时解析）
 //
-// ⚠️ 仅限本地学习 / 测试：Resources/HandGuide/*.svg 提取自 edclub.com，
-// 版权归 TypingClub 所有 —— 分发前必须删除该目录或替换为自有素材。
-// 资源缺失时 HandsOverlayView 自动回退到内置自绘剪影，功能不受影响。
+// ⚠️ 仅限本地开发 / 测试：Resources/HandGuide/ 整目录 gitignore，分发构建由
+// Scripts/build-app.sh 组装 .app 时按目录剔除——运行时自动回退到内置自绘剪影，
+// 功能不受影响。素材源档见 design/handguide/ 与 docs/handguide-assets.md。
 //
-// SVG 结构（Adobe Illustrator 导出）：
-//   viewBox 716.3×380，顶层 <g id> 为按键分组（f / j / key-1 / shift-left /
-//   neutral-left / neutral-right …），默认 class="st0"（display:none），
-//   由网站脚本按当前目标键点亮；CSS 类 st1..st5 定义掌体填充/描边/高亮样式。
-//   打某一键 = 渲染「该键分组 + 对侧 neutral 分组」，与网站同机制。
+// SVG 结构（三套文件，viewBox 716.3×380，Adobe Illustrator 导出）：
+//   both-hands.svg  双手模式。顶层 <g id> 为按键分组（f / j / key-1 / shift-left /
+//                   neutral-left / neutral-right …），键位分组只含「伸向该键的
+//                   活动手」，对侧手由 neutral-* 静息组补齐；
+//   left-hand.svg   左手单手模式。每个键位分组即左手的完整姿势（另一侧键位也由
+//                   左手跨按，如 j / p），另有 space-left（拇指搭空格）静息组；
+//   right-hand.svg  右手单手模式，同上（含 delete 小指上探组）。
+//   分组默认 class="st0"（display:none），由脚本按当前目标键点亮；CSS 类
+//   st1..st5 定义掌体填充/描边/高亮样式。渲染 = 活动键分组（双手模式再叠加
+//   对侧 neutral 分组）。
 
 struct HandGuideAsset {
 
@@ -31,11 +36,15 @@ struct HandGuideAsset {
     struct StrokeStyle_ { let color: Color; let width: CGFloat }
     struct Paint { let fill: Color?; let stroke: StrokeStyle_?; let hidden: Bool }
 
+    /// 手型是铺在键帽上的引导层，不是实物：线条与实底全部半透明，
+    /// 键帽字符在手型之下必须始终可读（走查反馈：全不透明的轮廓线压住了键盘）。
     static func paint(for classes: Set<String>) -> Paint {
-        if classes.contains("st4") { return Paint(fill: Color(hex: "#AEB0B2"), stroke: nil, hidden: false) }
+        if classes.contains("st4") { return Paint(fill: Color(hex: "#AEB0B2").opacity(0.55), stroke: nil, hidden: false) }
         if classes.contains("st1") { return Paint(fill: Color(hex: "#E0E1E2").opacity(0.33), stroke: nil, hidden: false) }
-        if classes.contains("st2") { return Paint(fill: nil, stroke: StrokeStyle_(color: Color(hex: "#808285"), width: 2), hidden: false) }
-        if classes.contains("st5") { return Paint(fill: nil, stroke: StrokeStyle_(color: Color(hex: "#2969D0"), width: 3), hidden: false) }
+        if classes.contains("st2") { return Paint(fill: nil, stroke: StrokeStyle_(color: Color(hex: "#8B877D").opacity(0.45), width: 2), hidden: false) }
+        // st5 = 手指移动路径线：旧素材是宝蓝 #2969D0，统一进叶绿强调色；
+        // 是主动引导信息，透明度收得比轮廓线轻
+        if classes.contains("st5") { return Paint(fill: nil, stroke: StrokeStyle_(color: DS.accent.opacity(0.75), width: 3), hidden: false) }
         return Paint(fill: nil, stroke: nil, hidden: true)
     }
 
@@ -79,18 +88,30 @@ struct HandGuideAsset {
     /// 基准排指尖顶点 y 均值（neutral 双手的最高点）
     static let homeRowTipY: CGFloat = 146.75
 
-    // MARK: 加载（缓存单例；资源缺失返回 nil，调用方走自绘回退）
+    // MARK: 加载（按素材文件缓存；缺失的档位为 nil，调用方走自绘回退）
 
-    static let cached: HandGuideAsset? = {
-        for sub in ["Resources/HandGuide", "HandGuide", nil] {
-            if let url = Bundle.module.url(forResource: "hand-both", withExtension: "svg",
-                                           subdirectory: sub),
-               let asset = try? parse(url) {
-                return asset
+    /// 三套素材文件（both-hands / left-hand / right-hand），缺哪个就少哪个档
+    static let assets: [String: HandGuideAsset] = {
+        var result: [String: HandGuideAsset] = [:]
+        for name in ["both-hands", "left-hand", "right-hand"] {
+            for sub in ["Resources/HandGuide", "HandGuide", nil] {
+                if let url = Bundle.module.url(forResource: name, withExtension: "svg",
+                                               subdirectory: sub),
+                   let asset = try? parse(url) {
+                    result[name] = asset
+                    break
+                }
             }
         }
-        return nil
+        return result
     }()
+
+    /// 渲染侧 → 对应素材（双手档用 both-hands，单手档用对应手的文件）
+    static func asset(for sides: [HandSide]) -> HandGuideAsset? {
+        guard !sides.isEmpty else { return nil }
+        let name = sides.count > 1 ? "both-hands" : (sides[0] == .right ? "right-hand" : "left-hand")
+        return assets[name]
+    }
 
     static func parse(_ url: URL) throws -> HandGuideAsset {
         let delegate = SVGDelegate()

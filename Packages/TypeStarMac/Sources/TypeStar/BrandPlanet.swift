@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 品牌行星角标——「打字星球」主视觉的 SwiftUI 程序化实现。
+/// 品牌行星角标——「键盘星球」主视觉的 SwiftUI 程序化实现。
 /// 与 Scripts/make-icon.swift（应用图标）、website/assets/favicon.svg（官网）同一套几何：
 /// 深空圆角底 + 键帽大陆行星 + 轨道环 + 金星伴星，40×40 视口坐标等比缩放绘制。
 /// 不依赖 Asset Catalog：swift run / Xcode / build-app.sh 三条构建路径渲染一致。

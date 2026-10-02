@@ -6,6 +6,12 @@ struct AppRoot: View {
     @Environment(AppModel.self) private var appModel
     /// 诊断钩子：TYPESTAR_DIAG_PROFILE=1 强制落在档案选择页（吉祥物等视觉回归截图用）
     @State private var showingProfileSelect = AppRoot.startsOnProfileSelect
+    /// 外观代际（v1.2 星空模式）：切换外观时 +1，整树用 .id 重建换肤——
+    /// DS 令牌是 static 计算属性，无观察能力，重建是唯一可靠的刷新路径
+    @State private var appearanceGeneration = 0
+    /// 练习进行中收到换肤请求：推迟到本局结束再重建（练习中换外观会整树
+    /// 销毁 @State——导航栈与未结算的一局静默丢失），横幅告知
+    @State private var pendingAppearance = false
 
     private static var startsOnProfileSelect: Bool {
         #if DEBUG
@@ -29,6 +35,26 @@ struct AppRoot: View {
         }
         .overlay(alignment: .top) { noticeBanners }
         .frame(minWidth: 1180, minHeight: 780)
+        .id(appearanceGeneration)
+        .onReceive(NotificationCenter.default.publisher(for: .appearanceDidChange)) { _ in
+            // 练习局保护：换肤重建会丢掉进行中的一局，推迟到本局结束
+            if PracticePresence.shared.isActive {
+                pendingAppearance = true
+            } else {
+                appearanceGeneration += 1
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .practiceDidEnd)) { _ in
+            // 本局结束：补做被推迟的换肤（期间可能被切换多次，重建一次即可）
+            if pendingAppearance {
+                pendingAppearance = false
+                appearanceGeneration += 1
+            }
+        }
+        // 挂载后兜底应用一次外观：SwiftUI 视图树的初次求值可能早于
+        // AppDelegate.didFinishLaunching 的 applyAppearance()，首帧需要这次
+        // 补调用触发换肤重建（无变化时幂等，不发通知）
+        .onAppear { applyAppearance() }
         #if DEBUG
         // 诊断钩子：TYPESTAR_DIAG=1 启动时 2 秒后自截窗口到 /tmp/typestar_self.png，
         // 4 秒后再截一张到 /tmp/typestar_self2.png（世界地图此时已滚到底部，
@@ -39,14 +65,27 @@ struct AppRoot: View {
         .task {
             guard ProcessInfo.processInfo.environment[AppDiagnostics.diag] == "1" else { return }
             Self.diagLog("课程世界: \(appModel.curriculum.worlds.map { "\($0.id).\($0.name)" }.joined(separator: " "))")
-            try? await Task.sleep(for: .seconds(2))
+            // TYPESTAR_DIAG_WINDOW=WxH：任意页面的无头截图统一定窗口尺寸。
+            // 必须在 App 内 setFrame——System Events 拉窗会被可视区域钳制，
+            // 长页面（成长/报告）截不到底部；NSWindow.setFrame 不受此限。
+            if let size = ProcessInfo.processInfo.environment[AppDiagnostics.diagWindow],
+               size.split(separator: "x").count == 2,
+               let w = Double(size.split(separator: "x")[0]),
+               let h = Double(size.split(separator: "x")[1]),
+               let win = NSApp.windows.first(where: { $0.isVisible }) {
+                win.setFrame(NSRect(x: win.frame.origin.x, y: win.frame.origin.y,
+                                    width: w, height: h), display: true)
+            }
+            try? await Task.sleep(for: .seconds(4))
             Self.captureSelf()
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(4))
             Self.captureSelf(to: "/tmp/typestar_self2.png")
             try? await Task.sleep(for: .seconds(6))
             Self.captureSelf(to: "/tmp/typestar_self3.png")
             try? await Task.sleep(for: .seconds(4))
             Self.captureSelf(to: "/tmp/typestar_self4.png")
+            try? await Task.sleep(for: .seconds(4))
+            Self.captureSelf(to: "/tmp/typestar_self5.png")
         }
         #endif
     }
@@ -97,6 +136,12 @@ extension AppRoot {
                 banner(text: notice, icon: "clock.arrow.circlepath",
                        tint: Duo.yellow, dismissible: true)
             }
+            if pendingAppearance {
+                // 换肤推迟提示：无关闭钮—— dismiss 只能让人误以为切肤被取消；
+                // 横幅随本局结束的换肤一并消失
+                banner(text: "外观将在本局练习结束后生效",
+                       icon: "paintbrush", tint: Duo.blue, dismissible: false)
+            }
         }
         .padding(.top, 10)
         .padding(.horizontal, 24)
@@ -132,10 +177,12 @@ extension AppRoot {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Duo.snow)
-                .shadow(color: Duo.border, radius: 0, x: 0, y: 3)
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint, lineWidth: 2))
+                .fill(DS.surface)
+                .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 3)
         )
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DS.line, lineWidth: 1))
+        // 色相只落在图标上：故障级别靠图标语义传达，卡面保持全 App 同一套白
+        .environment(\.symbolRenderingMode, .hierarchical)
     }
 }
 
@@ -149,19 +196,25 @@ struct CurriculumErrorView: View {
                 .font(.system(size: 48))
                 .foregroundStyle(Duo.yellow)
             Text("课程数据加载失败")
-                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(Duo.text)
             Text(error.localizedDescription)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(Duo.dim)
                 .multilineTextAlignment(.center)
-            Text("请重新安装应用；若反复出现，请通过 统计 → 导出 CSV 反馈问题")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
+            Text("请重新安装应用；若反复出现，请通过 设置 → 数据 → 导出练习记录 反馈问题")
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Duo.dim)
                 .multilineTextAlignment(.center)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Duo.bg)
+        // 无标题栏 chrome：错误页顶行也要能拖动窗口、给红绿灯留位
+        .background(alignment: .top) {
+            Color.clear
+                .frame(height: Chrome.headerHeight)
+                .background(ChromeDragRegion())
+        }
     }
 }

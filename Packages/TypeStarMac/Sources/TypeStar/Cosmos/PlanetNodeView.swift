@@ -13,13 +13,15 @@ struct PlanetNodeView: View {
         var style: LandStyle = .keycaps
     }
 
-    /// 五世界预设：草原/山丘/海岸/词城/拼音大陆（v2 §4.1 章节头用）
+    /// 主线世界预设：草原/山丘/海岸/词城/数字群岛/标点海湾/拼音大陆（v2 §4.1 章节头用，按主线世界 id 取用）
     static let worldPresets: [Theme] = [
         Theme(base: "#58CC02", land: "#8EE000", landEdge: "#46A302", style: .keycaps),
         Theme(base: "#1CB0F6", land: "#9BDCFF", landEdge: "#1899D6", style: .spots),
         Theme(base: "#FF6B6B", land: "#FFC9C9", landEdge: "#E04848", style: .craters),
         Theme(base: "#CE82FF", land: "#EBD0FF", landEdge: "#A560D8", style: .keycaps),
         Theme(base: "#2EC4B6", land: "#A8EFE7", landEdge: "#1F9E92", style: .spots),
+        Theme(base: "#FF7043", land: "#FFD3C2", landEdge: "#E25822", style: .craters),
+        Theme(base: "#EC407A", land: "#FFD3E2", landEdge: "#C2185B", style: .keycaps),
     ]
 
     var theme: Theme

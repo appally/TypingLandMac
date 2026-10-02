@@ -17,7 +17,8 @@ final class SwordScene: TypingGameScene {
     private var enemyNode = SKNode()       // 锚点：脚底中心（移动/突进）
     private var enemyInner = SKNode()      // 待机浮动载体
     private var enemyBody = SKShapeNode()
-    private var enemyPill = SKShapeNode()
+    private var enemyCardContainer = SKNode()  // 词卡锚点（钳出胶囊带按它定位）
+    private var enemyCard = SKShapeNode()
     private var enemyLabel = SKLabelNode(text: "")
 
     // 布景
@@ -26,8 +27,6 @@ final class SwordScene: TypingGameScene {
     private var scrollGroup = SKNode()
     private var pillarL = SKShapeNode()
     private var pillarR = SKShapeNode()
-    private var scorePill = SKShapeNode()
-    private var scoreLabel = SKLabelNode(text: "击破 0")
 
     private var defeatedCount = 0
 
@@ -54,7 +53,11 @@ final class SwordScene: TypingGameScene {
 
     override init(size: CGSize) {
         super.init(size: size)
+        configureScoreboard(kind: .sword)
         backgroundColor = SKColor(red: 0.94, green: 0.90, blue: 0.82, alpha: 1)   // 道场纸色
+        // 水彩氛围底图（生成素材）垫底；缺失时退回程序化底色
+        backdrop = GameBackdrop.sprite(named: "dojoSky", opacity: 0.7)
+        if let backdrop { addChild(backdrop) }
         buildDojo()
         buildHero()
         buildEnemy()
@@ -63,7 +66,11 @@ final class SwordScene: TypingGameScene {
 
     required init?(coder: NSCoder) { fatalError("不支持 storyboard 初始化") }
 
+    /// 水彩氛围底图（GameBackdrop，zPosition -10 垫底）
+    private var backdrop: SKSpriteNode?
+
     override func didChangeSize(_ oldSize: CGSize) {
+        if let backdrop { GameBackdrop.layoutCover(backdrop, in: size) }
         layoutScene()
     }
 
@@ -76,8 +83,6 @@ final class SwordScene: TypingGameScene {
         pillarR.position = CGPoint(x: size.width - 9, y: size.height / 2)
         heroNode.position = CGPoint(x: heroX, y: floorTop)
         enemyNode.position = CGPoint(x: enemyHomeX, y: floorTop)
-        scorePill.position = CGPoint(x: size.width - 76, y: size.height - 42)
-        scoreLabel.position = scorePill.position
     }
 
     // MARK: 布景
@@ -265,20 +270,6 @@ final class SwordScene: TypingGameScene {
             petal.run(.repeatForever(cycle))
             petal.run(.repeatForever(.rotate(byAngle: .pi * 2, duration: TimeInterval.random(in: 2.5...4))))
         }
-
-        // 击破计数：胶囊底 + 带标签文字（裸数字没有语义）
-        scorePill = SKShapeNode(rectOf: CGSize(width: 116, height: 30), cornerRadius: 15)
-        scorePill.fillColor = SKColor(red: 0.96, green: 0.93, blue: 0.86, alpha: 0.85)
-        scorePill.strokeColor = SKColor(red: 0.45, green: 0.35, blue: 0.22, alpha: 1)
-        scorePill.lineWidth = 2
-        scorePill.zPosition = 2
-        addChild(scorePill)
-        scoreLabel.fontName = "HiraginoSans-W6"
-        scoreLabel.fontSize = 17
-        scoreLabel.fontColor = SKColor(red: 0.36, green: 0.27, blue: 0.14, alpha: 1)
-        scoreLabel.verticalAlignmentMode = .center
-        scoreLabel.zPosition = 2.1
-        addChild(scoreLabel)
     }
 
     /// 直角三角形辅助
@@ -503,20 +494,15 @@ final class SwordScene: TypingGameScene {
             enemyInner.addChild(fang)
         }
 
-        enemyPill = SKShapeNode(rectOf: CGSize(width: 90, height: 34), cornerRadius: 12)
-        enemyPill.fillColor = SKColor(red: 0.10, green: 0.08, blue: 0.12, alpha: 0.65)
-        enemyPill.strokeColor = SKColor(white: 1.0, alpha: 0.22)
-        enemyPill.lineWidth = 1
-        enemyPill.position = CGPoint(x: 0, y: 32)
-        enemyPill.zPosition = 1.9
-        enemyInner.addChild(enemyPill)
-
-        enemyLabel.fontName = "HelveticaNeue-Bold"
-        enemyLabel.fontColor = .white
-        enemyLabel.verticalAlignmentMode = .center
-        enemyLabel.position = CGPoint(x: 0, y: 32)
-        enemyLabel.zPosition = 2
-        enemyInner.addChild(enemyLabel)
+        // 词卡（奶油底）举在怪物头顶——全局统一的「当前词」载体。
+        // 卡随字加高，锚点同步上移，卡底不压角尖
+        let (container, card, label) = GameArt.makeWordCard()
+        enemyCard = card
+        enemyLabel = label
+        enemyCardContainer = container
+        container.position = CGPoint(x: 0, y: 158)
+        container.zPosition = 2.2
+        enemyInner.addChild(container)
 
         enemyNode.addChild(enemyInner)
         // 待机浮动：轻微压缩弹跳
@@ -542,7 +528,6 @@ final class SwordScene: TypingGameScene {
 
     override func resetGame() {
         defeatedCount = 0
-        scoreLabel.text = "击破 0"
         enemyNode.isHidden = true
         enemyNode.setScale(1)
         enemyNode.removeAction(forKey: "move")
@@ -566,23 +551,31 @@ final class SwordScene: TypingGameScene {
             settle.timingMode = .easeIn
             enemyNode.run(.sequence([slide, settle]), withKey: "enter")
         }
-        let size: CGFloat = unit.count > 12 ? 19 : (unit.count > 8 ? 22 : 26)
-        let pillW = max(86, CGFloat(unit.count) * (size * 0.62) + 24)
-        enemyPill.path = CGPath(roundedRect: CGRect(x: -pillW/2, y: -17, width: pillW, height: 34), cornerWidth: 12, cornerHeight: 12, transform: nil)
-        enemyLabel.attributedText = Self.outlined(styled(unit: unit, typed: typed, fontSize: size))
+        // 字母是主角：字号给足，例句级长词才收缩防溢出卡片
+        let size: CGFloat = unit.count > 12 ? 22 : (unit.count > 8 ? 27 : 32)
+        GameArt.layoutWordCard(enemyCard, label: enemyLabel,
+                               unit: unit, typed: typed, fontSize: size,
+                               height: 44, minWidth: 86)
+        clampEnemyCard(targetX: enemyHomeX + CGFloat(typed) * 4)
         // 敌人随进度被逼退
         let retreat = enemyHomeX + CGFloat(typed) * 4
         enemyNode.removeAction(forKey: "move")
         enemyNode.run(.moveTo(x: retreat, duration: 0.15), withKey: "move")
     }
 
-    /// 给词文字加深色描边：白色字溢出身体落到纸色背景上也保持可读
-    private static func outlined(_ source: NSAttributedString) -> NSAttributedString {
-        let out = NSMutableAttributedString(attributedString: source)
-        let full = NSRange(location: 0, length: out.length)
-        out.addAttribute(.strokeWidth, value: -3.0, range: full)
-        out.addAttribute(.strokeColor, value: SKColor(red: 0.16, green: 0.10, blue: 0.16, alpha: 0.9), range: full)
-        return out
+    /// 词卡横向钳出右上胶囊带（与打地鼠 clampWordCard 同法）：卡随字号加宽后，
+    /// 右路的敌人举长词时卡会探进「击破 N」胶囊的横向区间（卡与胶囊同为奶油色，
+    /// 叠上就读成「卡片吞了胶囊」）。按敌人本词落点（而非滑入中的当前位置）钳制，
+    /// 卡微微偏离怪物头顶，比撞 HUD 好
+    private func clampEnemyCard(targetX: CGFloat) {
+        let half = enemyCard.frame.width / 2
+        let margin: CGFloat = 47 /* 胶囊半宽 */ + 76 /* 胶囊中心距边 */ + 12 /* 间隙 */
+        let safe = margin + half
+        if targetX > size.width - safe {
+            enemyCardContainer.position.x = (size.width - safe) - targetX
+        } else {
+            enemyCardContainer.position.x = 0
+        }
     }
 
     override func onCorrect() {
@@ -590,6 +583,10 @@ final class SwordScene: TypingGameScene {
         slashArc(at: enemyNode.position)
         enemyHitFlash()
         dashStreak()
+        squashPulse(enemyNode, amount: 0.08)
+        if streak >= 3 {
+            comboShout(streak: streak, at: CGPoint(x: enemyNode.position.x, y: floorTop + 130))
+        }
     }
 
     override func onWrong() {
@@ -605,9 +602,16 @@ final class SwordScene: TypingGameScene {
         fullFlash(SKColor(red: 0.85, green: 0.25, blue: 0.20, alpha: 1), 0.10, 0.18)
     }
 
+    override func celebrationText() -> String { "⚔️ 剑术精进！" }
+
+    /// 结算层徽标：击破数是本局的招牌成绩（常驻计数胶囊已退役）
+    override var sessionBadge: (icon: String, text: String)? {
+        (icon: "scissors", text: "击破 \(defeatedCount) 名对手")
+    }
+
     override func onUnitCompleted() {
         defeatedCount += 1
-        scoreLabel.text = "击破 \(defeatedCount)"
+        rewardText("+1", at: CGPoint(x: enemyNode.position.x, y: floorTop + 168), fontSize: 22)
         // 终结斩：最后一击补一次挥刀 + 大刀光，然后斩半身
         swingSword()
         slashArc(at: enemyNode.position, scale: 1.3)
@@ -704,13 +708,14 @@ final class SwordScene: TypingGameScene {
         rect.run(.sequence([.fadeAlpha(to: 0, duration: dur), .removeFromParent()]))
     }
 
-    /// 击杀：白闪 + 放射速度线 + 星点花瓣 + 斩成两半
+    /// 击杀：白闪 + 屏幕轻震 + 放射速度线 + 星点花瓣 + 斩成两半
     private func killEnemy() {
         let center = CGPoint(x: enemyNode.position.x, y: enemyNode.position.y + 62)
         let fill = enemyBody.fillColor
         enemyNode.isHidden = true
         enemyNode.removeAction(forKey: "move")
         fullFlash(.white, 0.35, 0.16)
+        screenShake(intensity: 6)
         burstStars(at: center, count: 10)
         petalBurst(at: center)
         radialLines(at: center)

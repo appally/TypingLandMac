@@ -1,61 +1,271 @@
 import SwiftUI
 import TypeStarCore
 
-// MARK: - 多邻国风格设计系统
-// 核心语法：白色底面 + 2px #E5E5E5 描边卡片、亮饱和平涂色、
-// 硬阴影(y偏移、radius 0)做 3D 唇边按钮、圆润粗黑字体、大圆角。
+// MARK: - 设计系统 v6「Zen 纸墨 · 实体键帽」
+// 全 App 只有一套视觉语法：
+//   一张纸：整窗同用暖纸白 #F7F5F1；卡片 = 纸上的一笔界格，只有 1px 发丝线，零阴影；
+//   层次靠留白与字号。色彩只出现在语义位（叶绿 = 行动/成功，金 = 星星/等级奖励，
+//   陶土 = 错误警示）与指法教学位。
+//   按钮 = 实体键帽（v6）：打字 App 的主角是键盘，按钮与 KeyboardView 的键帽共用
+//   同一套物理语言——光从上方来（面 = 自上而下微渐变受光）、下沉的唇边侧壁、
+//   一层极近接触影；按下 = 敲键（面下沉贴底、唇边回缩、影子收拢）。
+//   质感来自光与影，不靠色彩浓度，色彩纪律不变；按钮是全 App 唯一被允许
+//   带接触影的控件层（键帽 = 桌上的实物）。
+//   Duo / Star / CourseStyle / Cosmos 枚举名保留（旧调用零迁移），值统一指向下方 DS 令牌。
 
-// 层级规则（与多邻国一致，全 App 必须遵守）：
-//   「面」——卡片、瓦片、列表行：白底 + 2px #E5E5E5 描边，绝不叠硬阴影；
-//   「按钮 / 浮动件」——CTA、返回药丸、toast、气泡：彩色底 + 深色硬唇边（无描边），
-//     或白底 + 描边 + 灰唇边（次级按钮）。到处都是"描边+阴影"双层轮廓会让界面变花。
-/// 「深空糖果」品牌色板（v3 质感轮）：自己的颜色，不撞多邻国绿也不撞通用蓝。
-/// 极光青 = 主交互（CTA/选中）；绿色退回纯语义位（正确✓/进度/达成）；
-/// 金 = 奖励（星尘/LV），紫 = AI 专属，橙 = 速度连击，红 = 错误——语义不再混色。
-enum Star {
-    /// 极光青：主 CTA / 选中态
-    static let aurora = Color(hex: "#10BFA4")
-    /// 冷调浅底（页面画布）
-    static let canvas = Color(hex: "#F3F6FB")
-    /// 卡片侧壁（2.5D 浮岛的下沿），冷调浅灰紫
-    static let cardWall = Color(hex: "#E2E7F2")
-    /// 深空上下文的卡片侧壁（结算层白色瓦片用）
-    static let cardWallDeep = Color(hex: "#2A3560")
+/// 外观模式（v1.2 星空模式）：纸面 = 现行暖纸白；星空 = 暖炭黑夜空（Cosmos 品牌
+/// 令牌的全 App 化）；跟随系统 = 启动/切换时解析系统外观二选一。
+/// 「物件色」不随外观翻转：书封、宣纸诗笺、吉祥物、SpriteKit 场景是纸上的实物，
+/// 星空模式只是换了房间的灯——物件在深底上反而更出挑（东方美学：夜空里的纸墨）。
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system = "system"
+    case paper = "paper"
+    case starry = "starry"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .paper: return "纸面"
+        case .starry: return "星空"
+        }
+    }
+
+    /// 偏好值解析（旧存档无此键 = 跟随系统）
+    static var stored: AppAppearance {
+        AppAppearance(rawValue: AppPreferences.string(forKey: AppPreferences.appearance) ?? "")
+            ?? .system
+    }
+
+    /// 解析后的实际模式（system 档读当前系统外观）
+    var resolved: AppAppearance {
+        guard self == .system else { return self }
+        let match = NSApp?.effectiveAppearance
+            .bestMatch(from: [NSAppearance.Name.aqua, NSAppearance.Name.darkAqua])
+        return match == .darkAqua ? .starry : .paper
+    }
 }
 
+extension Notification.Name {
+    /// 外观切换后 AppRoot 重建整棵视图树（static 令牌无观察能力，重建即换肤）
+    static let appearanceDidChange = Notification.Name("TypeStar.appearanceDidChange")
+    /// 一局练习结束（PracticeView.onDisappear）：AppRoot 据此补做被推迟的换肤
+    static let practiceDidEnd = Notification.Name("TypeStar.practiceDidEnd")
+}
+
+/// 练习进行中的全局存在信号：换肤重建会整树销毁 @State（导航栈与进行中的
+/// 一局静默丢失），AppRoot 据此把换肤推迟到本局结束再应用。
+/// 同一时刻只有一个练习场实例存活（练习中模块药丸隐藏、栈顶被替换推入），
+/// 布尔量足够
+@MainActor
+final class PracticePresence {
+    static let shared = PracticePresence()
+    private(set) var isActive = false
+    func enter() { isActive = true }
+    func exit() { isActive = false }
+}
+
+/// 主题表：DS 令牌的运行时来源。纸面 = v5 现值；星空 = 暖炭黑体系
+/// （night 令牌的延伸，不用蓝紫夜空）。新增令牌必须两张表同步补值。
+struct DSTheme: Equatable {
+    let canvas: Color
+    let surface: Color
+    let line: Color
+    let divider: Color
+    let hover: Color
+    let ink: Color
+    let muted: Color
+    let faint: Color
+    let accent: Color
+    let accentDeep: Color
+    let accentSoft: Color
+    let danger: Color
+    let dangerSoft: Color
+    let warning: Color
+    let warningSoft: Color
+    let gold: Color
+    let goldSoft: Color
+    let steel: Color
+    let locked: Color
+    let lockedEdge: Color
+    let lockedBanner: Color
+    let lockedBannerEdge: Color
+    let lockedFill: Color
+    /// 实色填充（ink / accent / gold 胶囊与按钮）上的标签色：
+    /// 纸面模式的填充都是深色 → 白字；星空模式同一批填充提亮为浅色 → 换墨黑字。
+    /// 凡 .foregroundStyle(.white) 压在令牌填充上，一律改用本令牌（否则星空下白字沉进浅底）
+    let onFill: Color
+    /// 键帽唇边（按钮侧壁）：纸面 = 与键盘唇边同色 #DCD8CB；星空 = 比画布再沉半档的墙
+    let keycapLip: Color
+
+    static let paper = DSTheme(
+        canvas: Color(hex: "#F7F5F1"), surface: .white,
+        line: Color(hex: "#E8E5DD"), divider: Color(hex: "#F0EEE7"),
+        hover: Color(hex: "#F2F0E9"),
+        ink: Color(hex: "#2B2A26"), muted: Color(hex: "#767268"), faint: Color(hex: "#A9A498"),
+        accent: Color(hex: "#33774A"), accentDeep: Color(hex: "#2A603D"),
+        accentSoft: Color(hex: "#EAF1EA"),
+        danger: Color(hex: "#AE4A40"), dangerSoft: Color(hex: "#F7E9E6"),
+        warning: Color(hex: "#8F6400"), warningSoft: Color(hex: "#F6EFDC"),
+        gold: Color(hex: "#B08A2E"), goldSoft: Color(hex: "#F5EDD8"),
+        steel: Color(hex: "#5E7E9E"),
+        locked: Color(hex: "#EDEBE3"), lockedEdge: Color(hex: "#DBD8CE"),
+        lockedBanner: Color(hex: "#8A877D"), lockedBannerEdge: Color(hex: "#6E6B62"),
+        lockedFill: Color(hex: "#FAF9F5"),
+        onFill: .white,
+        keycapLip: Color(hex: "#DCD8CB"))
+
+    static let starry = DSTheme(
+        canvas: Color(hex: "#201F1B"), surface: Color(hex: "#2B2A25"),
+        line: Color(hex: "#3B3931"), divider: Color(hex: "#34332C"),
+        hover: Color(hex: "#37352E"),
+        // muted/faint 比纸面表整体提两档：深底下 11–12px 中文小字笔画细，
+        // 抗锯齿会把 6:1 的灰吃成"糊字"——次要文字也要保住 8:1 / 4.4:1
+        ink: Color(hex: "#EDEAE0"), muted: Color(hex: "#C9C4B6"), faint: Color(hex: "#948F80"),
+        accent: Color(hex: "#7FB894"), accentDeep: Color(hex: "#6AA381"),
+        accentSoft: Color(hex: "#2E3A30"),
+        danger: Color(hex: "#D07A6F"), dangerSoft: Color(hex: "#43302B"),
+        warning: Color(hex: "#D9A94E"), warningSoft: Color(hex: "#403623"),
+        gold: Color(hex: "#D8B45C"), goldSoft: Color(hex: "#3E3524"),
+        steel: Color(hex: "#8FA9C2"),
+        locked: Color(hex: "#34332C"), lockedEdge: Color(hex: "#44423A"),
+        lockedBanner: Color(hex: "#56534A"), lockedBannerEdge: Color(hex: "#3F3D36"),
+        lockedFill: Color(hex: "#2A2924"),
+        onFill: Color(hex: "#201F1B"),
+        keycapLip: Color(hex: "#1B1A16"))
+
+    /// 当前生效表（applyAppearance() 启动/切换时写入；默认纸面保证任何路径可读）
+    static var active: DSTheme = .paper
+}
+
+/// 设计令牌（唯一权威来源，其余枚举全是别名）。
+/// v1.2 起令牌是主题表的计算属性——星空模式切换 = 换 active 表 + AppRoot 重建。
+enum DS {
+    // 画布与表面
+    static var canvas: Color { DSTheme.active.canvas }
+    static var surface: Color { DSTheme.active.surface }
+    static var line: Color { DSTheme.active.line }
+    static var divider: Color { DSTheme.active.divider }
+    static var hover: Color { DSTheme.active.hover }
+
+    // 墨色（正文 / 标题 / 选中态 / 深色时刻的底）
+    static var ink: Color { DSTheme.active.ink }
+    static var muted: Color { DSTheme.active.muted }
+    static var faint: Color { DSTheme.active.faint }
+    /// 实色填充上的标签色（星空模式填充提亮 → 标签换墨黑，见 DSTheme.onFill）
+    static var onFill: Color { DSTheme.active.onFill }
+    /// 键帽唇边（按钮侧壁）
+    static var keycapLip: Color { DSTheme.active.keycapLip }
+
+    // 强调色：叶绿 = 品牌 + 主 CTA + 成功语义（一色三义，不再有第二个交互色）
+    static var accent: Color { DSTheme.active.accent }
+    static var accentDeep: Color { DSTheme.active.accentDeep }
+    static var accentSoft: Color { DSTheme.active.accentSoft }
+
+    // 语义色（低饱和陶土系，配淡底使用）
+    static var danger: Color { DSTheme.active.danger }
+    static var dangerSoft: Color { DSTheme.active.dangerSoft }
+    static var warning: Color { DSTheme.active.warning }
+    static var warningSoft: Color { DSTheme.active.warningSoft }
+    /// 奖励专属金：星星 / 星尘 / 等级，不出现在其他语义
+    static var gold: Color { DSTheme.active.gold }
+    static var goldSoft: Color { DSTheme.active.goldSoft }
+    /// 信息冷灰蓝（旧蓝的降饱和替身，仅存于历史调用点）
+    static var steel: Color { DSTheme.active.steel }
+
+    // 深色时刻（打字卡 / 结算模态）：暖炭黑，不用蓝紫夜空
+    static let night = Color(hex: "#26251F")
+    static let nightHigh = Color(hex: "#2E2D27")
+
+    /// 锁定系（Duo 历史别名的深位，一并进主题表）
+    static var locked: Color { DSTheme.active.locked }
+    static var lockedEdge: Color { DSTheme.active.lockedEdge }
+    static var lockedBanner: Color { DSTheme.active.lockedBanner }
+    static var lockedBannerEdge: Color { DSTheme.active.lockedBannerEdge }
+    static var lockedFill: Color { DSTheme.active.lockedFill }
+}
+
+/// 应用外观（全局，启动与设置页调用）：写偏好 → 换主题表 → 同步系统控件外观
+/// （深色下 popover/TextField 跟随 darkAqua，避免"浅色控件浮在深底"）→ 广播重建。
+/// system 档在启动与切换时解析一次（运行中改系统外观需重启 app 生效，v1.2 已知边界）。
+func applyAppearance(_ appearance: AppAppearance? = nil) {
+    #if DEBUG
+    // 诊断钩子：TYPESTAR_DIAG_APPEARANCE=paper|starry|system 无头指定外观
+    // （星空模式截图回归机位——UserDefaults 在隔离存档下不可注入）。
+    // 只写偏好不直接换表：与真实用户路径完全同构（AppRoot 挂载后统一应用）
+    if let raw = ProcessInfo.processInfo.environment[AppDiagnostics.diagAppearance],
+       let forced = AppAppearance(rawValue: raw) {
+        AppPreferences.set(forced.rawValue, forKey: AppPreferences.appearance)
+    }
+    #endif
+    let value = appearance ?? AppAppearance.stored
+    AppPreferences.set(value.rawValue, forKey: AppPreferences.appearance)
+    let resolved = value.resolved
+    let target: DSTheme = resolved == .starry ? .starry : .paper
+    let changed = DSTheme.active != target
+    DSTheme.active = target
+    // 系统控件外观：纸面/星空锁定对应外观；跟随系统不锁（交给系统）
+    if value == .system {
+        NSApp.appearance = nil
+    } else {
+        NSApp.appearance = NSAppearance(named: resolved == .starry ? .darkAqua : .aqua)
+    }
+    // 令牌无观察能力：变化时广播，AppRoot 以 .id 重建整树换肤。
+    // SwiftUI 视图树的初次求值可能早于本函数（didFinishLaunching）——
+    // 所以 AppRoot.onAppear 还会再调一次本函数兜底首帧
+    if changed {
+        NotificationCenter.default.post(name: .appearanceDidChange, object: nil)
+    }
+}
+
+/// 品牌别名（旧名即语义：极光青已并入叶绿）
+/// 主题相关的别名必须是计算 var：static let 会在进程内首次访问时把值冻结，
+/// 外观切换后永远停留在旧主题（星空模式练习场纸底的根因）
+enum Star {
+    static var aurora: Color { DS.accent }
+    static var canvas: Color { DS.canvas }
+    static var cardWall: Color { DS.line }
+    /// 深色上下文（结算白瓦片）的侧壁，扁平体系下仅作占位（nightHigh 是常量，let 无碍）
+    static let cardWallDeep = DS.nightHigh
+}
+
+/// 色板（历史名：Duo）。全部指向 DS 令牌，历史调用点零迁移即获新皮肤。
+/// 指向 DS 令牌的别名必须是计算 var（理由同 Star——static let 会冻结在
+/// 首访时的主题上，切星空后按钮绿仍是纸面深绿）；写死 hex 的档位是
+/// 真常量，保留 let。
 enum Duo {
-    // 主色板（与深色唇边成对出现）
-    static let green = Color(hex: "#58CC02")
-    static let greenEdge = Color(hex: "#46A302")
-    static let blue = Color(hex: "#1CB0F6")
-    static let blueEdge = Color(hex: "#1899D6")
-    static let red = Color(hex: "#FF4B4B")
-    static let redEdge = Color(hex: "#D33131")
-    static let yellow = Color(hex: "#FFC800")
-    static let yellowEdge = Color(hex: "#E0AC00")
-    static let purple = Color(hex: "#CE82FF")
-    static let purpleEdge = Color(hex: "#A560D8")
-    static let orange = Color(hex: "#FF9600")
-    static let orangeEdge = Color(hex: "#E08500")
+    // 语义对（主色 + 深一档，扁平体系下 edge 仅用于按沉/描边）
+    static var green: Color { DS.accent }
+    static var greenEdge: Color { DS.accentDeep }
+    static var blue: Color { DS.steel }
+    static let blueEdge = Color(hex: "#4D6B87")
+    static var red: Color { DS.danger }
+    static let redEdge = Color(hex: "#8F3B33")
+    static var yellow: Color { DS.gold }
+    static let yellowEdge = Color(hex: "#967426")
+    static let purple = Color(hex: "#8A67A3")
+    static let purpleEdge = Color(hex: "#74568B")
+    static let orange = Color(hex: "#BC7A38")
+    static let orangeEdge = Color(hex: "#A0662B")
 
     // 中性色
-    static let snow = Color.white
-    static let bg = Color.white
-    static let border = Color(hex: "#E5E5E5")
-    static let locked = Color(hex: "#E5E5E5")
-    static let lockedEdge = Color(hex: "#D0D0D0")
-    static let lockedIcon = Color(hex: "#AFB3B8")
+    static var snow: Color { DS.surface }
+    static var bg: Color { DS.canvas }
+    static var border: Color { DS.line }
+    static var locked: Color { DS.locked }
+    static var lockedEdge: Color { DS.lockedEdge }
+    static var lockedIcon: Color { DS.faint }
     /// 锁定章节横幅专用：横幅文字是白色，底色必须足够深才可读
-    /// （locked #E5E5E5 上垫白字等于隐形）
-    static let lockedBanner = Color(hex: "#AFB3B8")
-    static let lockedBannerEdge = Color(hex: "#8F9397")
-    static let text = Color(hex: "#4B4B4B")
-    static let dim = Color(hex: "#909090")
+    static var lockedBanner: Color { DS.lockedBanner }
+    static var lockedBannerEdge: Color { DS.lockedBannerEdge }
+    static var text: Color { DS.ink }
+    static var dim: Color { DS.muted }
 
     static func edge(for color: Color) -> Color { color }
 
-    /// 世界主题色 → (主色, 深唇边)。内置世界用人工调好的配对；
-    /// 词包色（按分类天然同色）先钳制进多邻国色域再生成唇边
+    /// 世界主题色 → (主色, 深档)。内置世界用人工调好的莫兰迪配对；
+    /// 词包色先钳进同一饱和度区间（书架整面同处一个"响度"）
     static func worldPalette(_ hex: String) -> (color: Color, edge: Color) {
         switch hex {
         case "#F6A821": return (orange, orangeEdge)
@@ -65,9 +275,8 @@ enum Duo {
         }
     }
 
-    /// 词包色归一：S 钳到 0.55–0.78、B 钳到 0.72–0.92——泥色提纯、荧光压稳，
-    /// 整面书架同处一套饱和度区间；唇边 = 同色相加深（信息带/描边用它承白字）。
-    /// NSColorSpace 没有 HSB 空间，从 sRGB 分量手工换算色相/饱和度/亮度
+    /// 词包色归一（莫兰迪书架）：S 钳到 0.20–0.34、B 钳到 0.58–0.74——
+    /// 泥色提纯、荧光压稳；唇边 = 同色相深一档（信息带承白字）
     static func vocabPalette(_ hex: String) -> (color: Color, edge: Color) {
         let base = Color(hex: hex)
         guard let ns = NSColor(base).usingColorSpace(.sRGB) else {
@@ -87,30 +296,34 @@ enum Duo {
         }
         var sat = mx == 0 ? 0 : d / mx
         var bri = mx
-        sat = min(max(sat, 0.55), 0.78)
-        bri = min(max(bri, 0.72), 0.92)
+        sat = min(max(sat, 0.20), 0.34)
+        bri = min(max(bri, 0.58), 0.74)
         let color = Color(hue: Double(hue), saturation: Double(sat),
                           brightness: Double(bri), opacity: Double(a))
-        let edge = Color(hue: Double(hue), saturation: Double(min(sat * 1.05, 0.85)),
-                         brightness: Double(bri * 0.72), opacity: Double(a))
+        let edge = Color(hue: Double(hue), saturation: Double(min(sat * 1.15, 0.46)),
+                         brightness: Double(bri * 0.62), opacity: Double(a))
         return (color, edge)
     }
 
-    /// #RRGGBB → 加深 18% 的唇边色
+    /// #RRGGBB → 按系数加深的深档色
     static func darkenedHex(_ hex: String, factor: Double = 0.82) -> String {
         var value: UInt64 = 0
         let cleaned = hex.replacingOccurrences(of: "#", with: "")
         Scanner(string: cleaned).scanHexInt64(&value)
-        guard cleaned.count == 6 else { return "#D0D0D0" }
+        guard cleaned.count == 6 else { return "#DBD8CE" }
         func dim(_ v: UInt64) -> Int { Int((Double(v) * factor).rounded()) }
         return String(format: "#%02X%02X%02X",
                       dim(value >> 16 & 0xFF), dim(value >> 8 & 0xFF), dim(value & 0xFF))
     }
 
-    /// 头像底色板：按名字散列稳定取色（同一玩家永远同色），替代全员紫色
+    /// 头像底色板：按名字散列稳定取色（同一玩家永远同色）。
+    /// 一套雾蜡笔——比语义色再降一档饱和，只在头像这个最小面积上出现
     static let avatarPalette: [(color: Color, edge: Color)] = [
-        (purple, purpleEdge), (blue, blueEdge), (green, greenEdge),
-        (orange, orangeEdge), (red, redEdge),
+        (Color(hex: "#9B8BAE"), purpleEdge),
+        (Color(hex: "#8FA6BC"), blueEdge),
+        (Color(hex: "#93AE97"), greenEdge),
+        (Color(hex: "#BCA683"), orangeEdge),
+        (Color(hex: "#B59090"), redEdge),
     ]
 
     static func avatarColor(_ name: String) -> (color: Color, edge: Color) {
@@ -134,19 +347,139 @@ enum Duo {
     }
 }
 
-// MARK: - 按钮样式（2.5D 挤出系统：几何做深度，不靠阴影糊）
-// 顶面（亮色实体）浮在侧壁（deep 色）之上，抬起 5px；按下时顶面沉入侧壁，
-// 只剩 1.5px 缝——像真的塑料按键。干净、利落、一眼记得住。
+// MARK: - 纸墨色板（诗词馆专属，书房重设计 P2）
+// 诗词馆的视觉人格：宣纸暖白 + 墨色 + 朱砂印章红。与 Duo 彩色书封并排出现时，
+// 一眼是两种东西——这是分馆「各自气质」的核心 token。
 
-/// 主按钮（全 App 通用，2.5D）。edge 参数仅为旧调用签名兼容；侧壁 = auroraDeep 自动派生。
+enum PoemInk {
+    /// 宣纸（封面/诗笺底色）
+    static let paper = Color(red: 0.961, green: 0.933, blue: 0.878)
+    /// 馆景纸底（比封面纸更浅，作诗词馆容器底色）
+    static let paperHall = Color(red: 0.973, green: 0.957, blue: 0.922)
+    /// 墨色（标题/正文）
+    static let ink = Color(red: 0.29, green: 0.26, blue: 0.22)
+    /// 朱砂红（印章/强调）
+    static let sealRed = Color(red: 0.72, green: 0.23, blue: 0.17)
+}
+
+// MARK: - 动效令牌（全 App 动画参数唯一来源）
+// 五档语言：press=按压/状态切换；pop=轻量出现/数字跳变；celebrate=庆祝/星级；
+// flash=错误闪烁等硬切；smooth=布局尺寸/面板过渡。新动效先从这里选档。
+
+enum Motion {
+    static let press = Animation.spring(response: 0.18, dampingFraction: 0.8)
+    static let pop = Animation.spring(response: 0.25, dampingFraction: 0.6)
+    static let celebrate = Animation.spring(response: 0.3, dampingFraction: 0.5)
+    static let flash = Animation.easeOut(duration: 0.15)
+    static let smooth = Animation.spring(response: 0.3, dampingFraction: 0.85)
+}
+
+// MARK: - 按钮（实体键帽语言：渐变受光面 + 唇边侧壁 + 接触影，按下 = 敲键）
+// 全 App 三档：主按钮（实色键帽）/ 次按钮（白瓷键帽）/ 图标按钮（白瓷小键帽）。
+
+/// 键帽渲染（KeyboardView.KeyCapView 的按钮版，同一套物理语法）：
+/// 面 = 自上而下微渐变受光；唇边 = 下沉 lipDepth 的侧壁；1px 唇色描边；
+/// 一层极近接触影。按下 = 敲键：整体下沉、唇边回缩、影子收拢。
+/// 深色底（Cosmos 结算层）用 shadowOpacity 加浓，纸面上保持极淡。
+struct KeycapChrome: ViewModifier {
+    var pressed: Bool
+    var hovered = false
+    /// 面色（渐变 bottom 基准 = 实色；top 自动向光提亮）
+    var face: Color
+    /// 静止态向光提亮幅度（悬停再 +0.05，白瓷面传 0）
+    var topLight: CGFloat = 0.10
+    /// 描边色
+    var edge: Color
+    /// 唇边侧壁色（缺省 = 与描边同源；白瓷键帽用 keycapLip 比发丝线再深半档）
+    var lip: Color? = nil
+    var cornerRadius: CGFloat = 8
+    /// 静止侧壁厚度（主按钮 3 / 次按钮 2.5 / 小按钮 2）
+    var lipDepth: CGFloat = 3
+    /// 接触影浓度：-1 = 按主题自适应（纸面 0.10 / 星空 0.18，暗底上要加浓才可辨）；
+    /// 深空结算底显式传 0.30
+    var shadowOpacity: Double = -1
+
+    func body(content: Content) -> some View {
+        let top = face.lightened(pressed ? 0.02 : (hovered ? topLight + 0.05 : topLight))
+        let bottom = pressed ? face.darkened(0.06) : face
+        let shadowOpacity = shadowOpacity >= 0
+            ? shadowOpacity
+            : (DSTheme.active == .starry ? 0.18 : 0.10)
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(edge, lineWidth: 1)
+            )
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(lip ?? edge)
+                    .offset(y: pressed ? lipDepth * 0.33 : lipDepth)   // 唇边侧壁
+            )
+            // 接触影 = 底缘下方的模糊横条：几何上完全位于面层底缘之下，模糊尾迹
+            // 最多上翻进面层背后（被不透明面盖住）——结构上不可能越过顶缘。
+            // .shadow 的对称高斯做不到这一点（纸面白卡上会留越顶灰晕），已弃用
+            .background(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 2.5)
+                    .fill(Color.black.opacity(pressed ? shadowOpacity * 0.45 : shadowOpacity))
+                    .frame(height: 5)
+                    .padding(.horizontal, 5)
+                    .blur(radius: 2.5)
+                    .offset(y: (pressed ? lipDepth * 0.33 : lipDepth) + 2)
+            }
+            .offset(y: pressed ? lipDepth * 0.67 : 0)   // 敲击下沉
+            .animation(Motion.press, value: pressed)
+            .animation(Motion.press, value: hovered)
+    }
+}
+
+/// 圆形迷你键帽（行尾播放圆钮等多邻国式圆按钮）：面 = 顶亮渐变，唇边 = 下移的
+/// 深色圆——圆的唇边在两侧露出量 ≤ d²/2r（不足半磅），读作连续月牙厚唇而非细条；
+/// 接触影 = 底缘下方模糊椭圆。锁定/未激活态不使用（未激活层保持扁平）。
+struct KeycapDot: View {
+    var diameter: CGFloat
+    var icon: String
+    var iconSize: CGFloat = 12
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: iconSize, weight: .semibold))
+            // 星空模式 accent 提亮为浅绿，白字沉底——实色填充上的标签走 onFill
+            .foregroundStyle(DS.onFill)
+            .frame(width: diameter, height: diameter)
+            .background(
+                Circle().fill(LinearGradient(colors: [DS.accent.lightened(0.10), DS.accent],
+                                             startPoint: .top, endPoint: .bottom))
+            )
+            .overlay(Circle().strokeBorder(DS.accentDeep.opacity(0.9), lineWidth: 1))
+            .background(
+                Circle()
+                    .fill(DS.accentDeep)
+                    .offset(y: diameter >= 36 ? 3 : 2.5)   // 唇边侧壁
+            )
+            .background(alignment: .bottom) {
+                Ellipse()
+                    .fill(Color.black.opacity(0.10))
+                    .frame(width: diameter * 0.7, height: 4)
+                    .blur(radius: 2)
+                    .offset(y: diameter >= 36 ? 3.5 : 3)
+            }
+    }
+}
+
+/// 主按钮：实色键帽。edge/side/wall 参数为旧调用签名兼容（edge 缺省 = 面色自动加深一档）。
 struct DuoButtonStyle: ButtonStyle {
     var color: Color = Star.aurora
-    var edge: Color = Duo.greenEdge   // 兼容旧调用签名（侧壁自动派生时忽略）
-    var textColor: Color = .white
-    /// 侧壁覆盖（nil = 自动 color.darkened(0.30)）
+    var edge: Color? = nil
+    var textColor: Color = DS.onFill
     var side: Color? = nil
-    /// 挤出厚度
     var wall: CGFloat = 5
+
+    // @State 在 ButtonStyle 里随每次 makeBody 所属视图身份持久，可承载 hover
+    @State private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
@@ -155,25 +488,21 @@ struct DuoButtonStyle: ButtonStyle {
             .foregroundStyle(textColor)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)
-            .background(
-                // 顶面：按下时下沉贴住侧壁
-                RoundedRectangle(cornerRadius: 13)
-                    .fill(color)
-                    .offset(y: pressed ? wall - 1.5 : 0)
-            )
-            .background(
-                // 侧壁（全高，顶面抬起时露出下沿）
-                RoundedRectangle(cornerRadius: 13)
-                    .fill(side ?? color.darkened(0.30))
-            )
-            .animation(.spring(response: 0.16, dampingFraction: 0.75), value: pressed)
+            .modifier(KeycapChrome(pressed: pressed, hovered: hovered,
+                                   face: color,
+                                   edge: edge ?? color.darkened(0.24)))
+            .cursor(.pointingHand)
+            .onHover { hovered = $0 }
     }
 }
 
-/// 次级按钮：白瓷 2.5D——白顶面 + 浅灰侧壁 + 发丝描边
+/// 次级按钮：白瓷键帽——与键盘键帽同材质（白面微渐变 + 暖灰唇边 + 发丝描边），
+/// 星空模式下换深瓷面
 struct DuoSecondaryButtonStyle: ButtonStyle {
-    var textColor: Color = Duo.blue
+    var textColor: Color = DS.ink
     var wall: CGFloat = 3.5
+
+    @State private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
@@ -182,148 +511,148 @@ struct DuoSecondaryButtonStyle: ButtonStyle {
             .foregroundStyle(textColor)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.white)
-                    .offset(y: pressed ? wall - 1 : 0)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(hex: "#DFE4EF"))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color(hex: "#141A33").opacity(0.06), lineWidth: 1)
-            )
-            .animation(.spring(response: 0.16, dampingFraction: 0.75), value: pressed)
+            .modifier(KeycapChrome(pressed: pressed,
+                                   hovered: hovered,
+                                   face: hovered ? DS.hover : DS.surface,
+                                   topLight: 0,
+                                   edge: DS.line,
+                                   lip: DS.keycapLip,
+                                   lipDepth: 2.5))
+            .cursor(.pointingHand)
+            .onHover { hovered = $0 }
     }
 }
 
-/// 方形图标小按钮（练习顶栏的重开/退出）：白底键帽面 + 2px 描边 + 硬唇边底座，
-/// 与虚拟键盘的功能键帽同一套 3D 语言；替代裸 SF 图标（热区小、无按下手感）
+/// 方形图标小按钮（练习顶栏的重开/退出/设置）：白瓷小键帽，悬停浅底
 struct DuoIconButtonStyle: ButtonStyle {
     var size: CGFloat = 30
 
+    // @State 在 ButtonStyle 里随每次 makeBody 所属视图身份持久，可承载 hover
+    @State private var hovered = false
+
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        configuration.label
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Duo.dim)
+        return configuration.label
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(DS.muted)
             .frame(width: size, height: size)
-            .background(
-                RoundedRectangle(cornerRadius: 9).fill(Duo.border)
-                    .offset(y: pressed ? 1 : 2.5)   // 下沉底座侧壁
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 9).strokeBorder(Duo.border, lineWidth: 1.5)
-            )
-            .offset(y: pressed ? 1.5 : 0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.6), value: pressed)
+            .modifier(KeycapChrome(pressed: pressed,
+                                   hovered: hovered,
+                                   face: hovered ? DS.hover : DS.surface,
+                                   topLight: 0,
+                                   edge: DS.line,
+                                   lip: DS.keycapLip,
+                                   cornerRadius: 7,
+                                   lipDepth: 2))
+            .onHover { hovered = $0 }
+            .cursor(.pointingHand)
     }
 }
 
-// MARK: - 课程界面组件（世界地图 / 关卡详情共用的克制语言）
-// 设计意图：Soft Structuralism —— 银灰画布 + 无边框悬浮白卡 + 极柔和弥散阴影，
-// 发丝线用低透明度黑而非硬灰描边；主题色只做小面积点缀；按钮用同色柔光投影 +
-// 按压缩放。英雄卡用双层嵌套结构（外托盘 + 内白芯）营造机加工层次感。
+// MARK: - 卡片（单一材质：纸面 + 1px 发丝线，零阴影——层次靠留白不靠投影）
 
-/// 课程页视觉令牌：画布 / 发丝线 / 分隔线 / 锁定卡底色（与卡片修饰器配套）
+/// 课程页视觉令牌（历史名保留：值全部指向 DS）
 enum CourseStyle {
-    /// 画布：冷调浅底（Star.canvas），白卡 2.5D 浮岛沉浮其上
-    static let canvas = Star.canvas
-    /// 发丝线：低透明度黑，比 #E5E5E5 硬描边更柔
-    static let hairline = Color.black.opacity(0.07)
-    /// 行间分隔线（更淡一档）
-    static let divider = Color.black.opacity(0.05)
-    /// 锁定清单卡的哑光底（无阴影的"未激活层"）
-    static let lockedFill = Color(hex: "#FAFAF9")
+    static var canvas: Color { DS.canvas }
+    static var hairline: Color { DS.line }
+    static var divider: Color { DS.divider }
+    /// 锁定清单卡的哑光底（"未激活层"：比纸更浅半度）
+    static var lockedFill: Color { DS.lockedFill }
 }
 
-/// 悬浮白卡（2.5D 浮岛）：白瓷顶面 + 薄侧壁（4px 挤出）+ 发丝描边。
-/// 侧壁做深度、阴影只留一层软环境影——和按钮同一套 2.5D 语言。
+/// 标准卡片（历史名 courseCard）：暖纸画布上的一格白纸，只以发丝线勾界
 struct CourseCardBackground: ViewModifier {
     var strong = false
-    /// 侧壁色覆盖（深空上下文用深色侧壁）
     var wall: Color = Star.cardWall
 
     func body(content: Content) -> some View {
-        let radius: CGFloat = strong ? 16 : 14
-        return content
+        content
             .background(
-                RoundedRectangle(cornerRadius: radius)
-                    .fill(LinearGradient(colors: [.white, Color(hex: "#FBFCFE")],
-                                         startPoint: .top, endPoint: .bottom))
-                    .offset(y: strong ? -3 : -2)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: radius)
-                    .fill(wall)
+                RoundedRectangle(cornerRadius: strong ? 16 : 14)
+                    .fill(DS.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(Color(hex: "#141A33").opacity(0.05), lineWidth: 1)
+                RoundedRectangle(cornerRadius: strong ? 16 : 14)
+                    .strokeBorder(DS.line, lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.045),
-                    radius: 12, x: 0, y: 4)
     }
 }
 
 extension View {
-    /// 课程页标准卡片（strong 用于页面级英雄卡；wall 换深空上下文的侧壁色）
+    /// 标准卡片（strong 用于页面级英雄卡；wall 参数仅为旧签名兼容）
     func courseCard(strong: Bool = false, wall: Color = Star.cardWall) -> some View {
         modifier(CourseCardBackground(strong: strong, wall: wall))
     }
 }
 
-/// 双层嵌套（英雄卡）：低透明度灰托盘 + 发丝线外框，内芯是白卡 —— 玻璃板嵌进
-/// 铝托盘的机加工观感；内外圆角同心（外 19 − 边距 5 = 内 14）
-struct CourseHeroShell: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(5)
-            .background(RoundedRectangle(cornerRadius: 19).fill(Color.black.opacity(0.035)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 19)
-                    .strokeBorder(Color.black.opacity(0.05), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.05), radius: 16, x: 0, y: 6)
+// MARK: - Zen 版式（v5）：区块标签 / 数值格，替代"卡片套卡片"的重排版
+
+/// 区块小标签：小号加字距的墨灰文字——分节的最高语法（不再垫色块）
+struct ZenSectionLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .tracking(1.2)
+            .foregroundStyle(DS.muted)
     }
 }
 
-/// 课程页主按钮（2.5D，与 Duo 主按钮同一套挤出语法）。
-/// glow = 同色柔光（页面级 CTA）；false = 中性阴影（行内小按钮，不喊话）
+/// Zen 数值格：一个大数字 + 一行小标签，无卡无底（概览条用，格间发丝线分隔）
+struct ZenMetric: View {
+    let value: String
+    let label: String
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Text(value)
+                .font(.system(size: 21, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(DS.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(DS.muted)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// 历史英雄卡双层托盘：扁平体系并入单层卡片，改为纯透传（旧调用点零迁移）
+struct CourseHeroShell: ViewModifier {
+    func body(content: Content) -> some View { content }
+}
+
+/// 课程页主按钮：与 Duo 主按钮同一套键帽语言（保留 compact/glow 旧签名）
 struct CourseButtonStyle: ButtonStyle {
     var color: Color = Star.aurora
-    var textColor: Color = .white
-    /// 行内小按钮（关卡行的「开始」）与页面级主按钮（「继续学习」）两档
+    var textColor: Color = DS.onFill
     var compact = false
     var glow = true
 
+    @State private var hovered = false
+
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let wall: CGFloat = compact ? 3.5 : 5
         configuration.label
             .font(.system(size: compact ? 13 : 14, weight: .semibold))
             .foregroundStyle(textColor)
             .padding(.horizontal, compact ? 16 : 8)
             .padding(.vertical, compact ? 7 : 8)
-            .background(
-                RoundedRectangle(cornerRadius: compact ? 9 : 13)
-                    .fill(color)
-                    .offset(y: pressed ? wall - 1.5 : 0)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: compact ? 9 : 13)
-                    .fill(color.darkened(0.30))
-            )
-            .shadow(color: glow ? color.opacity(0.28) : .black.opacity(0.08),
-                    radius: 6, x: 0, y: 2)
-            .animation(.spring(response: 0.16, dampingFraction: 0.75), value: pressed)
+            .modifier(KeycapChrome(pressed: pressed, hovered: hovered,
+                                   face: color,
+                                   edge: color.darkened(0.24),
+                                   cornerRadius: compact ? 7 : 8,
+                                   lipDepth: compact ? 2.5 : 3))
+            .cursor(.pointingHand)
+            .onHover { hovered = $0 }
     }
 }
 
-/// 主 CTA 标签：按钮中按钮 —— 尾部箭头不裸放，嵌进自己的小圆底座里；
-/// 悬停时内圆微移 + 微放大，形成内部动势（磁力按钮物理）
+/// 主 CTA 标签：尾部箭头嵌进小圆底座，悬停时微移 + 微放大
 struct CourseCTALabel: View {
     let title: String
     var icon: String = "arrow.right"
@@ -334,9 +663,9 @@ struct CourseCTALabel: View {
             Text(title)
             Image(systemName: icon)
                 .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.white.opacity(0.95))
+                .foregroundStyle(DS.onFill.opacity(0.95))
                 .frame(width: 21, height: 21)
-                .background(Circle().fill(.white.opacity(0.22)))
+                .background(Circle().fill(DS.onFill.opacity(0.15)))
                 .offset(x: hovered ? 1.5 : 0, y: hovered ? -0.5 : 0)
                 .scaleEffect(hovered ? 1.07 : 1)
         }
@@ -345,7 +674,8 @@ struct CourseCTALabel: View {
     }
 }
 
-/// 紧凑星级：10pt 小星星，已得金色 / 未得浅灰——保留奖励语义但不再喧哗
+/// 紧凑星级：已得金色 / 未得浅灰——奖励语义只用金一处
+/// （未得星用 faint 而非 line：发丝线色在纸/夜两种底上都接近隐形）
 struct CourseStarsView: View {
     let stars: Int
     var count = 3
@@ -356,7 +686,7 @@ struct CourseStarsView: View {
             ForEach(0..<count, id: \.self) { i in
                 Image(systemName: i < stars ? "star.fill" : "star")
                     .font(.system(size: size, weight: .semibold))
-                    .foregroundStyle(i < stars ? Duo.yellow : Duo.border)
+                    .foregroundStyle(i < stars ? DS.gold : DS.faint)
             }
         }
         .accessibilityLabel("\(stars) 颗星（满分 \(count)）")
@@ -365,19 +695,17 @@ struct CourseStarsView: View {
 
 // MARK: - 进度条 / 统计瓦片 / 分段选择器
 
-/// 分段进度条（圆角胶囊，低透明度黑轨道，变化时弹一下）
+/// 分段进度条：分隔线色轨道，变化时弹簧过渡
 struct DuoProgress: View {
     let value: Double
     var color: Color = Duo.green
-    /// 条高（章节进度行用细条 8，练习顶栏用默认粗条 14）
     var height: CGFloat = 14
-    /// 轨道色覆盖（深空页用白 18%，默认日间黑 7%）
     var track: Color? = nil
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(track ?? Color.black.opacity(0.07))
+                Capsule().fill(track ?? DS.divider)
                 if value > 0 {
                     Capsule()
                         .fill(color)
@@ -390,14 +718,17 @@ struct DuoProgress: View {
     }
 }
 
-/// 统计瓦片：悬浮白卡（2.5D）+ 彩色图标 + 大数字
+/// 统计瓦片：标准卡片 + 淡染图标 + 大数字（数字永远是墨色，色相只留给图标语义）
 struct DuoStatTile: View {
     let icon: String
     let value: String
     let label: String
     let color: Color
-    /// 侧壁色（深空上下文传 Star.cardWallDeep）
     var wall: Color = Star.cardWall
+    /// 数字字号：练习中的实时数字给大档，其余默认
+    var valueSize: CGFloat = 22
+    /// 数值变化时 numericText 滚动过渡（只给实时刷新的瓦片开）
+    var animatesValue = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -406,31 +737,32 @@ struct DuoStatTile: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(color)
                     .frame(width: 24, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(color.opacity(0.12)))
+                    .background(RoundedRectangle(cornerRadius: 7).fill(color.opacity(0.10)))
                 Text(label)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Duo.dim)
+                    .foregroundStyle(DS.muted)
             }
             Text(value)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: valueSize, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(Duo.text)
+                .contentTransition(animatesValue ? .numericText() : .identity)
+                .foregroundStyle(DS.ink)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .courseCard(wall: wall)
+        .courseCard()
+        .animation(animatesValue ? Motion.smooth : nil, value: value)
     }
 }
 
-/// 分段选择器（多邻国语言）：白托盘 + 选中项实心药丸。
-/// 替代原生 .segmented（Aqua 灰银质感与整套设计语言打架）。
+/// 分段选择器：暖纸托盘 + 选中墨色药丸（替代原生 .segmented 的 Aqua 银灰）。
+/// tint 缺省 = 墨色药丸（标签随主题换 onFill：星空下墨丸是浅色，白字会沉底）；
+/// 传物件色（书架词包色等不随外观翻转的中饱和色）时标签保持白字
 struct DuoSegmentedPicker<Option: Hashable>: View {
     let options: [Option]
     @Binding var selection: Option
-    /// 选项显示文案
     let label: (Option) -> String
-    /// 选中药丸的底色（默认品牌绿）
-    var tint: Color = Duo.green
+    var tint: Color? = nil
 
     var body: some View {
         HStack(spacing: 4) {
@@ -440,11 +772,36 @@ struct DuoSegmentedPicker<Option: Hashable>: View {
                     selection = option
                 } label: {
                     Text(label(option))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(selected ? .white : Duo.dim)
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? (tint == nil ? DS.onFill : .white) : DS.muted)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(selected ? tint : .clear))
+                        .background {
+                            // 选中段 = 迷你键帽（与按钮同一物理语言；壁 = 渐变内描边，
+                            // 随面层曲率走，不会像 offset 唇边那样在胶囊两端露出"耳朵"；
+                            // 接触影 = 底缘下方模糊条，同 KeycapChrome，越不了顶）
+                            if selected {
+                                let base = tint ?? DS.ink
+                                let wall = base.darkened(0.3)
+                                Capsule()
+                                    .fill(LinearGradient(colors: [base.lightened(0.08), base],
+                                                         startPoint: .top, endPoint: .bottom))
+                                    .overlay(
+                                        Capsule().strokeBorder(
+                                            LinearGradient(colors: [wall.opacity(0), wall],
+                                                           startPoint: .top, endPoint: .bottom),
+                                            lineWidth: 2.5)
+                                    )
+                                    .background(alignment: .bottom) {
+                                        Capsule()
+                                            .fill(Color.black.opacity(0.06))
+                                            .frame(height: 4)
+                                            .padding(.horizontal, 5)
+                                            .blur(radius: 2)
+                                            .offset(y: 3)
+                                    }
+                            }
+                        }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -452,38 +809,31 @@ struct DuoSegmentedPicker<Option: Hashable>: View {
             }
         }
         .padding(3)
-        .background(Capsule().fill(Duo.snow))
-        .overlay(Capsule().strokeBorder(CourseStyle.hairline, lineWidth: 1))
+        .background(Capsule().fill(DS.canvas))
+        .overlay(Capsule().strokeBorder(DS.line, lineWidth: 1))
         .animation(.spring(response: 0.22, dampingFraction: 0.8), value: selection)
     }
 }
 
-// MARK: - 旧主题兼容层（逐步迁移中）
+// MARK: - 旧主题兼容层
 
 enum Theme {
-    static let background = Duo.bg
-    static let card = Duo.snow
-    static let keycap = Duo.snow
-    static let accent = Duo.green
-    static let textPrimary = Duo.text
-    static let textDim = Duo.dim
+    /// 全部走计算 var 实时解析（static let 会把首访时的主题值冻结，
+    /// 外观切换后不再跟随——星空模式练习场纸底事故的根因）
+    static var background: Color { DS.canvas }
+    static var card: Color { DS.surface }
+    static var keycap: Color { DS.surface }
+    static var accent: Color { DS.accent }
+    static var textPrimary: Color { DS.ink }
+    static var textDim: Color { DS.muted }
 
-    /// 手指配色：左手冷色系（紫→绿），右手暖色系（黄→品红），拇指灰
+    /// 手指配色（成长页指法条）：与 FingerPalette 同一套陶土低饱和系
     static func fingerColor(_ finger: Finger) -> Color {
-        switch finger {
-        case .leftPinky:   return Color(hue: 0.75, saturation: 0.55, brightness: 0.85)
-        case .leftRing:    return Color(hue: 0.60, saturation: 0.55, brightness: 0.80)
-        case .leftMiddle:  return Color(hue: 0.50, saturation: 0.50, brightness: 0.75)
-        case .leftIndex:   return Color(hue: 0.38, saturation: 0.55, brightness: 0.75)
-        case .rightIndex:  return Color(hue: 0.14, saturation: 0.65, brightness: 0.85)
-        case .rightMiddle: return Color(hue: 0.07, saturation: 0.65, brightness: 0.85)
-        case .rightRing:   return Color(hue: 0.01, saturation: 0.65, brightness: 0.85)
-        case .rightPinky:  return Color(hue: 0.90, saturation: 0.45, brightness: 0.85)
-        case .thumb:       return Color(white: 0.55)
-        case .none:        return Color(white: 0.75)
-        }
+        FingerPalette.color(finger)
     }
 }
+
+// MARK: - 颜色工具
 
 extension Color {
     /// 十六进制颜色（#RRGGBB），解析失败回退灰色
@@ -506,12 +856,12 @@ extension Color {
         mixed(with: .white, amount)
     }
 
-    /// 向黑色混合（按钮底唇、描边）
+    /// 向黑色混合（按沉态、描边）
     func darkened(_ amount: CGFloat = 0.16) -> Color {
         mixed(with: .black, amount)
     }
 
-    /// sRGB 线性插值（质感系统的基元：受光渐变与唇边都从这里来）
+    /// sRGB 线性插值
     func mixed(with other: Color, _ t: CGFloat) -> Color {
         let from = NSColor(self).usingColorSpace(.sRGB) ?? NSColor.black
         let to = NSColor(other).usingColorSpace(.sRGB) ?? NSColor.white

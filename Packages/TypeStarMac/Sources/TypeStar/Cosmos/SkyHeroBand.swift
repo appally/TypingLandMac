@@ -31,17 +31,17 @@ struct SkyStars: View {
     }
 }
 
-/// 晨空渐变底（全页用）：接近白的淡蓝→淡紫，若有似无的清冷感
+/// 晨空渐变底（档案选择页整页底）：与全 App 画布同一张暖纸白
 struct SkyGradientBackground: View {
     var body: some View {
-        LinearGradient(colors: [Color(hex: "#F6F9FF"), Color(hex: "#F1F0FB")],
-                       startPoint: .top, endPoint: .bottom)
+        DS.canvas
             .ignoresSafeArea()
             .allowsHitTesting(false)
     }
 }
 
-/// 晨空横幅条：情感页顶部的轻量品牌时刻（小星 + 问候 + 星尘 等）
+/// 页首品牌横幅：静白卡 + 左上一角极淡叶绿光晕，无渐变、无侧壁、无星点。
+/// 品牌感交给卡内的小星吉祥物与星尘，底子保持全 App 同一套安静的白。
 struct SkyHeroBand<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var height: CGFloat = 96
@@ -55,11 +55,9 @@ struct SkyHeroBand<Content: View>: View {
     }
 
     var body: some View {
-        // 2.5D：顶面（晨空渐变 + 星）浮在 3px 侧壁上，与按钮同一套偏移挤出语法
         ZStack {
-            LinearGradient(colors: [Color(hex: "#E2F5F0"), Color(hex: "#EFEDFF")],
+            LinearGradient(colors: [DS.accentSoft.opacity(0.55), DS.surface.opacity(0)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            SkyStars(seed: seed)
             HStack {
                 content()
             }
@@ -67,13 +65,7 @@ struct SkyHeroBand<Content: View>: View {
         }
         .frame(height: height)
         .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color(hex: "#DDE7F2"))
-                .offset(y: 3)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 18)
-            .strokeBorder(Color(hex: "#141A33").opacity(0.06), lineWidth: 1))
-        .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 4)
+        .background(RoundedRectangle(cornerRadius: 12).fill(DS.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DS.line, lineWidth: 1))
     }
 }
