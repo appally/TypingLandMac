@@ -120,6 +120,51 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertNil(profile.lastPracticeDate)
     }
 
+    // MARK: - 档案受众（audience）
+
+    func testAudienceDerivedFromLegacyArchive() throws {
+        // 旧存档没有 audience 字段：按 learningGoal 推导，与迁移前
+        // "goal == .typing 过家长门"的行为逐字一致
+        func legacyJSON(goal: String) -> Data {
+            """
+            {"id":"00000000-0000-0000-0000-0000000000\(goal == "typing" ? "A1" : "A2")",
+             "name":"旧档案","createdAt":"2024-01-01T00:00:00Z",
+             "totalCorrect":10,"totalKeystrokes":12,"totalWrong":2,"totalSeconds":30.0,
+             "stageStars":{},"badges":[],"learningGoal":"\(goal)"}
+            """.data(using: .utf8)!
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        XCTAssertEqual(try decoder.decode(PlayerProfile.self, from: legacyJSON(goal: "typing")).audience, .child)
+        XCTAssertEqual(try decoder.decode(PlayerProfile.self, from: legacyJSON(goal: "vocab")).audience, .adult)
+        XCTAssertEqual(try decoder.decode(PlayerProfile.self, from: legacyJSON(goal: "speed")).audience, .adult)
+    }
+
+    func testAudienceAndGradeRoundtrip() throws {
+        let dir = tmpDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var store = ProgressStore(directory: dir)
+        _ = store.addProfile(name: "小明", learningGoal: .typing,
+                             audience: .child, grade: 4)
+        _ = store.addProfile(name: "家长", learningGoal: .speed,
+                             audience: .adult, grade: nil)
+        try store.save()
+
+        let reloaded = ProgressStore(directory: dir)
+        XCTAssertEqual(reloaded.profiles[0].audience, .child)
+        XCTAssertEqual(reloaded.profiles[0].grade, 4)
+        XCTAssertEqual(reloaded.profiles[1].audience, .adult)
+        XCTAssertNil(reloaded.profiles[1].grade)
+    }
+
+    func testNewProfileDefaultsToChild() {
+        var store = ProgressStore(directory: tmpDir())
+        let profile = store.addProfile(name: "默认档案")
+        XCTAssertEqual(profile.audience, .child)
+        XCTAssertEqual(profile.learningGoal, .typing)
+        XCTAssertNil(profile.grade)
+    }
+
     // MARK: - 存档健壮性
 
     func testLoadStatesAbsentVsLoaded() throws {
@@ -250,6 +295,56 @@ final class ProgressStoreTests: XCTestCase {
         if let alice = store2.profiles.first(where: { $0.name == "Alice" }) {
             XCTAssertGreaterThanOrEqual(alice.totalCorrect, 0)
         }
+    }
+
+    /// merge 导入必须带上星尘/生词记忆/星乐场账本：家庭两台 Mac 各练一半，
+    /// 这些字段被静默丢弃等于孩子的一半努力蒸发
+    func testImportMergeCarriesStardustFSRSAndGames() throws {
+        let dir = tmpDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 设备 A：练过 + 挣了星尘 + 记了生词 + 打了游戏
+        var deviceA = ProgressStore(directory: dir)
+        var traveler = deviceA.addProfile(name: "小旅")
+        deviceA.activeId = traveler.id
+        traveler.stardust.earn(120, date: Date(timeIntervalSinceNow: -100))
+        traveler.vocabFSRS["apple"] = FSRSState(stability: 3, difficulty: 5,
+                                                due: Date().addingTimeInterval(86_400),
+                                                lastReview: Date(timeIntervalSinceNow: -200))
+        traveler.gameRecords["appleCatch"] = 1_560
+        traveler.gameSP = 22
+        traveler.gameSessions = 9
+        traveler.gameRecordBreaks = 3
+        traveler.grade = 3
+        deviceA.update(traveler)
+        try deviceA.save()
+
+        // 设备 B：同一 UUID 的档案在本地另有进度（星尘更多、游戏 SP 更高）
+        var deviceB = ProgressStore(directory: dir)
+        var local = PlayerProfile(name: "小旅")
+        local.id = traveler.id
+        local.stardust.earn(200)
+        local.gameSP = 30
+        local.vocabFSRS["pear"] = FSRSState(stability: 2, difficulty: 4,
+                                            due: Date().addingTimeInterval(3_600),
+                                            lastReview: Date(timeIntervalSinceNow: -50))
+        deviceB.update(local)
+        deviceB.activeId = local.id
+        try deviceB.save()
+
+        let dataA = try deviceA.exportData()
+        try deviceB.importData(from: dataA, merge: true)
+        guard let merged = deviceB.profiles.first(where: { $0.id == traveler.id }) else {
+            return XCTFail("合并后档案丢失")
+        }
+        XCTAssertEqual(merged.stardust.balance, 200, "余额取 max（重复导入幂等）")
+        XCTAssertEqual(merged.gameSP, 30, "累计量取 max")
+        XCTAssertEqual(merged.gameRecords["appleCatch"], 1_560, "游戏高分并入")
+        XCTAssertEqual(merged.gameSessions, 9)
+        XCTAssertEqual(merged.grade, 3, "本地缺的年级采纳导入值")
+        XCTAssertNotNil(merged.vocabFSRS["pear"], "本地生词状态保留")
+        XCTAssertEqual(merged.vocabFSRS["apple"]?.stability, 3, "导入的生词记忆并入")
+        XCTAssertNotNil(merged.vocabFSRS["apple"])
     }
 
     func testImportDanglingActiveIdFallsBack() throws {

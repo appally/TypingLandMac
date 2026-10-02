@@ -38,6 +38,24 @@ final class TypingEngineTests: XCTestCase {
         XCTAssertEqual(engine.keystrokes, 4)
     }
 
+    /// 收尾键的对错必须可查：最后一词直接以 sessionCompleted 返回、不经过
+    /// .correct/.unitCompleted——游戏场景靠 lastKeyWasCorrect 把收尾键照常
+    /// 入账（键分/连击），否则每局最后一键与最后一词永远丢失
+    func testFinalKeyCorrectnessIsQueryable() {
+        let engine = TypingEngine(units: ["hi", "ok"])
+        _ = engine.input("h")
+        _ = engine.input("i")       // unitCompleted（词内最后键，非收尾键）
+        XCTAssertEqual(engine.lastKeyWasCorrect, true)
+        _ = engine.input("o")
+        guard case .sessionCompleted = engine.input("k")! else { return XCTFail("应结束会话") }
+        XCTAssertEqual(engine.lastKeyWasCorrect, true, "收尾键打对应可查")
+
+        let loose = TypingEngine(units: ["ab"], mode: .freeTyping)
+        _ = loose.input("z")        // 宽松模式打错推进
+        guard case .sessionCompleted = loose.input("x")! else { return XCTFail("应结束会话") }
+        XCTAssertEqual(loose.lastKeyWasCorrect, false, "宽松模式收尾键打错也可查")
+    }
+
     func testWrongKeyDoesNotAdvance() {
         let engine = TypingEngine(units: ["ab"])
         XCTAssertEqual(engine.input("x"), .wrong(expected: "a"))
@@ -271,7 +289,8 @@ final class TypingEngineTests: XCTestCase {
 
     func testSessionResultStars() {
         let clock = FakeClock()
-        // 末键 t=29.25s：CPM = 40/29.25*60 ≈ 82.05 → 3 星
+        // 末键 t=29.25s：CPM = 40/29.25*60 ≈ 82.05 → 越过突破速度线（cpm3=80）得 4★，
+        // 但未到白金速度线（cpm4=90），且白金星还需近零错
         let engine = TypingEngine(units: [String(repeating: "a", count: 40)], clock: clock.closure)
         for _ in 0..<40 {
             engine.input("a")
@@ -280,9 +299,33 @@ final class TypingEngineTests: XCTestCase {
         guard case .sessionCompleted(let r) = engine.result.map({ KeyResult.sessionCompleted($0) })! else {
             return XCTFail()
         }
-        XCTAssertEqual(r.stars, 3)
+        XCTAssertEqual(r.stars, 4)
         XCTAssertEqual(r.accuracy, 1, accuracy: 0.001)
         XCTAssertEqual(r.cpm, 82.05, accuracy: 0.5)
+    }
+
+    /// 暂停不得污染统计口径：击键偏移与 elapsed 同用净时（扣暂停），否则
+    /// 恢复后的键越过逐秒桶界（全挤进最后一桶、稳定性失真）、滚动窗口
+    /// 把暂停前的旧键算进「最近 10 秒」
+    func testPauseDoesNotDistortPerSecondCurve() {
+        let clock = FakeClock()
+        let engine = TypingEngine(units: ["ab", "cd"], clock: clock.closure)
+        _ = engine.input("a")
+        clock.advance(1)
+        _ = engine.input("b")       // 单元 1 完成
+        engine.pause()
+        clock.advance(30)
+        engine.resume()
+        _ = engine.input("c")
+        clock.advance(1)
+        guard case .sessionCompleted = engine.input("d")! else { return XCTFail("应结束会话") }
+        // 净 elapsed = 2s；击键偏移全部落在曲线范围内
+        XCTAssertLessThanOrEqual(engine.elapsed, 2.01)
+        // 单元 2 的词距 = 恢复后净流逝（1s），不被暂停时间稀释
+        let second = engine.unitTimings.last
+        XCTAssertEqual(second?.duration ?? -1, 1.0, accuracy: 0.01)
+        // 逐秒曲线总键数不变（4 键都在桶内）
+        XCTAssertEqual(engine.cpmSeries().reduce(0, +) / 60.0, 4.0, accuracy: 0.01)
     }
 
     // MARK: 键盘布局
@@ -316,6 +359,25 @@ final class TypingEngineTests: XCTestCase {
         XCTAssertEqual(layout.physicalKey(for: ";")?.key.fingerKind, .rightPinky)
     }
 
+    /// 手指的落座锚键：食指取物理 F/J 凸点位（不是行内同手指首个键——
+    /// US 右食指的锚是 J 不是 H），其余手指标准基准位优先
+    func testHomeAnchorAcrossLayouts() throws {
+        let us = try KeyboardLayout.load(named: "KeyboardUS")
+        XCTAssertEqual(us.homeAnchor(for: .leftIndex)?.character, "f")
+        XCTAssertEqual(us.homeAnchor(for: .rightIndex)?.character, "j")
+        XCTAssertEqual(us.homeAnchor(for: .leftPinky)?.character, "a")
+        XCTAssertEqual(us.homeAnchor(for: .leftRing)?.character, "s")
+        XCTAssertEqual(us.homeAnchor(for: .rightPinky)?.character, ";")
+
+        // Colemak/Dvorak：字符变了但凸点位不变（主键行第 5/8 键）
+        let colemak = try KeyboardLayout.load(named: "KeyboardCOLEMAK")
+        XCTAssertEqual(colemak.homeAnchor(for: .leftIndex)?.character, "t")
+        XCTAssertEqual(colemak.homeAnchor(for: .rightIndex)?.character, "n")
+        let dvorak = try KeyboardLayout.load(named: "KeyboardDVORAK")
+        XCTAssertEqual(dvorak.homeAnchor(for: .leftIndex)?.character, "u")
+        XCTAssertEqual(dvorak.homeAnchor(for: .rightIndex)?.character, "h")
+    }
+
     // MARK: 课程数据
 
     func testCurriculumWordSets() throws {
@@ -330,6 +392,30 @@ final class TypingEngineTests: XCTestCase {
         let session = CurriculumStore.session(from: common, count: 10)
         XCTAssertEqual(session.count, 10)
         XCTAssertEqual(Set(session).count, 10)   // 不重复
+
+        // 上排词表不越级：世界 2 只教过上排（+世界 1 主键行），下排字母
+        // （c/m/n/v…）世界 3 才教——曾混入 typical/supreme/quick/sprint
+        let homeOrTop = Set("asdfghjklqwertyuiop")
+        for setId in ["topShort", "topMix"] {
+            let words = curriculum.wordSets[setId] ?? []
+            XCTAssertFalse(words.isEmpty)
+            XCTAssertTrue(words.allSatisfy { Set($0.lowercased()).isSubset(of: homeOrTop) },
+                          "\(setId) 含世界 2 未教的下排字母")
+        }
+        // 毕业测验课按 10 句抽取，句子集至少 10 句才能不重复
+        XCTAssertGreaterThanOrEqual((curriculum.wordSets["sentences"] ?? []).count, 10)
+    }
+
+    /// 世界 2/3 的首关带新键介绍课（与 W1/W5 的教学节奏对齐）
+    func testTopAndBottomWorldsHaveKeyIntro() throws {
+        let curriculum = try CurriculumStore(vocabPacksDirectory: nil)
+        for stageId in [201, 301] {
+            let stage = try XCTUnwrap(curriculum.stage(id: stageId))
+            XCTAssertTrue(stage.lessons.contains { lesson in
+                if case .keyIntro = lesson.content { return true }
+                return false
+            }, "关卡 \(stageId) 缺少新键介绍课")
+        }
     }
 
     func testBasePairs() throws {
