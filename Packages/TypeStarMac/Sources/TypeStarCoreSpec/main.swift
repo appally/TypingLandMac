@@ -220,9 +220,9 @@ print("课程库")
 // nil 目录 = 只加载内置课程，不受本机 App Support 已装词包影响
 let curriculum = try CurriculumStore(vocabPacksDirectory: nil)
 it("课程结构完整") {
-    try expectEqual(curriculum.visibleWorlds.count, 4)      // 儿童主线 4 世界
-    try expectEqual(curriculum.vocabWorlds.count, 4)        // 内置原创词书 4 本（含古诗词）
-    try expectEqual(curriculum.visibleStages.count, 36)
+    try expectEqual(curriculum.visibleWorlds.count, 7)      // 儿童主线 7 世界（数字群岛、标点海湾、拼音大陆）
+    try expectEqual(curriculum.vocabWorlds.count, 25)       // 内置词书 25 本（词汇 3 + 诗词小书 10 + 文库 12）
+    try expectEqual(curriculum.visibleStages.count, 101)
     try expect(curriculum.wordSets["homeShort"]?.contains("salad") == true)
     try expect((curriculum.wordSets["sentences"]?.count ?? 0) >= 8)
     // 所有课时引用的词表都存在
@@ -234,8 +234,30 @@ it("课程结构完整") {
         }
     }
 }
+it("G/H 介绍课与数字群岛") {
+    // W1 关 105：G/H 介绍课在前，合练覆盖十个主键行键
+    let s105 = try curriculum.stage(id: 105) ?? { throw SpecError("关卡 105 缺失") }()
+    guard case .keyIntro(let gh, _) = s105.lessons.first?.content else {
+        throw SpecError("105 首课时应为 G/H 介绍课")
+    }
+    try expect(gh == "gh")
+    try expectEqual(s105.lessons.count, 2)
+    // 数字群岛：主线第 5 世界，词城毕业考后解锁，9 关与既有世界同构
+    let w5 = curriculum.visibleWorlds.first { $0.id == 5 }
+    try expect(w5 != nil, "数字群岛（id 5）应可见")
+    try expectEqual(w5?.stages.count ?? 0, 14)
+    try expectEqual(curriculum.stage(id: 501)?.requires ?? [], [409])
+    // 数字介绍课：5/6 轮流单键热身（keyIntro 单元规律可断言）
+    let s501 = try curriculum.stage(id: 501) ?? { throw SpecError("关卡 501 缺失") }()
+    let units = curriculum.makeUnits(for: s501.lessons[0])
+    try expectEqual(units, ["5", "6", "5", "6", "5", "6", "5", "6"])
+    try expectEqual(curriculum.stage(id: 509)?.lessons.first?.game, "plain")
+}
 it("课时绑定的游戏 id 全部合法") {
-    let validGames: Set<String> = ["plain", "appleCatch", "whackMoles", "sword", "balloons"]
+    // 与 GameKit.GameKind 的 rawValue 全集保持一致（11 种）
+    let validGames: Set<String> = ["plain", "appleCatch", "whackMoles", "sword", "balloons",
+                                   "growGarden", "starMemory", "cometTrain",
+                                   "rocketHop", "meteorGuard", "starMaze"]
     var bound = 0
     for stage in curriculum.allStages {
         for lesson in stage.lessons {
@@ -781,8 +803,8 @@ it("词包合并：世界 + 词表 + 课时单元 + 首关解锁") {
     defer { try? FileManager.default.removeItem(at: dir) }
 
     let store = try CurriculumStore(vocabPacksDirectory: dir)
-    try expectEqual(store.visibleWorlds.count, 5)                // 内置主线 4 + 词包世界 1（非 hidden）
-    try expectEqual(store.vocabWorlds.count, 4)                  // 内置词书 4（含古诗词；书包 hidden，外部非 hidden）
+    try expectEqual(store.visibleWorlds.count, 8)                // 内置主线 7 + 词包世界 1（非 hidden）
+    try expectEqual(store.vocabWorlds.count, 25)                  // 内置词书 25（诗词小书群；书包 hidden；外部词包世界不计入）
     try expectEqual(store.wordSets["t1"], ["cat", "dog"])
     let stage = try store.stage(id: 901) ?? { throw SpecError("词包关卡缺失") }()
     try expect(store.world(of: 901)?.name == "词汇大陆")
@@ -797,8 +819,8 @@ it("损坏词包跳过，不影响启动") {
     defer { try? FileManager.default.removeItem(at: dir) }
 
     let store = try CurriculumStore(vocabPacksDirectory: dir)
-    try expectEqual(store.visibleWorlds.count, 4)
-    try expectEqual(store.visibleStages.count, 36)
+    try expectEqual(store.visibleWorlds.count, 7)
+    try expectEqual(store.visibleStages.count, 101)
 }
 it("id 冲突的词包整包跳过") {
     // 关卡 id 901 与前一文件撞车；目录内按文件名排序，a.json 先加载
@@ -829,7 +851,7 @@ it("不存在的词包目录不报错") {
     let dir = FileManager.default.temporaryDirectory
         .appendingPathComponent("no-such-vocabpack-\(UUID().uuidString)", isDirectory: true)
     let store = try CurriculumStore(vocabPacksDirectory: dir)
-    try expectEqual(store.visibleWorlds.count, 4)
+    try expectEqual(store.visibleWorlds.count, 7)
 }
 
 print("文本导入")
@@ -1088,6 +1110,110 @@ it("词频：层级查询与表外词（wordfreq top12k 资源）") {
     try expectEqual(wf.tier("yankees"), .common)
     try expect(wf.tier("paddle") == nil, "top12k 之外的词无层级")
     try expect(wf.zipf("词典里根本不会有的一长串") == nil)
+}
+
+print("书本付费边界（开放商业化）")
+it("免费书始终开放；付费书未购为试读") {
+    let catalog = BookCatalog.shared
+    try expectEqual(catalog.access(forWorld: 11, owned: []), .open)
+    try expectEqual(catalog.access(forWorld: 14, owned: []), .open)
+    try expectEqual(catalog.access(forWorld: 12, owned: []),
+                    .trial(freeStages: catalog.trialStages))
+}
+it("单本只解锁该书；Pass 解锁全部") {
+    let catalog = BookCatalog.shared
+    let cet4Only: Set<String> = ["pro.toai.keyboardplanet.book.cet4"]
+    try expectEqual(catalog.access(forWorld: 12, owned: cet4Only), .open)
+    try expectEqual(catalog.access(forWorld: 13, owned: cet4Only),
+                    .trial(freeStages: catalog.trialStages))
+    let pass: Set<String> = ["pro.toai.keyboardplanet.book.studypass"]
+    try expectEqual(catalog.access(forWorld: 12, owned: pass), .open)
+    try expectEqual(catalog.access(forWorld: 13, owned: pass), .open)
+}
+it("试读章节边界（trial 只放行前 N 章；免费书不受限）") {
+    let catalog = BookCatalog.shared
+    let t = catalog.trialStages
+    func stage(_ index: Int) -> StageData {
+        StageData(id: 9000 + index, index: index, x: 0, y: 0,
+                  title: "L\(index)", requires: [], lessons: [])
+    }
+    try expect(catalog.isStageAccessible(stage(1), worldId: 12, owned: []))
+    try expect(catalog.isStageAccessible(stage(t), worldId: 12, owned: []))
+    try expect(!catalog.isStageAccessible(stage(t + 1), worldId: 12, owned: []))
+    try expect(catalog.isStageAccessible(stage(99), worldId: 11, owned: []))
+}
+
+print("结算诗笺（VerseComposer）")
+it("各星级七字诗；满星分速度档；0 星温柔") {
+    for stars in 0...3 {
+        let card = VerseComposer.compose(stars: stars, cpm: 40, accuracy: 0.95)
+        try expectEqual(card.verse.count, 7, "星级 \(stars)")
+    }
+    try expectEqual(VerseComposer.compose(stars: 3, cpm: 75, accuracy: 0.95).verse,
+                    "键落如飞星满袖")
+    try expectEqual(VerseComposer.compose(stars: 3, cpm: 45, accuracy: 0.95).verse,
+                    "今夜键上星三斗")
+    try expectEqual(VerseComposer.compose(stars: 0, cpm: 20, accuracy: 0.7).verse,
+                    "星在云后缓缓来")
+}
+it("题跋含数据；满分附「无一字之失」；韵律三档") {
+    let normal = VerseComposer.compose(stars: 2, cpm: 42.4, accuracy: 0.962).colophon
+    try expect(normal.contains("42") && normal.contains("96"), normal)
+    try expect(!normal.contains("无一字之失"))
+    try expect(VerseComposer.compose(stars: 3, cpm: 50, accuracy: 1.0).colophon
+               .contains("无一字之失"))
+    try expectEqual(VerseComposer.rhythmPhrase(consistency: 85), "韵律如歌")
+    try expectEqual(VerseComposer.rhythmPhrase(consistency: 50), "快慢有致")
+}
+
+print("家长周报与年级达标线")
+it("两周分组与加权汇总") {
+    func rec(_ daysAgo: Int, cpm: Double, acc: Double) -> SessionRecord {
+        let ks = 200, c = Int(Double(ks) * acc)
+        return SessionRecord(date: Date().addingTimeInterval(-Double(daysAgo) * 86_400),
+                             mode: .stage, stageId: 101, stageTitle: nil,
+                             duration: 120, keystrokes: ks, correct: c, wrong: ks - c,
+                             accuracy: acc, cpm: cpm, wpm: cpm / 5, stars: 2,
+                             keyMistypes: [:], fingerErrorCounts: [:], fingerHitCounts: [:],
+                             confusionPairs: [:], bigramHistogram: [:], consistency: 70,
+                             wordMistakes: [:])
+    }
+    let (this, last) = WeeklyReport.summarize(history: [
+        rec(1, cpm: 30, acc: 0.95), rec(3, cpm: 50, acc: 0.99), rec(10, cpm: 30, acc: 0.90),
+    ])
+    try expectEqual(this.sessions, 2)
+    try expectEqual(this.activeDays, 2)
+    try expectNear(this.avgCPM, 40, 0.5)
+    try expectEqual(last?.sessions, 1)
+}
+it("年级达标线口径") {
+    try expect(GradeBenchmark.wpmTarget(grade: 1) == nil)
+    try expectEqual(GradeBenchmark.wpmTarget(grade: 3), 20)
+    try expectEqual(GradeBenchmark.wpmTarget(grade: 5), 25)
+    try expectEqual(GradeBenchmark.wpmTarget(grade: 10), 40)
+    try expect(GradeBenchmark.assess(wpm: 26, grade: 5)?.met == true)
+    try expect(GradeBenchmark.assess(wpm: 22, grade: 5)?.met == false)
+}
+
+print("我的句子（L0 模板引擎）")
+it("空档案 nil；生成句含目标词且大小写规范（句首与独立 i 大写）") {
+    try expect(PersonalSentenceEngine.sentence(for: "apple", interest: nil, meaning: "苹果") == nil)
+    try expect(PersonalSentenceEngine.sentence(for: "apple", interest: InterestProfile(),
+                                               meaning: "苹果") == nil)
+    let profile = InterestProfile(name: "Lily", pet: "a cat", hobby: "soccer", favorite: "cool")
+    let r = PersonalSentenceEngine.sentence(for: "Apple", interest: profile, meaning: "苹果")
+    try expect(r != nil)
+    try expect(r!.en.contains("apple"))
+    try expect(!r!.en.contains(" i "), r!.en)
+    try expect(String(r!.en.prefix(1)) == String(r!.en.prefix(1)).uppercased(), r!.en)
+    try expect(r!.zh.contains("苹果"))
+}
+it("同一词恒定同一句；只有名字也可生成") {
+    let profile = InterestProfile(name: "kai", pet: "", hobby: "", favorite: "")
+    let a = PersonalSentenceEngine.sentence(for: "rain", interest: profile, meaning: "雨")
+    let b = PersonalSentenceEngine.sentence(for: "rain", interest: profile, meaning: "雨")
+    try expect(a?.en == b?.en)
+    try expect(a!.en.lowercased().contains("kai"))
 }
 
 // MARK: - 汇总

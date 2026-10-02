@@ -160,6 +160,11 @@ public final class TypingEngine {
     public private(set) var charTimings: [Double] = []
     /// 上一次正确击键的时间偏移（用于计算间隔）
     private var lastCorrectOffset: TimeInterval?
+    /// 最近一次被接受击键的对错。收尾键（最后一词的最后一字符）随
+    /// `.sessionCompleted` 返回、不经过 `.correct`/`.unitCompleted`——
+    /// 游戏场景靠它把收尾键照常入账（键分/连击），否则每局最后一键
+    /// 与最后一词永远丢失、两套连击口径逐词漂移
+    public private(set) var lastKeyWasCorrect: Bool?
 
     public private(set) var result: SessionResult?
 
@@ -264,33 +269,40 @@ public final class TypingEngine {
         if startDate == nil { startDate = now }
         let offset = now.timeIntervalSince(startDate!)
         // 按住不放的自动重复：同字符且间隔近到不可能是两次按压 → 忽略，
-        // 不计 keystrokes、不推进、不入统计（否则孩子手压住键会瞬间刷爆误击）
+        // 不计 keystrokes、不推进、不入统计（否则孩子手压住键会瞬间刷爆误击）。
+        // 这里的间隔保持墙钟口径：跨暂停的同键重按（间隔含暂停）不该被判成 repeat
         if char == lastInputChar, let last = lastInputOffset,
            offset - last < Self.keyRepeatThreshold {
             return nil
         }
         lastInputChar = char
         lastInputOffset = offset
+        // 统计一律用净偏移（扣除暂停），与 elapsed/advanceUnit 同口径——
+        // 混用墙钟偏移会让恢复后的键越过 CPM 曲线的桶界（全部挤进最后一桶，
+        // 稳定性失真）、滚动窗口算入暂停前的旧键、首词节奏被 max(0,…)
+        // 钳成 0。pause() 只在首键后生效，净偏移恒非负
+        let netOffset = max(0, offset - totalPaused)
         keystrokes += 1
         let unitChars = Array(units[unitIndex])
 
         if char == expected {
             correctCount += 1
+            lastKeyWasCorrect = true
             wrongStreak = 0
             correctByChar[char, default: 0] += 1
-            correctOffsets.append(offset)
+            correctOffsets.append(netOffset)
             // 首个正确键即词距计时基线（避免"开始前的犹豫"算进第一个词）
-            if unitBoundaryOffset == nil { unitBoundaryOffset = offset }
+            if unitBoundaryOffset == nil { unitBoundaryOffset = netOffset }
             // 记录与上一次正确击键的时间间隔
             let intervalMs: Double?
             if let last = lastCorrectOffset {
-                let dt = (offset - last) * 1000
-                charTimings.append(offset - last)
+                let dt = (netOffset - last) * 1000
+                charTimings.append(netOffset - last)
                 intervalMs = dt
             } else {
                 intervalMs = nil
             }
-            lastCorrectOffset = offset
+            lastCorrectOffset = netOffset
             recordBigram(unitChars: unitChars, position: charIndex,
                          timedMs: charIndex > 0 ? intervalMs : nil, miss: false)
             typedChars.append(TypedChar(char: char, correct: true))
@@ -302,6 +314,7 @@ public final class TypingEngine {
             return .correct
         } else {
             wrongCount += 1
+            lastKeyWasCorrect = false
             wrongStreak += 1
             mistypes[expected, default: 0] += 1
             mistypedPairs["\(expected)→\(char)", default: 0] += 1

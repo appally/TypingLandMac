@@ -30,6 +30,22 @@ public struct StardustLedger: Equatable, Hashable, Codable {
 
     public init() {}
 
+    /// 跨设备合并（数据导入 merge 模式）：余额与累计取 max（重复导入同一份
+    /// 导出保持幂等，不虚增），入账流水按时间并集（各取最新，封顶 maxEntries）
+    public func merging(_ other: StardustLedger) -> StardustLedger {
+        var merged = self
+        merged.balance = max(balance, other.balance)
+        merged.lifetime = max(lifetime, other.lifetime)
+        let union = (entries + other.entries)
+            .sorted { $0.date > $1.date }
+        if union.count > Self.maxEntries {
+            merged.entries = Array(union.prefix(Self.maxEntries))
+        } else {
+            merged.entries = union
+        }
+        return merged
+    }
+
     /// 入账。amount ≤ 0 直接忽略——账本没有支出方向。
     public mutating func earn(_ amount: Int, dailyWish: Bool = false, date: Date = Date()) {
         guard amount > 0 else { return }

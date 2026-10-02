@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - 学习目标
 
-/// 档案的学习目标：决定启动落点 Tab 与家长报告是否需要家长门，
-/// 不做功能隔离——所有模块对所有档案可达（导航层重构，见 docs/ia-restructure-plan.md）。
+/// 档案的学习目标：决定启动落点 Tab，不做功能隔离——所有模块对所有档案可达
+/// （导航层重构，见 docs/ia-restructure-plan.md）。
 public enum LearningGoal: String, Codable, Hashable, CaseIterable, Sendable {
     case typing   // 学打字（儿童主线，默认）
     case vocab    // 背单词（词书馆应试）
@@ -14,6 +14,24 @@ public enum LearningGoal: String, Codable, Hashable, CaseIterable, Sendable {
         case .typing: return "学打字"
         case .vocab: return "背单词"
         case .speed: return "提速"
+        }
+    }
+}
+
+// MARK: - 档案受众
+
+/// 档案受众：儿童 / 成人。与学习目标解耦——LearningGoal 只回答"想学什么"，
+/// 受众回答"这是谁的档案"，是儿童保护行为（分享成绩卡先过家长门等）的唯一判定依据。
+/// 旧存档缺省时按 learningGoal 推导（.typing → 儿童，其余 → 成人），与迁移前
+/// "goal == .typing 过家长门"的行为逐字一致。
+public enum Audience: String, Codable, Hashable, CaseIterable, Sendable {
+    case child
+    case adult
+
+    public var displayName: String {
+        switch self {
+        case .child: return "孩子"
+        case .adult: return "大人"
         }
     }
 }
@@ -34,15 +52,31 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
     public var dailyStreak: Int              // 当前连续天数
     public var lastPracticeDate: Date?       // 上次练习日期
     public var learningGoal: LearningGoal    // 学习目标（旧存档缺省为 .typing）
+    /// 档案受众（儿童保护判定依据；旧存档缺省按学习目标推导，见 Audience 注释）
+    public var audience: Audience
     public var stardust: StardustLedger      // 星尘账本（旧存档缺省为空账本）
     /// 词级 FSRS-6 记忆状态（打字单元 → 调度状态；旧存档缺省为空表）。
     /// 键 = 打字单元（英文单词或诗词拼音串，与生词本同一口径）
     public var vocabFSRS: [String: FSRSState]
+    /// 年级（1-12；家长周报的达标线锚点。nil = 未设置不显示达标线）
+    public var grade: Int?
+    /// 兴趣档案（v1.3「我的句子」的原料：名字/宠物/爱好/喜欢的事物，纯本地）
+    public var interests: InterestProfile?
+    /// 星乐场账本：高分（GameKind rawValue → 局分）。游戏进度原本存 UserDefaults，
+    /// 导出/导入带不走、删档案清不掉——现在随档案走；读侧兜底旧键迁移（见 GameScoreboard）
+    public var gameRecords: [String: Int]
+    /// 星乐场累计技能点（SP = min(50, 1.5×ceil(局分/K))，破纪录 +3；见 GameScoreKit）
+    public var gameSP: Int
+    /// 星乐场完成局数
+    public var gameSessions: Int
+    /// 星乐场破纪录次数
+    public var gameRecordBreaks: Int
 
     /// 练习历史上限
     public static let maxHistory = 500
 
-    public init(name: String, learningGoal: LearningGoal = .typing) {
+    public init(name: String, learningGoal: LearningGoal = .typing,
+                audience: Audience = .child, grade: Int? = nil) {
         id = UUID()
         self.name = name
         createdAt = Date()
@@ -56,8 +90,15 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
         dailyStreak = 0
         lastPracticeDate = nil
         self.learningGoal = learningGoal
+        self.audience = audience
         stardust = StardustLedger()
         vocabFSRS = [:]
+        self.grade = grade
+        interests = nil
+        gameRecords = [:]
+        gameSP = 0
+        gameSessions = 0
+        gameRecordBreaks = 0
     }
 
     /// 向后兼容：旧存档缺少新字段时使用默认值
@@ -76,8 +117,16 @@ public struct PlayerProfile: Codable, Identifiable, Hashable {
         dailyStreak = try c.decodeIfPresent(Int.self, forKey: .dailyStreak) ?? 0
         lastPracticeDate = try c.decodeIfPresent(Date.self, forKey: .lastPracticeDate)
         learningGoal = try c.decodeIfPresent(LearningGoal.self, forKey: .learningGoal) ?? .typing
+        audience = try c.decodeIfPresent(Audience.self, forKey: .audience)
+            ?? (learningGoal == .typing ? .child : .adult)
         stardust = try c.decodeIfPresent(StardustLedger.self, forKey: .stardust) ?? StardustLedger()
         vocabFSRS = try c.decodeIfPresent([String: FSRSState].self, forKey: .vocabFSRS) ?? [:]
+        grade = try c.decodeIfPresent(Int.self, forKey: .grade)
+        interests = try c.decodeIfPresent(InterestProfile.self, forKey: .interests)
+        gameRecords = try c.decodeIfPresent([String: Int].self, forKey: .gameRecords) ?? [:]
+        gameSP = try c.decodeIfPresent(Int.self, forKey: .gameSP) ?? 0
+        gameSessions = try c.decodeIfPresent(Int.self, forKey: .gameSessions) ?? 0
+        gameRecordBreaks = try c.decodeIfPresent(Int.self, forKey: .gameRecordBreaks) ?? 0
     }
 
     public var accuracy: Double {
@@ -106,10 +155,13 @@ public struct SessionOutcome: Equatable {
     public let oldLevel: Int
     public let newLevel: Int
     public let stardustEarned: Int           // 本局星尘入账（0 = 不展示）
+    /// 本局触发小星进化时，进化前的阶段（nil = 未进化）。结算层据此播 2 秒仪式
+    public let evolvedFrom: MascotStage?
 
     public init(stars: Int, previousBest: Int, improved: Bool,
                 newBadges: [Badge], oldLevel: Int, newLevel: Int,
-                stardustEarned: Int) {
+                stardustEarned: Int,
+                evolvedFrom: MascotStage? = nil) {
         self.stars = stars
         self.previousBest = previousBest
         self.improved = improved
@@ -117,6 +169,7 @@ public struct SessionOutcome: Equatable {
         self.oldLevel = oldLevel
         self.newLevel = newLevel
         self.stardustEarned = stardustEarned
+        self.evolvedFrom = evolvedFrom
     }
 }
 
@@ -153,11 +206,12 @@ public extension PlayerProfile {
         badges.append(contentsOf: earned.map(\.id))
 
         // 生成练习记录（指键统计由调用方在外部补充）。
-        // 记录里存本局实际星级（不是合并后的历史最佳）：练习历史/CSV 反映"当时打了几星"
+        // 记录里存本局实际星级（不是合并后的历史最佳）：练习历史/CSV 反映"当时打了几星"；
+        // 关卡标题现在就回填（课程库在参数里），CSV 的「关卡」列不再恒为空
         let record = SessionRecord(
             mode: mode,
             stageId: stageId,
-            stageTitle: nil,
+            stageTitle: stageId.flatMap { curriculum?.stage(id: $0)?.title },
             duration: result.duration,
             keystrokes: result.keystrokes,
             correct: result.correct,
@@ -175,17 +229,22 @@ public extension PlayerProfile {
         // 更新每日连续天数
         updateDailyStreak()
 
-        // 星尘入账：正确键 × 准确率，纯挣取（红线见 StardustLedger）
+        // 星尘入账：正确键 × 准确率，纯挣取（红线见 StardustLedger）。
+        // 入账前后各判一次进化阶段：跨阈值 = 本局触发了小星进化（结算层播仪式）
+        let beforeStage = MascotStage.stage(lifetime: stardust.lifetime)
         let stardustEarned = StardustLedger.award(correct: result.correct,
                                                   keystrokes: result.keystrokes)
         if stardustEarned > 0 {
             stardust.earn(stardustEarned)
         }
+        let afterStage = MascotStage.stage(lifetime: stardust.lifetime)
+        let evolvedFrom = afterStage.rawValue > beforeStage.rawValue ? beforeStage : nil
 
         return SessionOutcome(stars: stars, previousBest: previousBest,
                               improved: result.stars > previousBest,
                               newBadges: earned, oldLevel: oldLevel, newLevel: newLevel,
-                              stardustEarned: stardustEarned)
+                              stardustEarned: stardustEarned,
+                              evolvedFrom: evolvedFrom)
     }
 
     /// 更新每日连续天数
@@ -394,8 +453,10 @@ public struct ProgressStore {
     // MARK: 档案操作
 
     @discardableResult
-    public mutating func addProfile(name: String, learningGoal: LearningGoal = .typing) -> PlayerProfile {
-        let profile = PlayerProfile(name: name, learningGoal: learningGoal)
+    public mutating func addProfile(name: String, learningGoal: LearningGoal = .typing,
+                                    audience: Audience = .child, grade: Int? = nil) -> PlayerProfile {
+        let profile = PlayerProfile(name: name, learningGoal: learningGoal,
+                                    audience: audience, grade: grade)
         profiles.append(profile)
         return profile
     }
@@ -439,7 +500,9 @@ public struct ProgressStore {
             if merge {
                 for profile in imported.profiles {
                     if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
-                        // 合并：取 sessionHistory 并集、星级取 max、徽章取并集
+                        // 合并：星级/高分取 max、徽章/流水取并集；星尘账本、生词
+                        // FSRS、星乐场账本必须入账——家庭两台 Mac 各练一半，
+                        // 丢掉这些等于孩子的一半努力蒸发
                         var existing = profiles[idx]
                         existing.stageStars = existing.stageStars.merging(profile.stageStars) { max($0, $1) }
                         existing.badges = Array(Set(existing.badges).union(profile.badges))
@@ -454,6 +517,31 @@ public struct ProgressStore {
                         existing.totalWrong = max(existing.totalWrong, profile.totalWrong)
                         existing.totalSeconds = max(existing.totalSeconds, profile.totalSeconds)
                         existing.dailyStreak = max(existing.dailyStreak, profile.dailyStreak)
+                        existing.lastPracticeDate = [existing.lastPracticeDate, profile.lastPracticeDate]
+                            .compactMap { $0 }.max()
+                        existing.stardust = existing.stardust.merging(profile.stardust)
+                        // 生词记忆：同一词取最近复习过的状态（更新的证据更接近真实水平）
+                        for (word, state) in profile.vocabFSRS {
+                            switch existing.vocabFSRS[word] {
+                            case let current?:
+                                if (state.lastReview ?? .distantPast) > (current.lastReview ?? .distantPast) {
+                                    existing.vocabFSRS[word] = state
+                                }
+                            case nil:
+                                existing.vocabFSRS[word] = state
+                            }
+                        }
+                        // 星乐场：高分逐项取 max，累计量取 max（与总量字段同策略，
+                        // 重复导入同一份导出保持幂等）
+                        for (kind, record) in profile.gameRecords {
+                            existing.gameRecords[kind] = max(existing.gameRecords[kind] ?? 0, record)
+                        }
+                        existing.gameSP = max(existing.gameSP, profile.gameSP)
+                        existing.gameSessions = max(existing.gameSessions, profile.gameSessions)
+                        existing.gameRecordBreaks = max(existing.gameRecordBreaks, profile.gameRecordBreaks)
+                        // 年级/兴趣等可空档案信息：本地缺才采纳导入值（本地优先）
+                        if existing.grade == nil { existing.grade = profile.grade }
+                        if existing.interests == nil { existing.interests = profile.interests }
                         profiles[idx] = existing
                     } else {
                         profiles.append(profile)
@@ -517,21 +605,32 @@ public enum BadgeEngine {
     public static let catalog: [Badge] = [
         Badge(id: "first-star", name: "初露锋芒", detail: "首次获得关卡星级", icon: "star.leadinghalf.filled"),
         Badge(id: "three-stars", name: "三星闪耀", detail: "首次获得三星评价", icon: "star.fill"),
-        Badge(id: "flawless", name: "零误击", detail: "一局没有任何打错", icon: "sparkles"),
-        Badge(id: "speed-40", name: "小有速度", detail: "单局 CPM 达到 40", icon: "hare"),
-        Badge(id: "speed-70", name: "顺风疾驰", detail: "单局 CPM 达到 70", icon: "bolt"),
-        Badge(id: "speed-100", name: "闪电手", detail: "单局 CPM 达到 100", icon: "bolt.fill"),
+        Badge(id: "platinum-star", name: "白金星！", detail: "首次获得白金星（五星）", icon: "sparkles"),
+        Badge(id: "flawless", name: "零误击", detail: "一局没有任何打错", icon: "bolt.badge.checkmark"),
+        Badge(id: "speed-40", name: "小有速度", detail: "单局速度达到 40 字/分", icon: "hare"),
+        Badge(id: "speed-70", name: "顺风疾驰", detail: "单局速度达到 70 字/分", icon: "bolt"),
+        Badge(id: "speed-100", name: "闪电手", detail: "单局速度达到 100 字/分", icon: "bolt.fill"),
         Badge(id: "stages-10", name: "关卡猎人", detail: "累计通关 10 个关卡", icon: "flag.2.crossed"),
         Badge(id: "correct-100", name: "百键里程碑", detail: "累计正确 100 键", icon: "medal.star.fill"),
         Badge(id: "correct-1000", name: "千键俱乐部", detail: "累计正确 1000 键", icon: "gauge.with.needle"),
         Badge(id: "correct-5000", name: "五千行者", detail: "累计正确 5000 键", icon: "mountain.2"),
-        Badge(id: "level-10", name: "十级 typing 手", detail: "玩家等级达到 10", icon: "arrow.up.circle"),
+        Badge(id: "level-10", name: "十级打字手", detail: "玩家等级达到 10", icon: "arrow.up.circle"),
         Badge(id: "level-25", name: "二十五级达人", detail: "玩家等级达到 25", icon: "arrow.up.square"),
         Badge(id: "world-1-clear", name: "草原毕业", detail: "通关起步草原", icon: "leaf"),
         Badge(id: "world-2-clear", name: "山丘毕业", detail: "通关上排山丘", icon: "sun.max"),
         Badge(id: "world-3-clear", name: "海岸毕业", detail: "通关下排海岸", icon: "water.waves"),
         Badge(id: "world-4-clear", name: "城市毕业", detail: "通关词语之城", icon: "building.2"),
+        Badge(id: "world-5-clear", name: "群岛毕业", detail: "通关数字群岛", icon: "number.square"),
+        Badge(id: "world-6-clear", name: "海湾毕业", detail: "通关标点海湾", icon: "text.quote"),
+        Badge(id: "world-7-clear", name: "大陆毕业", detail: "通关拼音大陆", icon: "character.phonetic"),
         Badge(id: "all-three-stars", name: "满星大师", detail: "所有关卡三星", icon: "crown"),
+        Badge(id: "all-platinum", name: "白金传奇", detail: "所有主线关卡白金星", icon: "seal.fill"),
+        Badge(id: "arcade-first", name: "乐场首秀", detail: "完成第一局星乐场小游戏", icon: "gamecontroller"),
+        Badge(id: "arcade-record-5", name: "纪录猎手", detail: "星乐场累计破纪录 5 次", icon: "trophy.fill"),
+        Badge(id: "arcade-sp-200", name: "星光技能点", detail: "星乐场累计技能点达到 200", icon: "wand.and.stars"),
+        Badge(id: "library-first-page", name: "开卷有益", detail: "完成文库馆第一页", icon: "book"),
+        Badge(id: "library-50-pages", name: "手不释卷", detail: "文库馆累计完成 50 页", icon: "bookmark.fill"),
+        Badge(id: "library-book-clear", name: "卷终有光", detail: "读完文库馆的一整本书", icon: "text.book.closed.fill"),
     ]
 
     public struct Context {
@@ -560,6 +659,7 @@ public enum BadgeEngine {
         switch id {
         case "first-star":  return stars.values.contains { $0 >= 1 }
         case "three-stars": return stars.values.contains { $0 >= 3 }
+        case "platinum-star": return stars.values.contains { $0 >= 5 }
         case "flawless":    return s.map { $0.wrong == 0 && $0.correct >= 10 } ?? false
         case "speed-40":    return s.map { $0.cpm >= 40 } ?? false
         case "speed-70":    return s.map { $0.cpm >= 70 } ?? false
@@ -574,10 +674,35 @@ public enum BadgeEngine {
         case "world-2-clear": return worldCleared(2, stars, c)
         case "world-3-clear": return worldCleared(3, stars, c)
         case "world-4-clear": return worldCleared(4, stars, c)
+        case "world-5-clear": return worldCleared(5, stars, c)
+        case "world-6-clear": return worldCleared(6, stars, c)
+        case "world-7-clear": return worldCleared(7, stars, c)
+        case "all-platinum":
+            // 白金传奇：主线全白金星（与满星大师同源的空课程防御）
+            guard let cur = c.curriculum, !stars.isEmpty, !cur.visibleStages.isEmpty else { return false }
+            return cur.visibleStages.allSatisfy { (stars[$0.id] ?? 0) >= 5 }
         case "all-three-stars":
-            // 只看可见世界（世界地图儿童主线）；隐藏的词书馆世界不参与全三星判定
-            guard let cur = c.curriculum, !stars.isEmpty else { return false }
+            // 只看可见世界（世界地图儿童主线）；隐藏的词书馆世界不参与全三星判定。
+            // visibleStages 为空 = 课程加载失败的空课程兜底，此时 allSatisfy 恒真，
+            // 任何一颗星都会误发皇冠——必须显式排除
+            guard let cur = c.curriculum, !stars.isEmpty, !cur.visibleStages.isEmpty else { return false }
             return cur.visibleStages.allSatisfy { (stars[$0.id] ?? 0) >= 3 }
+        case "arcade-first":     return c.profile.gameSessions >= 1
+        case "arcade-record-5":  return c.profile.gameRecordBreaks >= 5
+        case "arcade-sp-200":    return c.profile.gameSP >= 200
+        case "library-first-page":
+            return c.curriculum?.libraryWorlds.contains { world in
+                world.stages.contains { (stars[$0.id] ?? 0) >= 1 }
+            } ?? false
+        case "library-50-pages":
+            let done = c.curriculum?.libraryWorlds.reduce(0) { count, world in
+                count + world.stages.filter { (stars[$0.id] ?? 0) >= 1 }.count
+            } ?? 0
+            return done >= 50
+        case "library-book-clear":
+            return c.curriculum?.libraryWorlds.contains { world in
+                !world.stages.isEmpty && world.stages.allSatisfy { (stars[$0.id] ?? 0) >= 1 }
+            } ?? false
         default: return false
         }
     }

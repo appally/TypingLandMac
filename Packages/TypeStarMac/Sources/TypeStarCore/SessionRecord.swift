@@ -6,9 +6,11 @@ import Foundation
 public enum PracticeMode: String, Codable, Hashable, Sendable {
     case stage           // 世界制课程
     case freePractice    // 自由练习
-    case adaptive        // 自适应（预留）
-    case benchmark       // 基准测试（预留）
+    case adaptive        // 弱点特训（AdaptivePlanner 挑最弱键）
+    case benchmark       // 基准测试（限时测速）
     case vocab           // 词书馆练习（挂 stageId 记星级，成长页按词书维度统计）
+    case library         // 文库馆整本书练习（按页记星；句子不进英语生词本）
+    case arcade          // 星乐场小游戏局（成长页能力速览默认排除：短局冲刺不代表稳定水平）
 }
 
 // MARK: - 双字直方图
