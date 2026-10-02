@@ -1,14 +1,14 @@
 {
  "format": 1,
  "name": "四级高频词汇",
- "source": "打字星球内置原创词书",
+ "source": "键盘星球内置原创词书",
  "note": "本仓库原创内容（词表/释义/音标/例句），随应用分发。List 顺序按 Zipf 词频降序（wordfreq 数据，CC BY-SA 4.0，github.com/rspeer/wordfreq）；高频占比参照 NGSL/wordfreq 频率带统计。",
  "generatedAt": "2026-09-25",
  "worlds": [
   {
    "id": 12,
    "name": "四级高频词汇",
-   "subtitle": "打字星球精选 · 717 词 · 15 List · 按词频分级",
+   "subtitle": "键盘星球精选 · 717 词 · 15 组 · 按词频分级",
    "colorHex": "#66BB6A",
    "hidden": true,
    "category": "cet4",
@@ -24,7 +24,7 @@
      "index": 1,
      "x": 0.1,
      "y": 0.5,
-     "title": "List 1",
+     "title": "第 1 组",
      "requires": [],
      "lessons": [
       {
@@ -78,7 +78,7 @@
      "index": 2,
      "x": 0.30000000000000004,
      "y": 0.5,
-     "title": "List 2",
+     "title": "第 2 组",
      "requires": [
       12001
      ],
@@ -134,7 +134,7 @@
      "index": 3,
      "x": 0.5,
      "y": 0.5,
-     "title": "List 3",
+     "title": "第 3 组",
      "requires": [
       12002
      ],
@@ -190,7 +190,7 @@
      "index": 4,
      "x": 0.7000000000000001,
      "y": 0.5,
-     "title": "List 4",
+     "title": "第 4 组",
      "requires": [
       12003
      ],
@@ -246,7 +246,7 @@
      "index": 5,
      "x": 0.9,
      "y": 0.5,
-     "title": "List 5",
+     "title": "第 5 组",
      "requires": [
       12004
      ],
@@ -302,7 +302,7 @@
      "index": 6,
      "x": 0.1,
      "y": 0.5,
-     "title": "List 6",
+     "title": "第 6 组",
      "requires": [
       12005
      ],
@@ -358,7 +358,7 @@
      "index": 7,
      "x": 0.30000000000000004,
      "y": 0.5,
-     "title": "List 7",
+     "title": "第 7 组",
      "requires": [
       12006
      ],
@@ -414,7 +414,7 @@
      "index": 8,
      "x": 0.5,
      "y": 0.5,
-     "title": "List 8",
+     "title": "第 8 组",
      "requires": [
       12007
      ],
@@ -470,7 +470,7 @@
      "index": 9,
      "x": 0.7000000000000001,
      "y": 0.5,
-     "title": "List 9",
+     "title": "第 9 组",
      "requires": [
       12008
      ],
@@ -526,7 +526,7 @@
      "index": 10,
      "x": 0.9,
      "y": 0.5,
-     "title": "List 10",
+     "title": "第 10 组",
      "requires": [
       12009
      ],
@@ -582,7 +582,7 @@
      "index": 11,
      "x": 0.1,
      "y": 0.5,
-     "title": "List 11",
+     "title": "第 11 组",
      "requires": [
       12010
      ],
@@ -638,7 +638,7 @@
      "index": 12,
      "x": 0.30000000000000004,
      "y": 0.5,
-     "title": "List 12",
+     "title": "第 12 组",
      "requires": [
       12011
      ],
@@ -694,7 +694,7 @@
      "index": 13,
      "x": 0.5,
      "y": 0.5,
-     "title": "List 13",
+     "title": "第 13 组",
      "requires": [
       12012
      ],
@@ -750,7 +750,7 @@
      "index": 14,
      "x": 0.7000000000000001,
      "y": 0.5,
-     "title": "List 14",
+     "title": "第 14 组",
      "requires": [
       12013
      ],
@@ -806,7 +806,7 @@
      "index": 15,
      "x": 0.9,
      "y": 0.5,
-     "title": "List 15",
+     "title": "第 15 组",
      "requires": [
       12014
      ],
