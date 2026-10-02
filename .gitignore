@@ -6,3 +6,8 @@ build/
 .wrangler/
 .zcode/
 __pycache__/
+
+# TypingClub 版权手型素材（仅限本地开发）：包内副本与本地存档禁止入库；
+# 分发红线由 Scripts/build-app.sh 组装 .app 时剔除拷贝保证（docs/handguide-assets.md）
+Packages/TypeStarMac/Sources/TypeStar/Resources/HandGuide/
+Packages/TypeStarMac/LocalAssets/HandGuide/

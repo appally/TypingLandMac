@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 make-native-pack.py — 把内置原创词书数据（native_vocab_*.py）切成
-打字星球「词书馆」词汇包 JSON，写入 Packages/TypeStarMac/Sources/TypeStarCore/BuiltinPacks/，
+键盘星球「词书馆」词汇包 JSON，写入 Packages/TypeStarMac/Sources/TypeStarCore/BuiltinPacks/，
 作为 SPM 资源随应用分发，让首次启动（含审核环境）的书架就是满的。
 
 三本内置书均为本仓库原创内容：词表取自公开通用高频词表（纯单词列表），
@@ -157,7 +157,7 @@ def build_pack(meta: dict, words: list[tuple]) -> dict:
     world = {
         "id": world_id,
         "name": meta["name"],
-        "subtitle": f"打字星球精选 · {len(words)} 词 · {len(lists)} List · 按词频分级",
+        "subtitle": f"键盘星球精选 · {len(words)} 词 · {len(lists)} List · 按词频分级",
         "colorHex": meta["color_hex"],
         "hidden": True,
         "category": meta["category"],
@@ -167,7 +167,7 @@ def build_pack(meta: dict, words: list[tuple]) -> dict:
     return {
         "format": 1,
         "name": meta["name"],
-        "source": "打字星球内置原创词书",
+        "source": "键盘星球内置原创词书",
         "note": "本仓库原创内容（词表/释义/音标/例句），随应用分发。"
                 "List 顺序按 Zipf 词频降序（wordfreq 数据，CC BY-SA 4.0，"
                 "github.com/rspeer/wordfreq）；高频占比参照 NGSL/wordfreq 频率带统计。",

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""四级高频词汇 — 打字星球内置原创词书数据。
+"""四级高频词汇 — 键盘星球内置原创词书数据。
 词表、释义、音标、例句均为本仓库原创内容（非第三方词书数据），随应用分发。
 由 Scripts/make-native-pack.py 消费，生成 Packages/TypeStarMac/Sources/TypeStarCore/BuiltinPacks/builtin_cet4core.json。
 词条格式：(word, 美式IPA, 释义, 例句(纯ASCII), 例句中文)"""
@@ -9,7 +9,7 @@ META = {
     "file": "builtin_cet4core.json",
     "world_id": 12,
     "name": "四级高频词汇",
-    "subtitle": "打字星球精选 · 717 词 · 15 List",
+    "subtitle": "键盘星球精选 · 717 词 · 15 List",
     "category": "cet4",
     "color_hex": "#66BB6A",
     "goal_defaults": {"accuracy": 0.90, "cpm1": 8, "cpm2": 18, "cpmMax": 35},

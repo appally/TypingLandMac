@@ -1,8 +1,19 @@
-# 打字星球 TypeStar for macOS — 分发指南
+# 键盘星球 KeyboardPlanet for macOS — 分发指南
 
 「边打字边背单词」的双引擎学习工具：儿童指法闯关主线 + 词书馆（看词打字 /
 看义拼词 / 离线听写 / 真题例句）+ 掌握度模型与弱点特训，全离线、无账号、无追踪。
 技术栈：SwiftUI + SpriteKit，macOS 14+。
+
+> **2026-10 品牌升级：打字星球 → 键盘星球（KeyboardPlanet）**。动因：在架应用
+> 「TypeFun打字星球」同名同品类、Amazon Appstore 亦有同名 TypeStar 打字游戏，
+> 在 4.3(a) 拒审史下构成持续冲突风险；「键盘星球」经中国区 iOS/Mac 双商店与
+> 海外三区抽查确认无同名在架应用（决策与查重记录见 docs/brand-upgrade-plan.md）。
+> 对外展示层全面换名：窗口标题 / 关于页 / 分享卡 / 内置词书描述 / 官网 / 商店文案
+> / OG 图与商店截图（已全量重生成）；Bundle ID 同步换为 `pro.toai.keyboardplanet`
+> （v1.0.0 未上架、内购与 Game Center 无存量，换名零成本窗口），内购产品 id
+> 一并换入新命名空间。**代码内部标识保留 TypeStar 代号不改动**：SwiftPM target、
+> `TypeStar.*` UserDefaults 前缀、存档目录 `TypeStarMac`、`TYPESTAR_*` 环境变量、
+> 可执行文件名——用户不可见，避免扰动历史迁移链路。
 
 > **2026-09 彻底去旧品牌化（App Store 4.3(a) 整改）**：应用标识与用户数据标识
 > 全面启用新名——Bundle ID `pro.toai.typingstar`（换新 ASC 记录，旧记录删除）、
@@ -14,7 +25,7 @@
 > 共 2000+ 词，释义/音标/例句均为原创）与古诗词书（`Scripts/make-poem-pack.py` →
 > `builtin_poems.json`，47 首公有领域名篇，打拼音上汉字）让首启书架即为满的，
 > 审核环境开箱可玩。
-> 注意：`Scripts/capture-game.sh` 靠窗口标题判断推入状态，主界面标题为「打字星球」。
+> 注意：`Scripts/capture-game.sh` 靠窗口标题判断推入状态，主界面标题为「键盘星球」。
 
 ## 快速开始（开发）
 
@@ -47,18 +58,23 @@ bash Scripts/build-app.sh       # 回仓库根执行：组装 build/TypeStar.app
   用于验证外部词汇包）；课程加载摘要走 stderr（nohup 重定向下 print 会丢日志）。
   （应用截自己的窗口不需要屏幕录制权限），用于无人工介入的渲染验证。
 
-## 信息架构（2026-09 重构，详见 docs/ia-restructure-plan.md）
+## 信息架构（2026-09 v5 收敛，详见 docs/ia-restructure-plan.md）
 
-顶栏四个 Tab 按用户意图命名（稳定 id：`map/training/books/stats`，旧中文 rawValue
-启动时自动迁移）；档案带学习目标（学打字/背单词/提速，新建时选、设置里可改），
-只决定启动落点与报告页家长门，功能不隔离：
+顶栏三个 Tab 按用户意图命名（稳定 id：`map/books/stats`，旧 rawValue 含已并入的
+`training`/旧中文名，启动时自动迁移）；档案带学习目标（学打字/背单词/提速，新建时选、
+设置里可改）只决定启动落点，功能不隔离；受众（孩子/大人）是儿童保护行为
+（分享成绩卡家长门）的判定依据，与学习目标解耦：
 
-- **课程**（世界地图）：儿童主线 4 世界 36 关 + 词汇大陆（课文同步），单线路径
-- **指法训练**：三张意图卡片，零配置直进——键位练习（综合键位 · 标准练习）、
-  弱点特训（掌握度模型，练几次解锁）、基准测试（1 分钟限时）；点卡片即进练习场
-- **背单词**：词书馆书架（分类筛选）+ 顶部生词本复习卡（Tab 角标提示待复习词数）
-- **成长**：激励面（等级/统计/世界进度/徽章）；「家长报告」入口 → 学打字档案过
-  家长门进报告页（指法诊断/词书进度/生词明细/CSV 导出），背单词/提速档案直达
+- **练习**（世界地图）：「继续学习」hero 直达当前关；三分段 = 课程（儿童主线
+  4 世界 36 关 + 词汇大陆课文同步）/ 自由练（键位练习、弱点特训（掌握度模型，
+  练几次解锁）、基准测试 1/3/5 分钟）/ 星乐场（13 个打字小游戏：今日推荐 +
+  个人高分 + 统一记分；儿童档案起步 3 款、每通关一个世界 +3，成人全开；
+  词池按推进世界分层，游戏不打未学过的键）
+- **书房**：今日任务卡（复习记忆 / 继续学习 / 每日一诗）+ 词汇馆 + 诗词馆书架；
+  Tab 角标提示 FSRS 待复习词数
+- **成长**：学习者主页（等级/进化/练习足迹/能力速览/指法诊断/词书进度/生词本/徽章/
+  CSV 导出）；生词本可一键「去复习」直达复习局；右上角「家长周报」→ 本周 vs 上周
+  + 年级达标线
 
 ## 词书馆（词汇包：课文同步 + 考试词书）
 
@@ -84,7 +100,7 @@ python3 Scripts/make-vocab-pack.py --book cet43 gre3   # 指定书（key 见脚�
 - 词包输出到词库目录，每书一个 `.json`；损坏/冲突/引用悬空一律整包跳过，绝不影响启动。
   脚本默认**双写**两处：普通 `~/Library/Application Support/TypeStarMac/VocabPacks/`
   （swift run / adhoc 非沙盒构建读这里）+ 沙盒容器
-  `~/Library/Containers/pro.toai.typingstar/Data/Library/Application Support/TypeStarMac/VocabPacks/`
+  `~/Library/Containers/pro.toai.keyboardplanet/Data/Library/Application Support/TypeStarMac/VocabPacks/`
   （Xcode / MAS 沙盒构建读这里——沙盒会把 App Support 访问重定向进容器）。
   设置 →「词库」可查看、导入、移除词包（应用内导入即时生效，MAS 沙盒版也走
   这条 NSOpenPanel 路径）
@@ -142,7 +158,7 @@ NOTARY_PROFILE=TYPESTAR_NOTARY bash Scripts/build-app.sh release devid
 
 1. **Apple Distribution 证书**（当前 Keychain 只有 Apple Development + Developer ID），
    需在证书页为 App Store 分发创建/下载
-2. **Mac Distribution 描述文件**：后台注册显式 App ID `pro.toai.typingstar`
+2. **Mac Distribution 描述文件**：后台注册显式 App ID `pro.toai.keyboardplanet`
    （App Sandbox 勾选），生成描述文件放到 `Support/`，然后
    `bash Scripts/build-app.sh release mas`；上传用 Transporter 或
    `xcrun altool --upload-app`

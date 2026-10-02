@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>打字星球</string>
+	<string>键盘星球</string>
 	<key>CFBundleDisplayName</key>
-	<string>打字星球</string>
+	<string>键盘星球</string>
 	<key>CFBundleIdentifier</key>
-	<string>pro.toai.typingstar</string>
+	<string>pro.toai.keyboardplanet</string>
 	<!-- 本地化区域：应用界面为简体中文 -->
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>
@@ -38,7 +38,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2026 打字星球 TypeStar. All rights reserved.</string>
+	<string>Copyright © 2026 键盘星球 KeyboardPlanet. All rights reserved.</string>
 	<!-- 隐私政策页（App Store Connect 提交必填）：应用内"关于"区会显示链接 -->
 	<key>TypeStarPrivacyPolicyURL</key>
 	<string>https://typing.toai.pro</string>

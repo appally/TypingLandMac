@@ -174,13 +174,13 @@ ctx.restoreGState()   // 结束翻转图形层
 
 // ---------- 文本与按钮（原生坐标系绘制，y 自底向上） ----------
 let para = NSMutableParagraphStyle(); para.lineSpacing = 10
-NSAttributedString(string: "把键盘，\n变成孩子的游乐场", attributes: [
+NSAttributedString(string: "把键盘，\n变成孩子的宇宙", attributes: [
     .font: NSFont.systemFont(ofSize: 62, weight: .black),
     .foregroundColor: NSColor.white,
     .paragraphStyle: para,
 ]).draw(at: NSPoint(x: 70, y: 367))
 
-NSAttributedString(string: "打字星球 TypeStar · Mac 原生儿童打字游戏", attributes: [
+NSAttributedString(string: "键盘星球 KeyboardPlanet · 边打字边背单词", attributes: [
     .font: NSFont.systemFont(ofSize: 28, weight: .bold),
     .foregroundColor: capTop,
 ]).draw(at: NSPoint(x: 72, y: 300))

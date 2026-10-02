@@ -4,7 +4,7 @@
 #   gameId: appleCatch | whackMoles | sword | balloons | plain
 # 说明：
 #   - 用改名副本启动，避免与正在运行的正式 App（LaunchServices 同名注册）抢窗口
-#   - 轮询窗口标题确认已推入练习页（主界面标题是 "打字星球"，练习页是课时名），
+#   - 轮询窗口标题确认已推入练习页（主界面标题是 "键盘星球"，练习页是课时名），
 #     偶发推入失败（上一实例未死透时新进程被合并）自动重试一次
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -55,7 +55,7 @@ for attempt in 1 2; do
     READOUT=$(build/diag/wintitle "$APP_PID" | head -1)
     WINID=${READOUT%% *}
     TITLE=${READOUT#* }
-    if [ -n "$TITLE" ] && [ "$TITLE" != "打字星球" ]; then break 2; fi
+    if [ -n "$TITLE" ] && [ "$TITLE" != "键盘星球" ]; then break 2; fi
     sleep 0.2
   done
   echo "   … 推入失败（标题: ${TITLE:-无}），重试第 $attempt 次" >&2
@@ -64,7 +64,7 @@ for attempt in 1 2; do
   launch_diag
   APP_PID=$!
 done
-if [ -z "${TITLE:-}" ] || [ "$TITLE" = "打字星球" ]; then
+if [ -z "${TITLE:-}" ] || [ "$TITLE" = "键盘星球" ]; then
   echo "!! 两次都未能推入练习场" >&2
   exit 1
 fi

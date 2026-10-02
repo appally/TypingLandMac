@@ -1,4 +1,4 @@
-/* 打字星球 TypeStar 宣传页 · 「打地鼠」试玩 + 页面小交互
+/* 键盘星球 KeyboardPlanet 宣传页 · 「打地鼠」试玩 + 页面小交互
    机制复刻应用内 WhackMolesScene：一只地鼠举着当前词，逐键打对后缩回洞里；
    连击升调音效思路复刻 SoundEngine（程序化合成，无音频文件）。 */
 (function () {

@@ -20,15 +20,14 @@ let package = Package(
             ]
         ),
         // 应用层：SwiftUI 界面 + SpriteKit 游戏宿主（M3 起加入）。
-        // 注意：本目标不声明任何 SPM 资源，Bundle.module 由 BundleModule.swift
-        // 提供（指向应用主包）。手型引导素材提取自 TypingClub、禁止随应用分发
-        // （见 docs/handguide-assets.md），存放在仓库 design/handguide/ 仅供本地
-        // 学习/测试；运行时缺失由 HandsOverlayView 自动回退自绘剪影。若日后以
-        // 自有授权素材替换，放回 Sources/TypeStar/Resources 并在此恢复
-        // resources 声明，同时把 BundleModule.swift 改回 #if !SWIFT_PACKAGE 条件编译。
+        // Resources/HandGuide：TypingClub 手型 SVG，本地开发常驻（版权见目录
+        // README 与 docs/handguide-assets.md）；分发安全由 build-app.sh 保证——
+        // 组装 .app 时自动剔除该目录，运行时回退自绘剪影。本地留档另存
+        // LocalAssets/HandGuide/ 与 design/handguide/。
         .executableTarget(
             name: "TypeStar",
-            dependencies: ["TypeStarCore"]
+            dependencies: ["TypeStarCore"],
+            resources: [.copy("Resources")]
         ),
         // CLT 无 XCTest 期间的零依赖测试执行器（装好 Xcode 后改用 swift test）。
         .executableTarget(
@@ -38,6 +37,11 @@ let package = Package(
         .testTarget(
             name: "TypeStarCoreTests",
             dependencies: ["TypeStarCore"]
+        ),
+        // 应用层测试：GameScoreKit 记分公式等纯逻辑（@testable import TypeStar）
+        .testTarget(
+            name: "TypeStarAppTests",
+            dependencies: ["TypeStar"]
         ),
     ],
     swiftLanguageModes: [.v5]

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-make-poem-pack.py — 把古诗词数据源（poem_sources.py）切成打字星球
-「词书馆」内置词书 builtin_poems.json（format:1），随应用分发。
+make-poem-pack.py — 把古诗词数据源（poem_sources.py）切成键盘星球
+「书房 · 诗词馆」内置小书群 builtin_poems.json（format:1），随应用分发。
 
 设计对齐 App 现有管线（零引擎改动）：
   * 打字单元 = 一句诗的无声调拼音串（空格分音节），进输入侧（ASCII）；
@@ -11,10 +11,17 @@ make-poem-pack.py — 把古诗词数据源（poem_sources.py）切成打字星�
   * 不带 sentences/sentenceCns —— 例句模式会把 sentence 当打字单元，
     诗词不能让人"打汉字"，缺字段时 App 自动隐藏该练习形式。
 
+一本书太厚：按 体裁/学段 拆成 N 本小书（POEM_BOOKS），一本 = 一个 world。
+拆书铁律：stage id 保持 14001 起的全量连续编号不动 —— 玩家进度
+（stageStars）按 stageId 记账，拆书前背过的每一首在新书里原样有星；
+只有 index 在各书内重排（章节序号展示用）。
+
 用法：
     /tmp/venv-pinyin/bin/python Scripts/make-poem-pack.py           # 生成
     ... make-poem-pack.py --check                                   # 只校验
     ... make-poem-pack.py --dump                                    # 生成并打印全量拼音（人工校对用）
+    ... make-poem-pack.py --resplit                                 # 只做拆书重排（不重算拼音，
+                                                                      # 直接变换现有 builtin_poems.json）
 
 依赖：pip install pypinyin（仓库约定用临时 venv，见脚本头部说明）。
 """
@@ -29,12 +36,14 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
-try:
-    from pypinyin import pinyin, Style
-except ImportError:
-    raise SystemExit("缺少依赖：请先 python3 -m venv /tmp/venv-pinyin && "
-                     "/tmp/venv-pinyin/bin/pip install pypinyin，"
-                     "再用 /tmp/venv-pinyin/bin/python 运行本脚本")
+# --resplit 只做结构重排（不重算拼音），无需 pypinyin
+if "--resplit" not in sys.argv:
+    try:
+        from pypinyin import pinyin, Style
+    except ImportError:
+        raise SystemExit("缺少依赖：请先 python3 -m venv /tmp/venv-pinyin && "
+                         "/tmp/venv-pinyin/bin/pip install pypinyin，"
+                         "再用 /tmp/venv-pinyin/bin/python 运行本脚本")
 
 import poem_sources
 import poem_tang300
@@ -42,12 +51,33 @@ import poem_tang300
 OUT = SCRIPTS.parent / "Packages" / "TypeStarMac" / "Sources" / "TypeStarCore" / "BuiltinPacks" / "builtin_poems.json"
 PHRASE_CACHE = SCRIPTS.parent / "build" / "poem-cache" / "large_pinyin.txt"
 
-WORLD_ID = 14                      # 内置书 11-13 已占，主线 1-4 / 人教 5 / 外部 61-104 均避开
+WORLD_ID = 14                      # 历史起点：第一本诗词小书沿用 14（原大部头书号）
 STAGE_ID_BASE = WORLD_ID * 1000    # 14001 起
 SET_PREFIX = "poem"
 MAX_CLAUSE = 7                     # 断句后超过此长度的行再切（安全网，数据源已保证 ≤7）
 MAX_UNITS_PER_LESSON = 6
 SYLLABLE_RE = re.compile(r"^[a-z]+( [a-z]+)*$")
+
+# 小书书目：体裁/学段 → 一本小书（一个 world）。顺序 = 原大书的分节顺序
+# （课标三本在前，唐诗三百首按体裁）。world id 避开：主线 1-5、内置词汇 11-13、
+# 内置文库 20-31、外部词包 61-104；诗词小书 = 14-19 + 32-35。
+# colorHex 只上信息带（进度条/书卡点缀；封面统一宣纸线装），取分布均匀的源色相，
+# App 端 vocabPalette 会统一钳成莫兰迪。
+POEM_BOOKS = [
+    # (genre, world_id, 书名, 副题前缀, colorHex)
+    ("小学必背", 14, "小学必背诗词", "课标篇目", "#F9A825"),
+    ("初中必背", 15, "初中必背诗词", "课标篇目", "#E53935"),
+    ("高中必背", 16, "高中必背诗词", "课标篇目", "#8E24AA"),
+    ("五言绝句", 17, "五言绝句", "唐诗三百首", "#43A047"),
+    ("七言绝句", 18, "七言绝句", "唐诗三百首", "#00897B"),
+    ("乐府", 19, "乐府", "唐诗三百首", "#AD1457"),
+    ("五言律诗", 32, "五言律诗", "唐诗三百首", "#3949AB"),
+    ("七言律诗", 33, "七言律诗", "唐诗三百首", "#5E35B1"),
+    ("五言古诗", 34, "五言古诗", "唐诗三百首", "#795548"),
+    ("七言古诗", 35, "七言古诗", "唐诗三百首", "#455A64"),
+]
+GENRE_TO_BOOK = {genre: (wid, name, prefix, color)
+                 for genre, wid, name, prefix, color in POEM_BOOKS}
 
 # 长句手工断句（唐三百乐府/歌行的 9-11 字句，安全网 5 字硬切会腰斩语义）。
 # 键 = 原始长句，值 = 语义断句；各段须 ≤ MAX_CLAUSE，拼接须与原句全等（validate 把关）。
@@ -324,6 +354,21 @@ def load_large_phrases() -> None:
     print(f"[poem] 已加载大词典 {len(phrases)} 词组")
 
 
+# 分组标签：47 首课标诗按学段，唐三百新增按体裁（fetch-tang300 的 grade 即体裁序）
+SCHOOL_GENRES = [(6, "小学必背"), (9, "初中必背"), (12, "高中必背")]
+TANG300_GENRES = {5: "五言绝句", 6: "七言绝句", 7: "乐府", 8: "五言律诗",
+                  9: "七言律诗", 10: "五言古诗", 11: "七言古诗"}
+
+
+def genre_label(grade: int, is_tang300: bool) -> str:
+    if is_tang300:
+        return TANG300_GENRES.get(grade, "名篇")
+    for bound, label in SCHOOL_GENRES:
+        if grade <= bound:
+            return label
+    return "名篇"
+
+
 def merged_poems() -> list[tuple[int, str, str, list[str], str]]:
     """47 首课标诗（原序原断句，stage id 不动）+ 唐三百新增，附原文校验文本。"""
     records = []
@@ -438,6 +483,46 @@ def validate(poems, units_by_poem):
     return problems
 
 
+def split_worlds(stages: list[dict], units_by_stage_id: dict[int, int]) -> list[dict]:
+    """大书 stages（已带 genre 与全量 stage id）→ N 本小书 world。
+
+    铁律：stage id / lessons / sets 引用原样搬运（玩家进度按 stageId 记账）；
+    index 书内重排；requires 书内重组（首首免前置，其余链前一首）。
+    units_by_stage_id: stage id → 该诗句数（副题句数用它累加）。
+    """
+    missing = [s["id"] for s in stages if s["id"] not in units_by_stage_id]
+    if missing:
+        raise SystemExit(f"句数表缺 stage: {missing[:5]}")
+    unknown = {s["genre"] for s in stages} - set(GENRE_TO_BOOK)
+    if unknown:
+        raise SystemExit(f"POEM_BOOKS 未覆盖的 genre: {sorted(unknown)}")
+
+    worlds = []
+    for genre, wid, name, prefix, color in POEM_BOOKS:
+        book_stages = [dict(s) for s in stages if s["genre"] == genre]
+        if not book_stages:
+            continue
+        for i, s in enumerate(book_stages):
+            s["index"] = i + 1
+            # 拆书后链只在书内：每本第一首免前置（可从任意小书进入），书内保持顺序
+            s["requires"] = [] if i == 0 else [book_stages[i - 1]["id"]]
+        n_units = sum(units_by_stage_id[s["id"]] for s in book_stages)
+        worlds.append({
+            "id": wid,
+            "name": name,
+            "subtitle": f"{prefix} · {len(book_stages)} 首 · {n_units} 句",
+            "colorHex": color,
+            "hidden": True,
+            "category": "poem",
+            "goalDefaults": {"accuracy": 0.85, "cpm1": 8, "cpm2": 16, "cpmMax": 32},
+            "stages": book_stages,
+        })
+    covered = sum(len(w["stages"]) for w in worlds)
+    if covered != len(stages):
+        raise SystemExit(f"拆书丢诗: {covered} vs {len(stages)}")
+    return worlds
+
+
 def build_pack(poems, units_by_poem) -> dict:
     sets, translations, phonetics = [], {}, {}
     stages = []
@@ -471,38 +556,36 @@ def build_pack(poems, units_by_poem) -> dict:
             "content": {"wordSet": {"id": full_set, "count": min(len(units), 10)}},
         })
 
+        is_tang300 = i >= len(poem_sources.POEMS)
+        genre = genre_label(grade, is_tang300)
         stages.append({
             "id": stage_id,
             "index": i + 1,
             "x": 0.1 + (i % 5) * 0.2,
             "y": 0.5,
             "title": f"{title} · {author}",
-            "requires": [] if i == 0 else [stage_id - 1],
+            "genre": genre,
+            # 原大书的分组解锁链（拆书时 split_worlds 会按书内重组）
+            "requires": [],
             "lessons": lessons,
         })
 
-    n_units = sum(len(v) for v in units_by_poem.values())
     pack = {
         "format": 1,
         "name": "古诗词经典",
-        "source": "打字星球内置词书",
+        "source": "键盘星球内置词书",
         "note": "诗文为公有领域古典作品（作者卒年均远超著作权保护期；"
                 "版权期内近代作品已剔除）。小学必背 47 首为本仓库人工校订断句；"
                 "《唐诗三百首》部分文本取自 chinese-poetry 项目（MIT License，"
                 "github.com/chinese-poetry/chinese-poetry），经繁转简与重新断句。"
                 "打字单元为无声调拼音串，释义为汉字原句，带调拼音存音标位；"
-                "拼音标注与课程编排为本仓库原创。",
+                "拼音标注与课程编排为本仓库原创。按体裁/学段拆为 "
+                f"{len(POEM_BOOKS)} 本小书，stage id 沿用大书全量编号（进度不迁移也不断档）。",
         "generatedAt": time.strftime("%Y-%m-%d"),
-        "worlds": [{
-            "id": WORLD_ID,
-            "name": "古诗词经典",
-            "subtitle": f"中华名篇 · {len(poems)} 首 · {n_units} 句",
-            "colorHex": "#F9A825",
-            "hidden": True,
-            "category": "poem",
-            "goalDefaults": {"accuracy": 0.85, "cpm1": 8, "cpm2": 16, "cpmMax": 32},
-            "stages": stages,
-        }],
+        "worlds": split_worlds(
+            stages,
+            {s["id"]: len(units_by_poem[(poems[i][1], poems[i][2])])
+             for i, s in enumerate(stages)}),
         "sets": sets,
         "translations": translations,
         "phonetics": phonetics,
@@ -510,9 +593,49 @@ def build_pack(poems, units_by_poem) -> dict:
     return pack
 
 
+def resplit_pack(pack: dict) -> dict:
+    """--resplit：直接变换现有 builtin_poems.json（不重算拼音）。
+
+    句数从每首的整诗词表 poem_stage_<id> 取（words 长度 = 该诗句数），
+    sets/translations/phonetics 逐字节保留 —— 重算拼音有校对漂移风险，
+    拆书只动 worlds 的分组结构。
+    """
+    stage_ids = [s["id"] for w in pack.get("worlds", []) for s in w.get("stages", [])]
+    if len(set(stage_ids)) != len(stage_ids):
+        raise SystemExit("现有包 stage id 重复")
+    set_sizes = {s["id"]: len(s["words"]) for s in pack.get("sets", [])}
+    all_stages = [s for w in pack.get("worlds", []) for s in w.get("stages", [])]
+    # 原大书按 id 升序即原分节顺序；句数表缺整诗词表 = 数据形态变了，停下人工看
+    units_by_stage_id = {}
+    for s in all_stages:
+        full = f"{SET_PREFIX}_stage_{s['id']}"
+        if full not in set_sizes:
+            raise SystemExit(f"缺整诗词表 {full}，--resplit 无法推导句数")
+        units_by_stage_id[s["id"]] = set_sizes[full]
+    pack["worlds"] = split_worlds(all_stages, units_by_stage_id)
+    pack["generatedAt"] = time.strftime("%Y-%m-%d")
+    return pack
+
+
 def main() -> None:
     check_only = "--check" in sys.argv
     dump = "--dump" in sys.argv
+    resplit = "--resplit" in sys.argv
+    if resplit:
+        # 拆书重排：不碰拼音（sets/translations/phonetics 逐字节保留），
+        # 也不需要 pypinyin——现有包在手即可变换
+        pack = json.loads(OUT.read_text(encoding="utf-8"))
+        stage_ids_before = sorted(s["id"] for w in pack["worlds"] for s in w["stages"])
+        pack = resplit_pack(pack)
+        stage_ids_after = sorted(s["id"] for w in pack["worlds"] for s in w["stages"])
+        if stage_ids_before != stage_ids_after:
+            raise SystemExit("!! 拆书改变了 stage id 集合（会丢玩家进度），中止")
+        OUT.write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
+        for w in pack["worlds"]:
+            print(f"[poem] world {w['id']:>3} 《{w['name']}》 {w['subtitle']}")
+        print(f"    → {OUT.relative_to(SCRIPTS.parent)}（{OUT.stat().st_size // 1024} KB）")
+        print("✅ 诗词小书群重排完毕（stage id 全量保留，进度不断档）。")
+        return
     if "--large-phrases" in sys.argv:
         load_large_phrases()
     poems = merged_poems()
@@ -528,7 +651,7 @@ def main() -> None:
 
     n_units = sum(len(v) for v in units_by_poem.values())
     print(f"[poem] 古诗词经典: {len(poems)} 首 / {n_units} 句 · "
-          f"world {WORLD_ID} · stage {STAGE_ID_BASE + 1} 起")
+          f"{len(POEM_BOOKS)} 本小书 · stage {STAGE_ID_BASE + 1} 起")
     if problems:
         for p in problems[:20]:
             print("  !!", p)

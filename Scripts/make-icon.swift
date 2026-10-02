@@ -1,5 +1,5 @@
 // 程序化生成应用图标（AppKit 绘制 → PNG）：
-// 打字星球品牌主视觉——深空底 + 键帽大陆行星 + 轨道环 + 金星伴星。
+// 键盘星球品牌主视觉——深空底 + 键帽大陆行星 + 轨道环 + 金星伴星。
 // 设计基准：design/concepts/appicon-concept.png（概念稿的程序化重绘）；
 // 与应用内 Duo 设计系统同一口音：亮饱和平涂、白描边、硬偏移阴影（radius 0，无模糊）。
 // 用法：swift Scripts/make-icon.swift build/AppIcon-1024.png

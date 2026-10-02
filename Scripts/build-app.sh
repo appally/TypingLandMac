@@ -1,5 +1,5 @@
 #!/bin/bash
-# 组装可分发的打字星球（TypeStar）.app：
+# 组装可分发的键盘星球（KeyboardPlanet，内部代号 TypeStar）.app：
 #   1. release 构建（SwiftPM；devid/mas 模式构建 universal 双架构）
 #   2. 生成图标（缺失或 make-icon.swift 更新时）
 #   3. 拼 .app bundle（可执行文件 + SPM 资源 + Info.plist + icns + 隐私清单）
@@ -11,7 +11,7 @@
 #     devid  Developer ID 直接分发。universal + Hardened Runtime + 公证票据装订；
 #            不加沙盒（外部词汇包依赖 ~/Library/Application Support）
 #     mas    Mac App Store。universal + App Sandbox entitlements + provisionprofile；
-#            需先在开发者后台注册显式 App ID（pro.toai.typingstar）并生成 Mac Distribution 描述文件
+#            需先在开发者后台注册显式 App ID（pro.toai.keyboardplanet）并生成 Mac Distribution 描述文件
 #
 # 可选环境变量：
 #   VERSION=1.0.0            覆盖 CFBundleShortVersionString
@@ -75,7 +75,7 @@ if [ -n "$RESOURCE_BUNDLE" ]; then
     cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
     # SPM 按包标识（= 仓库目录名）生成资源包的内部 Bundle ID，会残留旧名；
     # 打包时改写为正式标识（仅影响该内部 bundle 的元数据，运行时按路径查找不受影响）
-    plutil -replace CFBundleIdentifier -string "pro.toai.typingstar.TypeStarCore.resources" \
+    plutil -replace CFBundleIdentifier -string "pro.toai.keyboardplanet.TypeStarCore.resources" \
         "$APP/Contents/Resources/$(basename "$RESOURCE_BUNDLE")/Contents/Info.plist"
 else
     echo "!! 未找到 SPM 资源包，App 将在启动时崩溃" >&2
@@ -86,8 +86,13 @@ fi
 APP_RESOURCE_BUNDLE="$(ls -d "$PRODUCT_DIR"/*_TypeStar.bundle 2>/dev/null | head -1 || true)"
 if [ -n "$APP_RESOURCE_BUNDLE" ]; then
     cp -R "$APP_RESOURCE_BUNDLE" "$APP/Contents/Resources/"
-    plutil -replace CFBundleIdentifier -string "pro.toai.typingstar.TypeStar.resources" \
+    plutil -replace CFBundleIdentifier -string "pro.toai.keyboardplanet.TypeStar.resources" \
         "$APP/Contents/Resources/$(basename "$APP_RESOURCE_BUNDLE")/Contents/Info.plist"
+    # 版权红线（docs/handguide-assets.md）：TypingClub 手型 SVG 只允许本地开发用，
+    # 任何分发构建（adhoc/公证/MAS）一律从 .app 里剔除——运行时自动回退自绘剪影。
+    # 本地 Sources/TypeStar/Resources/HandGuide/ 常驻不影响（只清 .app 内的拷贝）
+    find "$APP" -type d -name HandGuide -exec rm -rf {} + 2>/dev/null || true
+    echo "==> 已剔除 HandGuide 版权素材（分发红线；运行时回退自绘剪影）"
 else
     echo "-- 无 App 层 SPM 资源包（预期：TypeStar 目标未声明资源，插画走程序化渲染）"
 fi
@@ -127,7 +132,7 @@ if [ "$MODE" = "mas" ]; then
     fi
     if [ -z "$PROFILE_PATH" ]; then
         echo "!! mas 模式需要 Mac Distribution 描述文件：放到 Support/ 或 build/，" \
-             "或 PROVISION_PROFILE=path 指定（后台需注册显式 App ID pro.toai.typingstar）" >&2
+             "或 PROVISION_PROFILE=path 指定（后台需注册显式 App ID pro.toai.keyboardplanet）" >&2
         exit 1
     fi
     cp "$PROFILE_PATH" "$APP/Contents/embedded.provisionprofile"

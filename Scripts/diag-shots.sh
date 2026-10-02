@@ -41,6 +41,30 @@ shoot() { # shoot <名字> <env...>
   fi
 }
 
+# 区域截屏机位（含 Metal 内容）：App 内置自截走 CGWindowListCreateImage，
+# 抓不到 SpriteKit 的 Metal 图层（游戏卡会成空白）。游戏机位必须走系统
+# screencapture 按窗口区域合成截屏
+shootwin() { # shootwin <名字> <等待秒> <env...>
+  local name="$1"; local wait_s="$2"; shift 2
+  pkill -9 -f "$APP_COPY" 2>/dev/null || true
+  sleep 0.8
+  env "$@" TYPESTAR_DIAG=1 TYPESTAR_DIAG_WINDOW=1360x900 \
+    "$APP_COPY" >/tmp/typestar-diag.log 2>&1 &
+  APP_PID=$!
+  sleep "$wait_s"
+  local bounds x y w h
+  bounds=$(osascript -e 'tell application "System Events" to tell (first process whose name is "TypeStarDiag") to get {position, size} of front window' 2>/dev/null)
+  x=$(echo "$bounds" | awk -F', ' '{print $1}'); y=$(echo "$bounds" | awk -F', ' '{print $2}')
+  w=$(echo "$bounds" | awk -F', ' '{print $3}'); h=$(echo "$bounds" | awk -F', ' '{print $4}')
+  pkill -9 -f "$APP_COPY" 2>/dev/null || true
+  if [ -n "$x" ]; then
+    screencapture -x -R"$x,$y,$w,$h" "$OUT/$name.png"
+    echo "✓ $name"
+  else
+    echo "✗ $name（取不到窗口位置，日志见 /tmp/typestar-diag.log）"
+  fi
+}
+
 # 离屏快照机位（TYPESTAR_SNAP_*：自截固定路径后自动退出，见 DiagSnapshot/各夹具）
 snapmode() { # snapmode <名字> <ENVVAR> <期望文件>
   local name="$1" envvar="$2" want="$3"
@@ -67,12 +91,13 @@ shoot 01-profile-select TYPESTAR_DIAG_PROFILE=1
 shoot 02-map            TYPESTAR_DIAG_TAB=map
 shoot 02b-map-top       TYPESTAR_DIAG_TAB=map TYPESTAR_DIAG_MAP=top
 shoot 03-training       TYPESTAR_DIAG_TAB=training
+shoot 03b-arcade        TYPESTAR_DIAG_TAB=arcade
 shoot 04-books          TYPESTAR_DIAG_TAB=books
 shoot 05-stats          TYPESTAR_DIAG_TAB=stats
 shoot 07-practice-plain TYPESTAR_DIAG_PUSH=practice TYPESTAR_DIAG_GAME=plain
-shoot 08-practice-game  TYPESTAR_DIAG_PUSH=practice TYPESTAR_DIAG_GAME=appleCatch
-shoot 09-report         TYPESTAR_DIAG_PUSH=report
-shoot 10-vocab-practice TYPESTAR_DIAG_PUSH=vocab
+shootwin 08-practice-game 6 TYPESTAR_DIAG_PUSH=practice TYPESTAR_DIAG_GAME=appleCatch
+shoot 09-growth-data    TYPESTAR_DIAG_TAB=stats TYPESTAR_DIAG_SCROLL=bottom
+shoot 10-vocab-practice TYPESTAR_DIAG_PUSH=vocab TYPESTAR_DIAG_BOOK_ID=14
 # v2「星海漫游」新增机位（docs/ui-ux-redesign-plan.md §4/§7）
 snapmode 11-result      TYPESTAR_SNAP_RESULT /tmp/typestar_result.png
 snapmode 12-cosmos-kit  TYPESTAR_SNAP_COSMOS /tmp/typestar_cosmos.png
