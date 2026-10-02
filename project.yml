@@ -26,6 +26,20 @@ targets:
     platform: macOS
     sources:
       - path: Packages/TypeStarMac/Sources/TypeStar
+        # 手型素材单独进资源阶段（本地学习/测试用，见该目录 README 与
+        # docs/handguide-assets.md；分发前删除目录即回退自绘剪影）
+        excludes:
+          - "Resources/HandGuide"
+          - "Resources/GameArt"
+          - "Resources/Mascot"
+      - path: Packages/TypeStarMac/Sources/TypeStar/Resources/HandGuide
+        buildPhase: resources
+      # 游戏背景氛围图（生成素材，GameBackdrop 加载，缺失回退纯色底）
+      - path: Packages/TypeStarMac/Sources/TypeStar/Resources/GameArt
+        buildPhase: resources
+      # 吉祥物八状态动画 SVG（自产素材，DotsMascotView 加载，分发不剔除）
+      - path: Packages/TypeStarMac/Sources/TypeStar/Resources/Mascot
+        buildPhase: resources
       # 应用图标（make-icon.swift 程序化生成的 1024 单尺寸）与隐私清单进 Resources
       - path: Support/Assets.xcassets
       - path: Support/PrivacyInfo.xcprivacy
@@ -37,11 +51,11 @@ targets:
       base:
         # 2026-09 换新 Bundle ID（pro.toai.typing → typingstar）：旧 ASC 记录的提交
         # 历史含更名前元数据，是 4.3(a) 的暴露源；新记录全新起步，本地旧存档走目录迁移
-        PRODUCT_BUNDLE_IDENTIFIER: pro.toai.typingstar
+        PRODUCT_BUNDLE_IDENTIFIER: pro.toai.keyboardplanet
         # 与 Support/Info.plist 保持单一来源；Xcode 归档时以其为 Info.plist
         INFOPLIST_FILE: Support/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        # MAS 强制沙盒；Developer ID 归档时在 Xcode 里取消勾选即可
+        # MAS 强制沙盒；entitlements 只挂在 Release/归档（见 configs.Debug）
         CODE_SIGN_ENTITLEMENTS: Support/TypeStar.entitlements
         CURRENT_PROJECT_VERSION: "1"
         MARKETING_VERSION: "1.0.0"
@@ -51,6 +65,12 @@ targets:
         # 团队在 Xcode → Signing & Capabilities 里选（本机有 WTG6UTV87R 的 Developer ID
         # 与 APR9T8WQBK 的 Apple Development；MAS 上传用哪个团队视 App 记录而定）
         CODE_SIGN_STYLE: Automatic
+      configs:
+        # Debug 不挂沙盒：沙盒会把数据目录迁进 ~/Library/Containers，
+        # ~/Library/Application Support 下的外部词包（VocabPacks）立即失效，
+        # 书架只剩内置 3+1 本（entitlements 注释里的同款坑）。空值 = 无 entitlements。
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: ""
 
   TypeStarCoreTests:
     type: bundle.unit-test
@@ -60,6 +80,24 @@ targets:
     dependencies:
       - package: TypeStarCore
         product: TypeStarCore
+    settings:
+      base:
+        # 测试 bundle 无自定义 Info.plist；缺此项 xcodebuild test 签名阶段直接失败
+        GENERATE_INFOPLIST_FILE: YES
+
+  TypeStarAppTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Packages/TypeStarMac/Tests/TypeStarAppTests
+    dependencies:
+      # 宿主应用依赖：xcodegen 据此自动接 TEST_HOST / BUNDLE_LOADER
+      - target: TypeStar
+      - package: TypeStarCore
+        product: TypeStarCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 
 schemes:
   TypeStar:
@@ -72,5 +110,6 @@ schemes:
       config: Debug
       targets:
         - TypeStarCoreTests
+        - TypeStarAppTests
     archive:
       config: Release
