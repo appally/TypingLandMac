@@ -39,8 +39,10 @@
 	<false/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 键盘星球 KeyboardPlanet. All rights reserved.</string>
-	<!-- 隐私政策页（App Store Connect 提交必填）：应用内"关于"区会显示链接 -->
+	<!-- 隐私政策页（App Store Connect 提交必填）：应用内"关于"区会显示链接。
+	     指向精确页面（canonical 同址，已实测公网可达 2026-10-03），根路径
+	     落到产品首页会让审核点进去找不到政策全文 -->
 	<key>TypeStarPrivacyPolicyURL</key>
-	<string>https://typing.toai.pro</string>
+	<string>https://typing.toai.pro/privacy.html</string>
 </dict>
 </plist>
