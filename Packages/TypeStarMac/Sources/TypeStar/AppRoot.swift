@@ -86,6 +86,12 @@ struct AppRoot: View {
             Self.captureSelf(to: "/tmp/typestar_self4.png")
             try? await Task.sleep(for: .seconds(4))
             Self.captureSelf(to: "/tmp/typestar_self5.png")
+            // TYPESTAR_DIAG_LATE=1：再等 50s 补一拍（基准测试最短 1 分钟限时，
+            // 结算面只在局末出现，常规五拍全落在开局 22s 内截不到）
+            if ProcessInfo.processInfo.environment[AppDiagnostics.diagLate] == "1" {
+                try? await Task.sleep(for: .seconds(50))
+                Self.captureSelf(to: "/tmp/typestar_self6.png")
+            }
         }
         #endif
     }

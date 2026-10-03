@@ -103,6 +103,12 @@ enum AppDiagnostics {
     static let diagIME = "TYPESTAR_DIAG_IME"
     static let diagWindow = "TYPESTAR_DIAG_WINDOW"
     static let diagAutoplay = "TYPESTAR_DIAG_AUTOPLAY"
+    /// 与 diagPush=training 搭配：=benchmark 直达「基准测试」练习场（限时测速，
+    /// 结算面的无头截图机位）；缺省仍是键位练习
+    static let diagTraining = "TYPESTAR_DIAG_TRAINING"
+    /// 配合 TYPESTAR_DIAG=1：=1 时在常规五拍之后补一拍 ~72s 的长等待自截
+    /// （基准测试最短 1 分钟，常规拍全部落在开局前 22s，截不到结算面）
+    static let diagLate = "TYPESTAR_DIAG_LATE"
     /// 进练习场打几个键后直接拉起退出确认弹窗（弹窗的无头截图机位，配 TYPESTAR_DIAG=1 自截）
     static let diagExitDialog = "TYPESTAR_DIAG_EXIT_DIALOG"
     static let diagMap = "TYPESTAR_DIAG_MAP"

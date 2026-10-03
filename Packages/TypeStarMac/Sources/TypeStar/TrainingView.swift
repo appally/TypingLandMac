@@ -70,11 +70,14 @@ struct FreePracticeSection: View {
         #if DEBUG
         // 诊断钩子：TYPESTAR_DIAG_PUSH=training 直达「键位练习」练习场
         // （无头截图验证练习场布局；需配合 MainView / WorldMapView 的同名钩子
-        // 先落到练习页自由练分段）
+        // 先落到练习页自由练分段）。TYPESTAR_DIAG_TRAINING=benchmark 改落
+        // 「基准测试」练习场——限时测速的结算面截图机位（配 AUTOPLAY + LATE 拍）
         .task {
-            guard ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] == "training",
-                  let plan = makePlan(for: .keys) else { return }
-            onPush(.training(plan, recordMode(for: .keys)))
+            guard ProcessInfo.processInfo.environment[AppDiagnostics.diagPush] == "training" else { return }
+            let kind: Kind = ProcessInfo.processInfo.environment[AppDiagnostics.diagTraining] == "benchmark"
+                ? .benchmark : .keys
+            guard let plan = makePlan(for: kind) else { return }
+            onPush(.training(plan, recordMode(for: kind)))
         }
         #endif
     }
