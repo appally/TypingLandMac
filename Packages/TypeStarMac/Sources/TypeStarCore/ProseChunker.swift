@@ -11,6 +11,10 @@ public enum ProseChunker {
     public static let targetPageChars = 500
     /// 页硬上限：整页超过该值对儿童过长；单句超长时独占一页允许越界
     public static let maxPageChars = 750
+    /// 单个可打片段上限：超长句在分号/冒号/逗号切点软切（文本不丢字符）
+    public static let maxSegmentChars = 320
+    /// 软切最早切点：切出的片段不短于此
+    public static let minSegmentCut = 120
 
     // MARK: 打字归一化
 
@@ -44,19 +48,37 @@ public enum ProseChunker {
             .folding(options: .diacriticInsensitive, locale: Locale(identifier: "en"))
     }
 
-    /// 把整本文本切分成句子（保留标点与大小写原貌；跨段落连排）。
-    /// 英文按 .!?… 判界 + 缩写保护；中文按 。！？；… 直切。空句丢弃。
+    /// 把整本文本切分成可打片段（句子原貌；超长句软切）。保留标点与大小写；
+    /// 跨段落连排。英文按 .!?… 判界 + 缩写保护；中文按 。！？；… 直切。空句丢弃。
     /// 空白规整：句内换行/多空格折叠成单空格——打字单元必须是一行可打的纯文本
     /// （用户导入的 txt 段内硬换行会被并回一句，而不是产出含 \n 的怪句）。
+    ///
+    /// 弯引号深度：对话引语（"…! …?"）没闭合时句内叹问号不断句——
+    /// "Oh dear! I shall be late!" 中间的 ! 不再把对话腰斩。安全阀：源文件
+    /// 引语真未闭合时，缓冲超 900 字符强制断句兜底。
     public static func sentences(in text: String) -> [String] {
         var result: [String] = []
         var buffer = ""
         var hasCJK = false
+        var quoteDepth = 0     // “ +1 / ” -1（钳到 0）；直引号 " 翻转
+        var bufferCount = 0
+
+        func count(_ ch: Character) {
+            bufferCount += 1
+            if ch == "“" {
+                quoteDepth += 1
+            } else if ch == "”" {
+                quoteDepth = max(0, quoteDepth - 1)
+            } else if ch == "\"" {
+                quoteDepth = 1 - quoteDepth
+            }
+        }
 
         func flush() {
             let trimmed = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { result.append(trimmed) }
             buffer = ""
+            bufferCount = 0
         }
 
         let chars = Array(text)
@@ -73,6 +95,7 @@ public enum ProseChunker {
             }
             if ch.isCJK { hasCJK = true }
             buffer.append(ch)
+            count(ch)
             lastWasSpace = false
 
             if isTerminator(ch) {
@@ -80,13 +103,17 @@ public enum ProseChunker {
                 var j = i + 1
                 while j < chars.count, chars[j].isClosingPunct {
                     buffer.append(chars[j])
+                    count(chars[j])
                     j += 1
                 }
                 // 边界确认：英文要求后随词首为大写/数字（小写续句 = 换行没换段）；
-                // 缩写（Mr. / e.g. / 单字母人名）、小数点（3.14）与序号点永不判界。中文直切。
+                // 缩写（Mr. / e.g. / 单字母人名）、小数点（3.14）与序号点永不判界；
+                // 引语未闭合（引号深度 >0）时句内叹问号不是句界。中文直切。
                 let boundary: Bool
                 if hasCJK {
                     boundary = true
+                } else if quoteDepth > 0, bufferCount < 900 {
+                    boundary = false
                 } else if let next = chars[j...].first(where: { !$0.isWhitespace }) {
                     // 小数点：句点前一位与后一位都是数字（buffer 末位是刚追加的句点，
                     // 前一位要从 dropLast 里取）
@@ -101,11 +128,15 @@ public enum ProseChunker {
                     i = j
                     continue
                 }
+                // 未判界：closing-punct 循环已吞过的收尾引号不能再进主循环
+                // （二次追加会产出 “Hooray!”” 这类双引号）——i 直接跳过已吞字符
+                i = j
+                continue
             }
             i += 1
         }
         flush()
-        return result
+        return result.flatMap { splitOverlong($0) }
     }
 
     /// 句子按序聚合成分页：攒到 targetPageChars 即成一页；再加一句会超
@@ -133,6 +164,60 @@ public enum ProseChunker {
         }
         if !current.isEmpty { result.append(current) }
         return result
+    }
+
+    /// 超长「句」软切成可打片段：在句点之后的 ; : , 切点（优先引号外）取
+    /// ≤limit 的最后一切点，递归到全部达标。文本字符不增不减，只动边界。
+    /// 与 Scripts/import-library.py 的 split_overlong 同规则。
+    static func splitOverlong(_ sentence: String,
+                              limit: Int = ProseChunker.maxSegmentChars,
+                              minCut: Int = ProseChunker.minSegmentCut) -> [String] {
+        guard sentence.count > limit else { return [sentence] }
+        // 切点顺序与 Python 一致：分号/冒号/逗号各先试引号外、再不拘深度
+        let seps: [(String, Bool)] = [("; ", true), (": ", true), (", ", true),
+                                      ("; ", false), (", ", false)]
+        for (sep, balanced) in seps {
+            var searchEnd = min(limit + 1, sentence.count - 1)
+            while searchEnd > minCut {
+                let from = sentence.index(sentence.startIndex,
+                                          offsetBy: minCut,
+                                          limitedBy: sentence.endIndex) ?? sentence.endIndex
+                let to = sentence.index(sentence.startIndex,
+                                        offsetBy: searchEnd,
+                                        limitedBy: sentence.endIndex) ?? sentence.endIndex
+                guard from < to,
+                      let range = sentence.range(of: sep, options: .backwards,
+                                                 range: from..<to) else { break }
+                if !balanced || isQuoteDepthZero(sentence, upTo: range.lowerBound) {
+                    let head = String(sentence[...range.lowerBound])
+                        .trimmingCharacters(in: .whitespaces)
+                    let tail = String(sentence[range.upperBound...])
+                        .trimmingCharacters(in: .whitespaces)
+                    if !head.isEmpty && !tail.isEmpty {
+                        return splitOverlong(head, limit: limit, minCut: minCut)
+                            + splitOverlong(tail, limit: limit, minCut: minCut)
+                    }
+                }
+                searchEnd = sentence.distance(from: sentence.startIndex,
+                                              to: range.lowerBound) - 1
+            }
+        }
+        return [sentence]
+    }
+
+    /// 切点处弯引号须闭合（引号内分号/逗号切开会产出失衡片段）
+    private static func isQuoteDepthZero(_ sentence: String, upTo index: String.Index) -> Bool {
+        var depth = 0
+        for ch in sentence[..<index] {
+            if ch == "“" {
+                depth += 1
+            } else if ch == "”" {
+                depth = max(0, depth - 1)
+            } else if ch == "\"" {
+                depth = 1 - depth
+            }
+        }
+        return depth == 0
     }
 
     // MARK: 切句判定
@@ -220,23 +305,62 @@ public enum ProseChunker {
         }
     }
 
-    /// 章节标题行判定：整行短、以关键词起头、编号可为罗马/阿拉伯数字
+    /// 章节标题行判定。关键词行必须「长得像标题」：后半无引号/逗号/叹问号、
+    /// 句点只允许紧跟编号（"introduction to the Mole. "How kind of you!"…"
+    /// 这类以 Introduction 起头的正文行在此被拒——否则整行正文会被吞成章名）；
+    /// part/book/act/letter 必须后随编号。全大写行（THE GOLDEN BIRD / MR. BADGER）
+    /// 也算章名，缩写句点不算终止符。
     private static func isChapterHeading(_ line: String) -> Bool {
         guard (2...80).contains(line.count) else { return false }
         let lowered = line.lowercased()
-        let englishPrefixes = ["chapter", "part ", "book ", "act ", "stave", "letter ",
-                               "preface", "prologue", "epilogue", "introduction"]
-        if englishPrefixes.contains(where: { lowered.hasPrefix($0) }) {
-            // 后半段必须含编号或为标题性短语（避免把 "Chapter" 开头的散文句子切走：
-            // 散文句通常更长，80 字上限已挡掉绝大多数）
-            return true
+        let keywordPrefixes = ["chapter", "stave", "preface", "prologue", "epilogue",
+                               "introduction"]
+        let numberedPrefixes = ["part ", "book ", "act ", "letter "]
+        for prefix in keywordPrefixes where lowered.hasPrefix(prefix) {
+            return keywordTailIsTitlelike(line, keywordLength: prefix.count)
+        }
+        for prefix in numberedPrefixes where lowered.hasPrefix(prefix) {
+            // part/book/act/letter 必须后随编号（"letter of introduction" 不是章）
+            let rest = String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+            let token = rest.prefix { $0.isLetter || $0.isNumber }
+            guard token.count == 1 || token.allSatisfy({ $0.isNumber }) else { return false }
+            return keywordTailIsTitlelike(line, keywordLength: prefix.count)
         }
         // 中文：第 X 章/回/节/卷/篇
         if line.hasPrefix("第"), line.count <= 30,
            ["章", "回", "节", "卷", "篇"].contains(where: { line.contains($0) }) {
             return true
         }
+        // 全大写篇名（THE GOLDEN BIRD / MR. BADGER）；缩写句点不算终止符
+        let alpha = line.filter { $0.isLetter }
+        if alpha.count >= 4, line.count <= 60,
+           line == line.uppercased(), line != line.lowercased() {
+            let withoutAbbrDots = line.replacingOccurrences(
+                of: #"\b(MR|MRS|DR|ST)\."#, with: "$1", options: .regularExpression)
+            return !withoutAbbrDots.contains(where: { ".!?…；".contains($0) })
+        }
         return false
+    }
+
+    /// 关键词行后半必须像标题：无引号/逗号/叹问号/分号，句点只允许紧跟编号
+    /// （CHAPTER I. Title 的 I. / XII. —— 罗马数字与阿拉伯数字都算编号）
+    private static let romanNumerals: Set<Character> = ["I", "V", "X", "L", "C",
+                                                        "i", "v", "x", "l", "c"]
+    private static func keywordTailIsTitlelike(_ line: String, keywordLength: Int) -> Bool {
+        let chars = Array(line)
+        guard keywordLength <= chars.count else { return false }
+        let rest = chars[keywordLength...]
+        if rest.contains(where: { "\"“”‘’,!?；".contains($0) }) { return false }
+        for (offset, ch) in rest.enumerated() where ch == "." {
+            let before = String(rest[rest.startIndex..<rest.startIndex + offset])
+                .trimmingCharacters(in: .whitespaces)
+            let token = before.reversed().prefix { $0.isLetter || $0.isNumber }
+            guard !token.isEmpty,
+                  token.allSatisfy({ romanNumerals.contains($0) || $0.isNumber }) else {
+                return false
+            }
+        }
+        return true
     }
 }
 

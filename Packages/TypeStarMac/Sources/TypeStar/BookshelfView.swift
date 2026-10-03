@@ -10,6 +10,9 @@ import TypeStarCore
 // 2026-09 走查：书卡从「纸面卡」升格为「实物书」（装帧渲染 + 落地影 +
 // 抽书动效），质感来自物件而非描边；诗词由一部大书拆为按体裁/学段的
 // 小书群（stage id 全量保留，老进度原样有星）。
+// 2026-10 走查：搁板从逐卡拼板改行级通长板（接缝源：每段板各自拉伸
+// 木纹 + 各自投影，卡界错位成竖缝）；材质烘焙三件套（无缝木纹 / 断续
+// 纱段布纹 / 纸纤）+ 精装折面沟 + 内倒角 + 凹版水印，书与板都有了实物质感。
 
 /// 书房分馆 TAB（并列入口）。显示名用内容语言（英语/诗词/文学），
 /// rawValue 进 AppPreferences.shelfHall 跨启动记忆
@@ -422,12 +425,7 @@ struct BookshelfView: View {
     // 装机书少，不设分类胶囊与搜索——排序 + 徽章足够找书）
 
     private var vocabShelf: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 20)],
-                  spacing: 28) {
-            ForEach(sortedVocabBooks) { book in
-                bookCard(book)
-            }
-        }
+        ShelfRows(books: sortedVocabBooks, card: { catalogBookCard($0) })
         // 诊断滚动锚点（历史馆名，截图脚本沿用）：TYPESTAR_DIAG_SCROLL=词汇馆
         .id("section-词汇馆")
     }
@@ -439,12 +437,7 @@ struct BookshelfView: View {
     // 十本小书让「背完一本」成为可达成的里程碑
 
     private var poemShelf: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 20)],
-                  spacing: 28) {
-            ForEach(poemBooks) { book in
-                bookCard(book)
-            }
-        }
+        ShelfRows(books: poemBooks, card: { catalogBookCard($0) })
         // 诊断滚动锚点：TYPESTAR_DIAG_SCROLL=诗词馆 截诗词馆机位用
         .id("section-诗词馆")
     }
@@ -453,204 +446,58 @@ struct BookshelfView: View {
     // 儿童书在前；成人书卡片带「成人」签，儿童档案点击先过家长门
 
     private var libraryShelf: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 20)],
-                  spacing: 28) {
-            ForEach(libraryBooks) { book in
-                libraryBookCard(book)
-            }
-        }
+        ShelfRows(books: libraryBooks, card: { libraryBookCard($0) })
         // 诊断滚动锚点：TYPESTAR_DIAG_SCROLL=文库馆 截文学馆机位用
         .id("section-文库馆")
     }
 
-    /// 文库书卡：装帧沿用布面精装（英文书气质），徽章标注受众；
+    /// 文库书卡：装帧用初版真封面（缺图回落布面精装）；
+    /// 徽章只留「成人」——家长门信号是功能，真封面自带书名，「名著」签是纯装饰噪音；
     /// 成人书 + 儿童档案 = 家长门先行
-    private func libraryBookCard(_ book: WorldData) -> some View {
-        let stars = appModel.current?.stageStars ?? [:]
-        let progress = appModel.curriculum.bookProgress(of: book, stars: stars)
-        return BookCardView(book: book,
-                            badge: book.isAdultOnly ? "成人" : "名著",
+    private func libraryBookCard(_ book: WorldData) -> BookCard {
+        var card = bookCard(book,
+                            badge: book.isAdultOnly ? "成人" : nil,
                             trial: false,
-                            done: progress.done,
-                            total: progress.total,
-                            wordCount: appModel.curriculum.sentenceCount(of: book)) {
-            if needsAdultGate(book) {
-                gatedBook = book
-            } else {
-                onPush(.book(book.id))
-            }
+                            wordCount: appModel.curriculum.sentenceCount(of: book))
+        if needsAdultGate(book) {
+            card.art.onOpen = { gatedBook = book }
         }
+        return card
     }
 
     /// 一张书卡：进度与词数在父层算好传入（与书详情页头卡同源）。
     /// 学段徽章贴在封面上——书自报家门，书架因此不需要学段分节头；
     /// 付费书未解锁时封面加「试读」签
-    private func bookCard(_ book: WorldData) -> some View {
+    private func bookCard(_ book: WorldData, badge: String?, trial: Bool,
+                          wordCount: Int) -> BookCard {
         let stars = appModel.current?.stageStars ?? [:]
         let progress = appModel.curriculum.bookProgress(of: book, stars: stars)
+        let completed = progress.total > 0 && progress.done >= progress.total
+        let palette = Duo.worldPalette(book.colorHex)
+        return BookCard(
+            art: BookArtButton(book: book,
+                               badge: badge,
+                               kind: book.contentKind,
+                               completed: completed,
+                               trialTag: trial,
+                               onOpen: { onPush(.book(book.id)) }),
+            caption: BookCardCaption(kind: book.contentKind,
+                                     wordCount: wordCount,
+                                     done: progress.done,
+                                     total: progress.total,
+                                     completed: completed,
+                                     barColor: completed ? DS.accent : palette.color))
+    }
+
+    /// 词汇/诗词馆书卡：学段徽章按书的 category 自报
+    private func catalogBookCard(_ book: WorldData) -> BookCard {
         let badge = book.category.flatMap { cat in
             Self.allCategories.first(where: { $0.id == cat })?.label
         }
-        return BookCardView(book: book,
-                            badge: badge,
-                            trial: !appModel.bookAccess(book).isOpen,
-                            done: progress.done,
-                            total: progress.total,
-                            wordCount: appModel.curriculum.wordCount(of: book)) {
-            onPush(.book(book.id))
-        }
-    }
-
-    // MARK: 书卡：一格「实物书」——装帧封面立在同排书架上，馆藏信息做标牌。
-    // 词汇书 = 莫兰迪全幅布面封面 + 深色书脊 + 墨/白排印；
-    // 诗词书 = 宣纸线装（右缘朱线缝线 + 题签竖排 + 朱砂印）。书底沉进搁板
-    // 2pt 直接「坐」在板上（板的前立面挡住书底，同实物堆叠层级）；
-    // 落地软影把书钉在搁板上（物件插画的落地影，非 UI 浮层投影，
-    // 是 Zen 零阴影的例外位）；悬停 = 从书架抽出（上浮 + 影随 + 微放大），按下放回。
-
-    private struct BookCardView: View {
-        let book: WorldData
-        /// 学段标签（诗词/无分类书为 nil 不显示）
-        var badge: String? = nil
-        /// 付费书未解锁：封面「试读」签
-        var trial = false
-        let done: Int
-        let total: Int
-        let wordCount: Int
-        let onOpen: () -> Void
-
-        @State private var hovered = false
-
-        private var palette: (color: Color, edge: Color) { Duo.worldPalette(book.colorHex) }
-        private var kind: ContentKind { book.contentKind }
-        private var completed: Bool { total > 0 && done >= total }
-
-    var body: some View {
-        Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: 0) {
-                BookCoverArt(title: book.name,
-                             badge: badge,
-                             icon: Duo.categoryIcon(book.category),
-                             colorHex: book.colorHex,
-                             kind: kind,
-                             completed: completed,
-                             titleSize: 17,
-                             trialTag: trial)
-                    .aspectRatio(0.74, contentMode: .fit)
-                    .frame(maxWidth: 178)
-                    .scaleEffect(hovered ? 1.02 : 1)
-                    .offset(y: hovered ? -5 : 0)
-                    .shadow(color: .black.opacity(hovered ? 0.20 : 0.13),
-                            radius: hovered ? 13 : 6,
-                            x: 0, y: hovered ? 9 : 4)
-                    .animation(Motion.smooth, value: hovered)
-                // 书底不留悬空缝：直接坐进搁板（板面书上移 2pt 盖住书底）
-                shelfPlank
-                caption
-                    .padding(.top, 11)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(BookPullStyle())
-        .cursor(.pointingHand)
-        .onHover { hovered = $0 }
-        .help("打开「\(book.name)」：选练法、从任意章节开练")
-    }
-
-        /// 搁板：一块有厚度、受光、有木纹、会投影的木板。视觉五层——
-        /// ① 板顶面 3pt：微俯视角露出的板顶（最亮最暖，顶灯直射面）；
-        /// ② 折角棱线 1pt：顶面折向前立面的受光棱；
-        /// ③ 前立面 7.5pt：垂直受光渐变 + 顺纹木纹位图 + 沿板长色差；
-        /// ④ 下棱口 2pt：暗一档的板底棱线，板厚的收笔；
-        /// ⑤ 板自身向墙面投一道软影——板的体积与「钉在墙上承重」的感觉
-        /// 由这条影托出来（此前板无影无棱，读成贴在墙上的金纸条）。
-        /// 木色属物件色（灰橡暖调），不随纸面/星空翻转；板面上移 2pt 盖住
-        /// 书底（书「坐」进板里），负 padding 让一行连成整板
-        private var shelfPlank: some View {
-            VStack(spacing: 0) {
-                // 板顶面：微俯视角露出的板顶，最亮最暖（顶灯直射）
-                LinearGradient(stops: [
-                    .init(color: Color(hex: "#EFE4C6"), location: 0),
-                    .init(color: Color(hex: "#FAF3DE"), location: 0.35),
-                    .init(color: Color(hex: "#F0E6CB"), location: 1),
-                ], startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 3.5)
-                // 折角棱线：顶面折向立面的受光棱（一线亮于立面的暖白）
-                LinearGradient(colors: [Color(hex: "#FFFCED"), Color(hex: "#F7F0D9")],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 1)
-                ZStack {
-                    // 前立面：垂直受光（上亮 → 本色 → 底沉），层次拉开
-                    LinearGradient(stops: [
-                        .init(color: Color(hex: "#CBBD9A"), location: 0),
-                        .init(color: Color(hex: "#B7A986"), location: 0.45),
-                        .init(color: Color(hex: "#978765"), location: 0.85),
-                        .init(color: Color(hex: "#857453"), location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
-                    // 木纹：顺纹深浅线（烘焙位图），木质感的主要来源
-                    Image(nsImage: BookTexture.wood)
-                        .resizable()
-                    // 顺纹色差：木色沿板长的天然深浅（避免一整条均色塑料感）
-                    LinearGradient(stops: [
-                        .init(color: .white.opacity(0.07), location: 0),
-                        .init(color: .clear, location: 0.12),
-                        .init(color: .black.opacity(0.07), location: 0.33),
-                        .init(color: .clear, location: 0.46),
-                        .init(color: .white.opacity(0.05), location: 0.62),
-                        .init(color: .black.opacity(0.08), location: 0.8),
-                        .init(color: .clear, location: 0.94),
-                    ], startPoint: .leading, endPoint: .trailing)
-                }
-                .frame(height: 8)
-                // 下棱口：暗一档的板底棱线，厚度的收笔
-                LinearGradient(colors: [Color(hex: "#6E6244"), Color(hex: "#5F543C")],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 2)
-            }
-            .padding(.top, -2)
-            .padding(.horizontal, -12)
-            .shadow(color: .black.opacity(0.26), radius: 6, x: 0, y: 4)
-        }
-
-        /// 标本标牌：馆藏量 + 进度（书名在封面上，标牌不重复）
-        private var caption: some View {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\(wordCount) \(kind.unitNoun) · \(total) \(kind.stageNoun)")
-                    .font(.system(size: 11.5))
-                    .monospacedDigit()
-                    .foregroundStyle(DS.muted)
-                Capsule()
-                    .fill(DS.divider)
-                    .frame(height: 3.5)
-                    .overlay(alignment: .leading) {
-                        GeometryReader { geo in
-                            Capsule()
-                                .fill(completed ? DS.accent : palette.color)
-                                .frame(width: geo.size.width * min(Double(done) / Double(max(total, 1)), 1))
-                        }
-                    }
-                    .clipShape(Capsule())
-                Text(progressText)
-                    .font(.system(size: 11, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(progressColor)
-            }
-            .frame(maxWidth: 178, alignment: .leading)
-        }
-
-        /// 进度行文案：没开过就说「未开始」，别用「0/14 课」刷存在感
-        private var progressText: String {
-            if completed { return "已完成 ✓" }
-            if done == 0 { return "未开始" }
-            return "\(done)/\(total) \(kind.stageNoun)"
-        }
-
-        private var progressColor: Color {
-            if completed { return DS.accent }
-            if done == 0 { return DS.faint }
-            return DS.muted
-        }
+        return bookCard(book,
+                        badge: badge,
+                        trial: !appModel.bookAccess(book).isOpen,
+                        wordCount: appModel.curriculum.wordCount(of: book))
     }
 
     // MARK: 空状态（未装词书）
@@ -673,11 +520,255 @@ struct BookshelfView: View {
     }
 }
 
-// MARK: - 搁板材质：一次性烘焙的木纹位图
-// 板的「质感」底层：顺纹深浅线 + 木纤毛点用 CoreGraphics 烘成固定种子
-// 的位图（静态常量，进程内只烘一次），SwiftUI 拉伸铺在板面上。固定种子
-// 保证每次渲染纹理逐像素一致——滚动/悬停不会让木纹「闪」。
-// 板面只有 9pt 高，木纹必须极淡（±5% 明度），浓了读成塑料贴皮。
+/// 一张书卡的两个部件（行级书架：art 立板上、caption 挂板下，
+/// 一份进度计算喂两个部件）
+struct BookCard {
+    var art: BookArtButton
+    var caption: BookCardCaption
+}
+
+/// 书本体：可点击、悬停抽出的装帧封面
+struct BookArtButton: View {
+    let book: WorldData
+    /// 学段标签（诗词/无分类书为 nil 不显示）
+    var badge: String? = nil
+    var kind: ContentKind
+    var completed = false
+    /// 付费书未解锁：封面「试读」签
+    var trialTag = false
+    var onOpen: () -> Void
+
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: onOpen) {
+            BookCoverArt(title: book.name,
+                         worldId: book.id,
+                         badge: badge,
+                         icon: Duo.categoryIcon(book.category),
+                         colorHex: book.colorHex,
+                         kind: kind,
+                         completed: completed,
+                         titleSize: 17,
+                         trialTag: trialTag)
+                .aspectRatio(BookCoverAssets.displayAspect(worldId: book.id, kind: kind),
+                             contentMode: .fit)
+                // 统一书高：书架是等高书（240pt，与布面精装书同高），
+                // 宽度随初版开本自然变化；宽幅开本（汤姆·索亚 0.92）压到
+                // 200pt 宽安全上限防窄窗口溢出，视觉上只是「矮胖一点」
+                .frame(maxWidth: 200)
+                .frame(height: 240, alignment: .bottom)
+                .scaleEffect(hovered ? 1.02 : 1)
+                .offset(y: hovered ? -6 : 0)
+                .shadow(color: .black.opacity(hovered ? 0.22 : 0.14),
+                        radius: hovered ? 14 : 6,
+                        x: 0, y: hovered ? 10 : 4)
+                .animation(Motion.smooth, value: hovered)
+        }
+        .buttonStyle(BookPullStyle())
+        .cursor(.pointingHand)
+        .onHover { hovered = $0 }
+        .help("打开「\(book.name)」：选练法、从任意章节开练")
+    }
+}
+
+/// 标本标牌：馆藏量 + 进度（书名在封面上，标牌不重复）
+struct BookCardCaption: View {
+    var kind: ContentKind
+    let wordCount: Int
+    let done: Int
+    let total: Int
+    let completed: Bool
+    let barColor: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(wordCount) \(kind.unitNoun) · \(total) \(kind.stageNoun)")
+                .font(.system(size: 11.5))
+                .monospacedDigit()
+                .foregroundStyle(DS.muted)
+            Capsule()
+                .fill(DS.divider)
+                .frame(height: 3.5)
+                .overlay(alignment: .leading) {
+                    GeometryReader { geo in
+                        Capsule()
+                            .fill(barColor)
+                            .frame(width: geo.size.width * min(Double(done) / Double(max(total, 1)), 1))
+                    }
+                }
+                .clipShape(Capsule())
+            Text(progressText)
+                .font(.system(size: 11, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(progressColor)
+        }
+        .frame(maxWidth: 178, alignment: .leading)
+    }
+
+    /// 进度行文案：没开过就说「未开始」，别用「0/14 课」刷存在感
+    private var progressText: String {
+        if completed { return "已完成 ✓" }
+        if done == 0 { return "未开始" }
+        return "\(done)/\(total) \(kind.stageNoun)"
+    }
+
+    private var progressColor: Color {
+        if completed { return DS.accent }
+        if done == 0 { return DS.faint }
+        return DS.muted
+    }
+}
+
+// MARK: - 行级书架：每行一整块通长搁板（旧版逐卡拼板的接缝修复）
+// 旧 LazyVGrid 里每张书卡自带一段搁板，靠负 padding 搭接 4pt 连成「整板」；
+// 但木纹位图按各卡宽度各自拉伸 + 每段板各自投影，卡界处纹理错位成
+// 一排竖缝（走查截图可见）。行级结构把板从卡里抽出来：书按列数分块，
+// 每行铺一块通长板，书立于板顶面上——板是一块，缝就不存在了。
+// 列数算法与原 adaptive 网格一致（最小 168 + 间距 20），换窗宽时重排。
+
+/// 行级书架：书按列数分块，每行一块通长搁板 + 板下标牌行
+private struct ShelfRows: View {
+    let books: [WorldData]
+    let card: (WorldData) -> BookCard
+
+    /// 首帧先按常规内容宽排版（背景量宽在 onAppear 校正，常规窗口下无重排）
+    @State private var rowWidth: CGFloat = Chrome.contentWidth - Chrome.contentGutter * 2
+
+    private let spacing: CGFloat = 20
+    private let minColumn: CGFloat = 168
+
+    private var columns: Int {
+        max(1, Int((rowWidth + spacing) / (minColumn + spacing)))
+    }
+
+    private var rows: [[WorldData]] {
+        stride(from: 0, to: books.count, by: columns).map {
+            Array(books[$0..<min($0 + columns, books.count)])
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 32) {
+            ForEach(rows.indices, id: \.self) { index in
+                ShelfRow(books: rows[index], card: card)
+            }
+        }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { if geo.size.width > 0 { rowWidth = geo.size.width } }
+                    .onChange(of: geo.size.width) { _, width in
+                        if width > 0 { rowWidth = width }
+                    }
+            }
+        )
+    }
+}
+
+/// 一行：书立于搁板顶面（书底沉入 2.5pt，板的前立面挡住书底，
+/// 同实物堆叠层级），馆藏标牌挂在板下
+private struct ShelfRow: View {
+    let books: [WorldData]
+    let card: (WorldData) -> BookCard
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                // 板比书行左右各长 8pt：真搁板的两端不会与首末本书齐平
+                ShelfPlank()
+                    .padding(.horizontal, -8)
+                HStack(alignment: .bottom, spacing: 20) {
+                    ForEach(books) { book in
+                        card(book).art
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.bottom, ShelfPlank.height - ShelfPlank.sink)
+            }
+            HStack(alignment: .top, spacing: 20) {
+                ForEach(books) { book in
+                    card(book).caption
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.top, 12)
+        }
+    }
+}
+
+// MARK: - 搁板：一块有厚度、受光、有木纹、会投影的通长木板
+// 视觉五层——① 板顶面 4pt：微俯视角露出的板顶（最亮最暖，顶灯直射面）；
+// ② 受光棱 1pt：顶面折向前立面的亮线；③ 前立面 10pt：暖橡木色 + 顺纹
+// 木纹（横向无缝平铺）+ 顶面悬唇投影 + 沿板长色差与两端吃光衰减；
+// ④ 底棱口 2pt：暗一档的板底棱线，板厚的收笔；⑤ 双段落地影（贴板紧影
+// + 远影）托出板的体积与「钉在墙上承重」的感觉。
+// 木色属物件色（暖橡），不随纸面/星空翻转。
+
+struct ShelfPlank: View {
+    /// 板总厚：顶面 4 + 受光棱 1 + 前立面 10 + 底棱 2
+    static let height: CGFloat = 17
+    /// 书底沉入顶面的深度（书「坐」进板里，无悬空缝）
+    static let sink: CGFloat = 2.5
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // ① 板顶面：微俯视角露出的板顶，最亮最暖（顶灯直射）
+            LinearGradient(stops: [
+                .init(color: Color(hex: "#E3CD9C"), location: 0),
+                .init(color: Color(hex: "#F7EBC8"), location: 0.4),
+                .init(color: Color(hex: "#E0C894"), location: 1),
+            ], startPoint: .leading, endPoint: .trailing)
+                .frame(height: 4)
+            // ② 受光棱：顶面折向前立面的亮线
+            Rectangle()
+                .fill(Color(hex: "#FFF7DB"))
+                .frame(height: 1)
+            // ③ 前立面
+            ZStack {
+                // 木色本体：暖橡，垂直微渐变（上受光、下沉色）
+                LinearGradient(colors: [Color(hex: "#C9A76F"),
+                                        Color(hex: "#B18E5A"),
+                                        Color(hex: "#8E6F45")],
+                               startPoint: .top, endPoint: .bottom)
+                // 顺纹木纹：横向无缝平铺（一整板 + 无缝纹，接缝彻底消失）
+                Image(nsImage: BookTexture.wood)
+                    .resizable(resizingMode: .tile)
+                // 顶面悬唇在立面上的投影 + 底部沉色（垂直受光）
+                LinearGradient(stops: [
+                    .init(color: Color(hex: "#2E2213").opacity(0.30), location: 0),
+                    .init(color: .clear, location: 0.16),
+                    .init(color: .clear, location: 0.55),
+                    .init(color: Color(hex: "#241A0E").opacity(0.22), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                // 板长色差 + 两端端面吃光少（真木板的进深呼吸，避免均色塑料感）
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.16), location: 0),
+                    .init(color: .black.opacity(0), location: 0.05),
+                    .init(color: .white.opacity(0.05), location: 0.32),
+                    .init(color: .black.opacity(0.05), location: 0.6),
+                    .init(color: .white.opacity(0.04), location: 0.82),
+                    .init(color: .black.opacity(0.16), location: 1),
+                ], startPoint: .leading, endPoint: .trailing)
+            }
+            .frame(height: 10)
+            // ④ 底棱口：暗一档的板底棱线，厚度的收笔
+            LinearGradient(colors: [Color(hex: "#4E3E28"), Color(hex: "#3D2F1E")],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(height: 2)
+        }
+        // ⑤ 双段落地影：贴板紧影定厚度，远影托体积
+        .shadow(color: .black.opacity(0.20), radius: 3, x: 0, y: 2)
+        .shadow(color: .black.opacity(0.13), radius: 11, x: 0, y: 7)
+    }
+}
+
+// MARK: - 材质位图：一次性烘焙（固定种子，进程内只烘一次）
+// 材质的「质感」底层：木纹 / 布纹 / 纸纤用 CoreGraphics 烘成固定种子的
+// 位图（静态常量，进程内只烘一次），SwiftUI 以 tile 模式平铺。固定种子
+// 保证每次渲染纹理逐像素一致——滚动/悬停不会让纹理「闪」。
+// 三张图都做横向（布/纸含纵向）无缝：波动线在图宽内取整数周期，噪点
+// 平移补画副本，平铺拼合处逐像素连续——整板铺纹不再有周期接缝。
 
 enum BookTexture {
     /// SplitMix64：够用的确定性伪随机（0..<1）
@@ -716,57 +807,185 @@ enum BookTexture {
         return image
     }
 
-    /// 顺纹木纹：水平微波浪的深浅线（每板一张，跨行重复但幅度极淡，
-    /// 相邻卡的接缝处被 4pt 搭接盖住，读不出周期）
-    static let wood: NSImage = bake(CGSize(width: 256, height: 24), seed: 0x30D) { ctx, rng in
-        var y = 1.2
-        while y < 24 {
-            let dark = 0.06 + rng.next() * 0.07
-            ctx.setStrokeColor(NSColor.black.withAlphaComponent(dark).cgColor)
-            ctx.setLineWidth(0.5 + rng.next() * 0.7)
-            let amp = rng.next() * 1.2
-            let phase = rng.next() * 6.28
-            let wave = 40 + rng.next() * 70
-            let path = CGMutablePath()
-            path.move(to: CGPoint(x: 0, y: y + sin(phase) * amp))
-            var x: CGFloat = 0
-            while x < 256 {
-                x += 8
-                path.addLine(to: CGPoint(x: x, y: y + sin(phase + x / wave * 6.28) * amp))
-            }
-            ctx.addPath(path)
-            ctx.strokePath()
-            // 每条暗纹下缘配一条更淡的受光线，纹与纹才有起伏
-            ctx.setStrokeColor(NSColor.white.withAlphaComponent(dark * 0.8).cgColor)
-            ctx.setLineWidth(0.5)
-            let path2 = CGMutablePath()
-            path2.move(to: CGPoint(x: 0, y: y + 0.9 + sin(phase) * amp))
-            x = 0
-            while x < 256 {
-                x += 8
-                path2.addLine(to: CGPoint(x: x, y: y + 0.9 + sin(phase + x / wave * 6.28) * amp))
-            }
-            ctx.addPath(path2)
-            ctx.strokePath()
-            y += 1.7 + rng.next() * 2.3
+    /// 一条沿主轴方向、整数周期波动的细线（波动在 span 内取整周期 →
+    /// 平铺到图缘时相位回绕，拼合处无缝）
+    private static func waveLine(_ ctx: CGContext, vertical: Bool, at: CGFloat,
+                                 span: CGFloat, periods: Double, phase: Double,
+                                 amp: CGFloat, color: NSColor, width: CGFloat) {
+        ctx.setStrokeColor(color.cgColor)
+        ctx.setLineWidth(width)
+        func point(_ t: CGFloat) -> CGPoint {
+            let off = amp * CGFloat(sin(phase + Double(t) / Double(span) * 6.28 * periods))
+            return vertical ? CGPoint(x: at + off, y: t) : CGPoint(x: t, y: at + off)
         }
-        // 木纤毛：顺纹的短线毛点
-        for _ in 0..<110 {
-            let a = 0.04 + rng.next() * 0.06
+        let path = CGMutablePath()
+        path.move(to: point(0))
+        var t: CGFloat = 0
+        while t < span {
+            t += 5
+            path.addLine(to: point(t))
+        }
+        path.addLine(to: point(span))
+        ctx.addPath(path)
+        ctx.strokePath()
+    }
+
+    /// 顺纹木纹（搁板前立面）：生长轮深浅线 + 每纹下缘受光线 + 宽松木影带
+    /// + 纤毛点。尺寸 240×10 与板前立面同高（tile 恰好一排，纵向不重复）。
+    /// 画在暖橡渐变之上，暗纹 ±9% 明度——浓了塑料贴皮，淡了读不出木。
+    static let wood: NSImage = bake(CGSize(width: 240, height: 10), seed: 0x30D1) { ctx, rng in
+        let w: CGFloat = 240, h: CGFloat = 10
+        var y: CGFloat = 1.0
+        while y < h - 0.5 {
+            let dark = 0.09 + rng.next() * 0.09
+            let periods = Double([2, 3, 5][Int(rng.next() * 3)])
+            let phase = rng.next() * 6.28
+            let amp = 0.4 + rng.next() * 0.9
+            waveLine(ctx, vertical: false, at: y, span: w, periods: periods,
+                     phase: phase, amp: amp,
+                     color: .black.withAlphaComponent(dark),
+                     width: 0.5 + rng.next() * 0.8)
+            // 每条暗纹下缘配一条更淡的受光线，纹与纹才有起伏
+            waveLine(ctx, vertical: false, at: y + 0.8, span: w, periods: periods,
+                     phase: phase, amp: amp,
+                     color: .white.withAlphaComponent(dark * 0.75), width: 0.5)
+            y += 1.6 + rng.next() * 2.2
+        }
+        // 宽松木影带：板面天然的宽幅明暗带（极淡）
+        for _ in 0..<3 {
+            waveLine(ctx, vertical: false, at: rng.next() * h, span: w, periods: 1,
+                     phase: rng.next() * 6.28, amp: 0.6,
+                     color: .black.withAlphaComponent(0.05), width: 2.4)
+        }
+        // 木纤毛：顺纹短线毛点（三份平移补画，横向无缝）
+        for _ in 0..<150 {
+            let a = 0.05 + rng.next() * 0.07
             ctx.setFillColor(NSColor.black.withAlphaComponent(a).cgColor)
-            ctx.fill(CGRect(x: rng.next() * 252, y: rng.next() * 23,
-                            width: 1.5 + rng.next() * 3.5, height: 0.5))
+            let fx = rng.next() * w, fy = rng.next() * h
+            let fw = 1.5 + rng.next() * 4
+            for dx in [-w, CGFloat(0), w] {
+                ctx.fill(CGRect(x: fx + dx, y: fy, width: fw, height: 0.5))
+            }
+        }
+    }
+
+    /// 布面织纹（精装封面）：断续的经纬「纱段」交错 + 纤维噪点，透明底
+    /// 平铺。不用通长直线——通长经纬线读成方格窗纱；断续纱段才有织物的
+    /// 织与空。44×44、纱距 2.4，九份平移补画保证平铺无缝。
+    static let cloth: NSImage = bake(CGSize(width: 44, height: 44), seed: 0x9E17) { ctx, rng in
+        let s: CGFloat = 44
+        for axis in [false, true] {
+            var across: CGFloat = 1.2
+            while across < s {
+                var t = rng.next() * 5
+                while t < s {
+                    let seg = 3 + rng.next() * 8
+                    let jitter = (rng.next() - 0.5) * 0.6
+                    // 八成暗纱，两成亮纱（织物受光的丝光）
+                    let color: NSColor = rng.next() < 0.8
+                        ? .black.withAlphaComponent(0.026 + rng.next() * 0.026)
+                        : .white.withAlphaComponent(0.022 + rng.next() * 0.018)
+                    ctx.setStrokeColor(color.cgColor)
+                    ctx.setLineWidth(0.65 + rng.next() * 0.3)
+                    let end = min(t + seg, s + 6)
+                    for dx in [-s, CGFloat(0), s] {
+                        for dy in [-s, CGFloat(0), s] {
+                            let p1 = axis ? CGPoint(x: across + jitter + dx, y: t + dy)
+                                          : CGPoint(x: t + dx, y: across + jitter + dy)
+                            let p2 = axis ? CGPoint(x: across + jitter + dx, y: end + dy)
+                                          : CGPoint(x: end + dx, y: across + jitter + dy)
+                            ctx.move(to: p1)
+                            ctx.addLine(to: p2)
+                            ctx.strokePath()
+                        }
+                    }
+                    t = end + 1.2 + rng.next() * 2.6
+                }
+                across += 2.4
+            }
+        }
+        // 织物纤维点（九份平移补画，横纵皆无缝）
+        for _ in 0..<70 {
+            let a = 0.025 + rng.next() * 0.035
+            ctx.setFillColor(NSColor.black.withAlphaComponent(a).cgColor)
+            let fx = rng.next() * s, fy = rng.next() * s
+            let fw = 0.8 + rng.next() * 1.6, fh = 0.5 + rng.next() * 0.4
+            for dx in [-s, CGFloat(0), s] {
+                for dy in [-s, CGFloat(0), s] {
+                    ctx.fill(CGRect(x: fx + dx, y: fy + dy, width: fw, height: fh))
+                }
+            }
+        }
+    }
+
+    /// 宣纸纤维（诗词封面）：极淡的横纤 + 噪点，透明底平铺——
+    /// 纸的毛茸感，比重到看不出来为止
+    static let paper: NSImage = bake(CGSize(width: 56, height: 56), seed: 0x51C3) { ctx, rng in
+        let s: CGFloat = 56
+        for _ in 0..<26 {
+            waveLine(ctx, vertical: false, at: rng.next() * s, span: s, periods: 2,
+                     phase: rng.next() * 6.28, amp: 0.5,
+                     color: .black.withAlphaComponent(0.028 + rng.next() * 0.024),
+                     width: 0.5)
+        }
+        for _ in 0..<60 {
+            let a = 0.02 + rng.next() * 0.03
+            ctx.setFillColor(NSColor.black.withAlphaComponent(a).cgColor)
+            let fx = rng.next() * s, fy = rng.next() * s
+            let fw = 1 + rng.next() * 3, fh: CGFloat = 0.5
+            for dx in [-s, CGFloat(0), s] {
+                for dy in [-s, CGFloat(0), s] {
+                    ctx.fill(CGRect(x: fx + dx, y: fy + dy, width: fw, height: fh))
+                }
+            }
         }
     }
 }
 
-// MARK: - 装帧封面（书架卡与书详情头卡共用）：分馆两种装帧——
-// 词汇 = 布面精装（垂直受光 + 书脊棱线高光）；诗词 = 宣纸线装（朱线 + 题签）。
+// MARK: - 装帧封面（书架卡与书详情头卡共用）：分馆三种装帧——
+// 词汇 = 布面精装（垂直受光 + 书脊棱线高光）；诗词 = 宣纸线装（朱线 + 题签）；
+// 文库 = 公版初版真封面（扫描件，来源与许可见 docs/book-covers.md）。
 // 书的厚度交给书脊与落地影表达。曾垫「右下露 3px 纸页块」造厚度，
 // 但米色边贴着圆角绕一圈，深色画布上读成「边缘描线」，删（2026-09 走查）。
 
+/// 真实书封资产：Resources/BookCovers/cover_lib<world id>.jpg。
+/// 文学馆的公版初版封面/扉页扫描（1929 年前出版，作品与复制品均无版权负担）；
+/// 缺图返回 nil，调用方回落程序化装帧（回退纪律同 GameBackdrop/HandGuideAsset）；
+/// 进程内缓存——书架网格每次 body 求值都取封面，不缓存会反复走磁盘解码。
+enum BookCoverAssets {
+
+    private static var cache: [Int: NSImage] = [:]
+
+    /// 文库世界 id → 内置初版封面；非文库书或无图返回 nil
+    static func cover(worldId: Int) -> NSImage? {
+        if let hit = cache[worldId] { return hit }
+        // SwiftPM bundle 与 XcodeGen 资源阶段的目录结构不同，多路径兜底
+        // （SPM：Resources/BookCovers/；Xcode 工程：group 平铺进主包根目录）
+        for sub in ["Resources/BookCovers", "BookCovers", nil] {
+            if let url = Bundle.module.url(forResource: "cover_lib\(worldId)",
+                                           withExtension: "jpg", subdirectory: sub),
+               let image = NSImage(contentsOf: url) {
+                cache[worldId] = image
+                return image
+            }
+        }
+        return nil
+    }
+
+    /// 书封展示宽高比：真封面按扫描件原始比例（钳在书形区间，防异常图撑破书架），
+    /// 其余回落布面精装定比。书架卡与书详情头卡共用这一个比值来源，
+    /// 外层 .aspectRatio 与封面分支才能一致，不会出现框与图互相留空。
+    static func displayAspect(worldId: Int, kind: ContentKind) -> CGFloat {
+        guard kind == .library, let image = cover(worldId: worldId) else { return 0.74 }
+        let ratio = image.size.width / max(image.size.height, 1)
+        return min(max(ratio, 0.55), 0.95)
+    }
+}
+
 struct BookCoverArt: View {
     let title: String
+    /// 文库世界的 id：有内置真封面时走真实封面分支（nil = 永远程序化装帧）
+    var worldId: Int? = nil
     var badge: String? = nil
     var icon: String? = nil
     var colorHex: String = "#8FA6BC"
@@ -784,6 +1003,9 @@ struct BookCoverArt: View {
         ZStack(alignment: .topTrailing) {
             if kind == .poem {
                 poemCover
+            } else if kind == .library, let worldId,
+                      let image = BookCoverAssets.cover(worldId: worldId) {
+                realCover(image)
             } else {
                 vocabCover
             }
@@ -794,10 +1016,66 @@ struct BookCoverArt: View {
         }
     }
 
+    // MARK: 文库馆：初版真封面
+    // 真封面自带书名与装帧设计，叠加层只做两件事：板材语言（内倒角、折缝、
+    // 受光/缘影，与布面精装同一套光照）和角标可读性——真封面颜色不可控，
+    // 徽章/试读签一律垫黑底衬签，裸字会被浅色封面的留白吃掉。
+
+    private func realCover(_ image: NSImage) -> some View {
+        ZStack(alignment: .topLeading) {
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFill()
+            // 顶部环境反光 + 右缘曲率（封面板材的受光语言，压到最低存在感）
+            LinearGradient(colors: [.white.opacity(0.08), .clear],
+                           startPoint: .top, endPoint: .center)
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.94),
+                .init(color: .black.opacity(0.10), location: 1),
+            ], startPoint: .leading, endPoint: .trailing)
+            // 精装折缝：封面板翻折处的暗缝 + 沟棱亮线（无脊面带，不遮画心）
+            HStack(spacing: 0) {
+                Rectangle().fill(Color.black.opacity(0.15)).frame(width: 1.2)
+                Rectangle().fill(Color.white.opacity(0.18)).frame(width: 0.8)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 7)
+            if badge != nil || trialTag {
+                HStack(spacing: 5) {
+                    if let badge, !badge.isEmpty { Text(badge) }
+                    if trialTag {
+                        Text("试读")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color(hex: "#F5D27A"))
+                    }
+                }
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.5)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .background(Capsule().fill(Color.black.opacity(0.46)))
+                .padding(8)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        // 精装板厚：内倒角（上缘受光、下缘入影）——与布面精装同一笔收笔
+        .overlay(
+            RoundedRectangle(cornerRadius: 9)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.45),
+                                                      .white.opacity(0.06),
+                                                      .black.opacity(0.10),
+                                                      .black.opacity(0.24)],
+                                             startPoint: .top, endPoint: .bottom),
+                              lineWidth: 1)
+        )
+    }
+
     // MARK: 词汇馆：布面精装
 
     private var vocabCover: some View {
         ZStack(alignment: .topLeading) {
+            let watermark = String(title.prefix(1))
             // 布面：垂直受光（顶亮 → 中间本色 → 底部微沉）
             RoundedRectangle(cornerRadius: 9)
                 .fill(LinearGradient(stops: [
@@ -805,33 +1083,53 @@ struct BookCoverArt: View {
                     .init(color: palette.color, location: 0.42),
                     .init(color: palette.color.darkened(0.12), location: 1),
                 ], startPoint: .top, endPoint: .bottom))
-            // 压印水印：书名首字的大号衬线压花，同色异向微调——布面上的织纹深度，
-            // 也是每本书的第二辨识位（白字压亮、墨字压暗，都只露 8%）
-            Text(String(title.prefix(1)))
-                .font(.system(size: 84, weight: .bold, design: .serif))
-                .foregroundStyle(titleInk.opacity(0.08))
-                .scaleEffect(x: 0.9, y: 1.1)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .offset(x: 14, y: -10)
+            // 布面织纹：经纬细线平铺（布而非卡纸的表层语言）
+            Image(nsImage: BookTexture.cloth)
+                .resizable(resizingMode: .tile)
+            // 右缘曲率：封面朝右折离视线，边缘微沉（厚度的第二暗示）
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.93),
+                .init(color: .black.opacity(0.10), location: 1),
+            ], startPoint: .leading, endPoint: .trailing)
+            // 压印水印：首字凹嵌布面——上缘暗影 + 下缘亮棱 + 本体，
+            // 三层错位 0.8pt 读成「压痕」；亮棱只给 5%，浓了读成白色贴花
+            ZStack {
+                Text(watermark)
+                    .font(.system(size: 84, weight: .bold, design: .serif))
+                    .foregroundStyle(Color.black.opacity(0.09))
+                    .offset(y: -0.7)
+                Text(watermark)
+                    .font(.system(size: 84, weight: .bold, design: .serif))
+                    .foregroundStyle(Color.white.opacity(0.05))
+                    .offset(y: 0.7)
+                Text(watermark)
+                    .font(.system(size: 84, weight: .bold, design: .serif))
+                    .foregroundStyle(titleInk.opacity(0.06))
+            }
+            .scaleEffect(x: 0.9, y: 1.1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .offset(x: 14, y: -10)
             // 顶部一道环境反光
             RoundedRectangle(cornerRadius: 9)
                 .fill(LinearGradient(colors: [.white.opacity(0.12), .clear],
                                      startPoint: .top, endPoint: .center))
-            // 书脊：贴左缘深一档，右棱一条受光线
+            // 书脊 + 精装折面沟：脊面包裹（受光渐变）→ 折缝（暗）→
+            // 沟棱（亮一线）——硬壳书封翻折处的立体位
             HStack(spacing: 0) {
                 UnevenRoundedRectangle(topLeadingRadius: 9,
                                        bottomLeadingRadius: 9,
                                        bottomTrailingRadius: 0,
                                        topTrailingRadius: 0)
-                    .fill(LinearGradient(colors: [palette.edge.darkened(0.04),
-                                                  palette.edge.darkened(0.14)],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: 13)
-                    .overlay(alignment: .trailing) {
-                        Rectangle()
-                            .fill(.white.opacity(0.32))
-                            .frame(width: 1)
-                    }
+                    .fill(LinearGradient(colors: [palette.edge.darkened(0.02),
+                                                  palette.edge.darkened(0.20)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(width: 14)
+                Rectangle()
+                    .fill(Color.black.opacity(0.22))
+                    .frame(width: 1.5)
+                Rectangle()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(width: 1)
                 Spacer(minLength: 0)
             }
             // 版面文：学段徽章（上）→ 短规线 + 书名排印（下）
@@ -861,20 +1159,29 @@ struct BookCoverArt: View {
                 Text(title)
                     .font(.system(size: titleSize, weight: .semibold, design: .serif))
                     .foregroundStyle(titleInk)
+                    // 印刷凹凸：字墨压进布面的细微落影
+                    .shadow(color: .black.opacity(titleInk == .white ? 0.28 : 0.14),
+                            radius: 0.7, x: 0, y: 0.8)
                     .lineLimit(3)
                     .minimumScaleFactor(0.72)
                     .multilineTextAlignment(.leading)
                     .lineSpacing(2)
                     .padding(.top, 8)
             }
-            .padding(.leading, 13 + 13)   // 书脊 + 呼吸
+            .padding(.leading, 14 + 2.5 + 12)   // 书脊 + 折缝 + 呼吸
             .padding(.trailing, 12)
             .padding(.vertical, 13)
         }
         .clipShape(RoundedRectangle(cornerRadius: 9))
+        // 精装板厚：内倒角（上缘受光、下缘入影）——封面板材的 1pt 收笔
         .overlay(
             RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(palette.edge.opacity(0.45), lineWidth: 1)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.45),
+                                                      .white.opacity(0.06),
+                                                      .black.opacity(0.10),
+                                                      .black.opacity(0.24)],
+                                             startPoint: .top, endPoint: .bottom),
+                              lineWidth: 1)
         )
     }
 
@@ -887,6 +1194,11 @@ struct BookCoverArt: View {
                                               PoemInk.paper,
                                               PoemInk.paper.darkened(0.05)],
                                      startPoint: .top, endPoint: .bottom))
+                .overlay(
+                    // 宣纸纤维：极淡横纤 + 噪点平铺（纸的毛茸感）
+                    Image(nsImage: BookTexture.paper)
+                        .resizable(resizingMode: .tile)
+                )
                 .overlay(
                     RoundedRectangle(cornerRadius: 9)
                         .strokeBorder(PoemInk.ink.opacity(0.16), lineWidth: 1)
@@ -925,6 +1237,8 @@ struct BookCoverArt: View {
                 RoundedRectangle(cornerRadius: 3)
                     .strokeBorder(PoemInk.ink.opacity(0.12), lineWidth: 1)
             )
+            // 题签是贴上去的纸片：一点落地影让它浮于纸面
+            .shadow(color: PoemInk.ink.opacity(0.14), radius: 2, y: 1)
             .padding(11)
         }
     }
@@ -975,6 +1289,8 @@ struct BookPullStyle: ButtonStyle {
 
 struct BookCoverView: View {
     let title: String
+    /// 文库世界的 id：有内置真封面时走真实封面分支（nil = 永远程序化装帧）
+    var worldId: Int? = nil
     var icon: String = ""
     var colorHex: String = "#8FA6BC"
     /// 学段标签（nil 不显示）
@@ -984,16 +1300,22 @@ struct BookCoverView: View {
     var compact: Bool = true
     var lifted: Bool = false
     var kind: ContentKind = .vocab
+    /// 统一书高（头卡等高书）：宽度随封面比例浮动
+    var displayHeight: CGFloat = 156
 
     var body: some View {
         BookCoverArt(title: title,
+                     worldId: worldId,
                      badge: badge,
                      icon: icon.isEmpty ? nil : icon,
                      colorHex: colorHex,
                      kind: kind,
                      titleSize: 14)
-            .aspectRatio(0.76, contentMode: .fit)
-            .frame(width: 116)
+            .aspectRatio(worldId.map { BookCoverAssets.displayAspect(worldId: $0, kind: kind) }
+                               ?? 0.76,
+                         contentMode: .fit)
+            .frame(maxWidth: displayHeight * 0.96)
+            .frame(height: displayHeight, alignment: .bottom)
             .shadow(color: .black.opacity(0.12), radius: 6, y: 4)
     }
 }
@@ -1114,6 +1436,7 @@ struct BookDetailView: View {
         let words = appModel.curriculum.unitTotal(of: world)
         return HStack(spacing: 20) {
             BookCoverView(title: world.name,
+                          worldId: world.id,
                           icon: Duo.categoryIcon(world.category),
                           colorHex: world.colorHex,
                           seed: world.id,

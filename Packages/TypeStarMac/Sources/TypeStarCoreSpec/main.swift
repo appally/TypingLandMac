@@ -179,15 +179,16 @@ it("门槛分级") {
     try expectEqual(goals.stars(accuracy: 0.9, cpm: 40), 2)
     try expectEqual(goals.stars(accuracy: 1.0, cpm: 75), 3)
 }
-it("结算三颗星") {
+it("结算星数（四星速度线回落）") {
     let clock = FakeClock()
     let engine = TypingEngine(units: [String(repeating: "a", count: 40)], clock: clock.closure)
     for _ in 0..<40 { engine.input("a"); clock.advance(0.75) }
     guard case .sessionCompleted(let r) = engine.result.map(KeyResult.sessionCompleted) else {
         throw SpecError("缺少结算结果")
     }
-    // 末键 t=29.25s：CPM = 40/29.25*60 ≈ 82.05 → 三星（≥70）
-    try expectEqual(r.stars, 3)
+    // 末键 t=29.25s：CPM = 40/29.25*60 ≈ 82.05 → 达标 3 星（≥cpmMax 70），
+    // 且 ≥ 回落速度线 cpm3 = cpmMax+10 = 80 → 五档制下 4 星（旧词包无 cpm3 字段）
+    try expectEqual(r.stars, 4)
     try expectNear(r.accuracy, 1, 0.001)
     try expectNear(r.cpm, 82.05, 0.5)
 }
@@ -221,7 +222,7 @@ print("课程库")
 let curriculum = try CurriculumStore(vocabPacksDirectory: nil)
 it("课程结构完整") {
     try expectEqual(curriculum.visibleWorlds.count, 7)      // 儿童主线 7 世界（数字群岛、标点海湾、拼音大陆）
-    try expectEqual(curriculum.vocabWorlds.count, 25)       // 内置词书 25 本（词汇 3 + 诗词小书 10 + 文库 12）
+    try expectEqual(curriculum.vocabWorlds.count, 33)       // 内置词书 33 本（词汇 3 + 诗词小书 10 + 文库 20）
     try expectEqual(curriculum.visibleStages.count, 101)
     try expect(curriculum.wordSets["homeShort"]?.contains("salad") == true)
     try expect((curriculum.wordSets["sentences"]?.count ?? 0) >= 8)
@@ -773,11 +774,12 @@ it("词不够时用键位组合补齐且重点键优先") {
 }
 
 print("外部词汇包")
-/// 生成一个最小合法词包（世界 5 + 词表 t1），可自定义 stageId/setId
+/// 生成一个最小合法词包（世界 9 + 词表 t1；不得用主线 1-7/内置书已占 id，会整包被拒），
+/// 可自定义 stageId/setId
 func makePackJSON(stageId: Int = 901, setId: String = "t1") -> String {
     """
     {"format": 1, "name": "测试包",
-     "worlds": [{"id": 5, "name": "词汇大陆", "subtitle": "测试", "colorHex": "#26A69A",
+     "worlds": [{"id": 9, "name": "词汇大陆", "subtitle": "测试", "colorHex": "#26A69A",
                   "goalDefaults": {"accuracy": 0.88, "cpm1": 15, "cpm2": 30, "cpmMax": 50},
                   "stages": [{"id": \(stageId), "index": 1, "x": 0.1, "y": 0.6, "title": "测试关",
                               "requires": [],
@@ -804,7 +806,7 @@ it("词包合并：世界 + 词表 + 课时单元 + 首关解锁") {
 
     let store = try CurriculumStore(vocabPacksDirectory: dir)
     try expectEqual(store.visibleWorlds.count, 8)                // 内置主线 7 + 词包世界 1（非 hidden）
-    try expectEqual(store.vocabWorlds.count, 25)                  // 内置词书 25（诗词小书群；书包 hidden；外部词包世界不计入）
+    try expectEqual(store.vocabWorlds.count, 33)                  // 内置词书 33（诗词小书群；书包 hidden；外部词包世界不计入）
     try expectEqual(store.wordSets["t1"], ["cat", "dog"])
     let stage = try store.stage(id: 901) ?? { throw SpecError("词包关卡缺失") }()
     try expect(store.world(of: 901)?.name == "词汇大陆")

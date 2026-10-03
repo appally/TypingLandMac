@@ -16,11 +16,14 @@ import TypeStarCore
 //     金杯纪录章、键帽播放钮。此前它困在单列瓦片里连名字都截断——根因是
 //     SwiftUI 的 LazyVGrid 会吞掉 if-let 分支里的 gridCellColumns（跨列失效、
 //     网格末行留洞）；dailyGame 改为非可选并无条件渲染，根治。
-//   • 瓦片改为图主导的游戏卡：整幅水彩封面 + 左对齐名称 + 金杯纪录章；
-//     封面上的图标涂改与渐变污渍移除（封面即预告，名字即身份）。
+//   • 瓦片改为图主导的游戏卡：整幅封面 + 左对齐名称 + 金杯纪录章；
+//     封面 = 各游戏场景 applyCoverPose 摆出的「封面定格照」（GameCoverSnapshot
+//     离屏生成、Scripts/make-game-covers.sh 入库）——封面即玩法：接苹果有
+//     苹果与篮、打地鼠有探头地鼠，不再是氛围底图 + 读名字猜玩法。
 //   • 去掉外层大卡：页头、英雄卡、瓦片直接铺在画布上（同书房页面语言），
 //     「画布套白卡套灰片」的三层嵌套减为两层。
-//   • 共用 nightSky 底图的三款游戏按色相错开，三连同图不再出现。
+//   • 14 款各有一张专属封面，夜空四款不再同图连排；封面只压一层极淡
+//     主题色罩统一整面网格的响度。
 //   • 纪录统一金杯语义（金 = 奖励），绿色让位给行动位；悬停 = 该游戏的
 //     主题色描边 + 微浮起（同书房任务卡），每款游戏一枚专属莫兰迪主题色。
 
@@ -117,11 +120,13 @@ struct ArcadeView: View {
             .foregroundStyle(DS.faint)
     }
 
-    // MARK: 游戏网格（卡头 + 英雄横幅 + 14 瓦片，直接铺在画布上）
+    // MARK: 游戏网格（解锁进度 + 英雄横幅 + 14 瓦片，直接铺在画布上）
 
     private var gridSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionHeader
+            if unlockedCount < Self.games.count {
+                sectionHeader
+            }
             Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                 GridRow {
                     // Grid 对 gridCellColumns 的支持可靠（LazyVGrid 会吞掉跨列，
@@ -155,30 +160,17 @@ struct ArcadeView: View {
         }
     }
 
-    /// 卡头：全部游戏 + 右侧解锁进度（儿童档案；全解锁时不占位）
+    /// 卡头：仅儿童档案未全解锁时出现（右侧解锁进度条）；全解锁整行不占位
     private var sectionHeader: some View {
         HStack(spacing: 8) {
-            Image(systemName: "gamecontroller")
-                .font(.system(size: 14, weight: .medium))
+            Spacer(minLength: 0)
+            Text("已解锁 \(unlockedCount)/\(Self.games.count)")
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
                 .foregroundStyle(DS.muted)
-            Text("全部游戏")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(DS.ink)
-            Text("\(Self.games.count) 款")
-                .font(.system(size: 12))
-                .foregroundStyle(DS.muted)
-            Spacer(minLength: 12)
-            if unlockedCount < Self.games.count {
-                HStack(spacing: 8) {
-                    Text("已解锁 \(unlockedCount)/\(Self.games.count)")
-                        .font(.system(size: 11, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(DS.muted)
-                    ProgressBackground(width: 64,
-                                       ratio: Double(unlockedCount) / Double(Self.games.count),
-                                       color: DS.accent)
-                }
-            }
+            ProgressBackground(width: 64,
+                               ratio: Double(unlockedCount) / Double(Self.games.count),
+                               color: DS.accent)
         }
     }
 
@@ -238,33 +230,39 @@ struct ArcadeView: View {
     @State private var hovered = false
 
     /// 英雄横幅的底图：右缘起约 55% 宽渐入纸面，向左淡出——
-    /// 图是氛围不是幕布，文字区必须保持在纸上；罩色随遮罩一起淡入（同瓦片封面）
+    /// 图是氛围不是幕布，文字区必须保持在纸上；罩色随遮罩一起淡入（同瓦片封面）。
+    /// 底图挂在 Color.clear 的 overlay 上、不参与理想高度测量——scaledToFill
+    /// 的图片会按 250pt 宽对应的高宽比报出理想高度，把 Grid 行高抬到瓦片之上，
+    /// 同行瓦片被居中夹空；英雄卡必须与同行瓦片同高，行高只能由瓦片决定
     private func heroArt(_ game: GameKind) -> some View {
-        Group {
-            if let cover = GameBackdrop.cover(for: game) {
-                HStack {
-                    Spacer(minLength: 0)
-                    Image(nsImage: cover)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 250)
-                        .frame(maxHeight: .infinity)
-                        .clipped()
-                        .overlay(Rectangle()
-                            .fill(game.tint.opacity(game.coverWashOpacity)))
+        Color.clear
+            .overlay {
+                Group {
+                    if let cover = GameBackdrop.cover(for: game) {
+                        HStack {
+                            Spacer(minLength: 0)
+                            Image(nsImage: cover)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 250)
+                                .frame(maxHeight: .infinity)
+                                .clipped()
+                                .overlay(Rectangle()
+                                    .fill(game.tint.opacity(0.08)))
+                        }
+                        .mask(
+                            LinearGradient(stops: [
+                                .init(color: .black.opacity(0), location: 0.42),
+                                .init(color: .black.opacity(0.9), location: 0.85),
+                            ], startPoint: .leading, endPoint: .trailing)
+                        )
+                    } else {
+                        // 缺素材回退：淡主题色托盘，功能不受影响（同 GameBackdrop 纪律）
+                        Rectangle().fill(game.tint.opacity(0.12))
+                    }
                 }
-                .mask(
-                    LinearGradient(stops: [
-                        .init(color: .black.opacity(0), location: 0.42),
-                        .init(color: .black.opacity(0.9), location: 0.85),
-                    ], startPoint: .leading, endPoint: .trailing)
-                )
-            } else {
-                // 缺素材回退：淡主题色托盘，功能不受影响（同 GameBackdrop 纪律）
-                Rectangle().fill(game.tint.opacity(0.12))
             }
-        }
-        .allowsHitTesting(false)
+            .allowsHitTesting(false)
     }
 
     /// 英雄横幅的纪录行：有纪录 = 金杯 + 纪录分 + 局规；无纪录 = 局规 + 邀请语
@@ -416,9 +414,8 @@ struct GameTileView: View {
               : "\(game.displayName) · \(unlockHint)")
     }
 
-    /// 封面带：与游戏内水彩底图同源（瓦片即预告），整幅铺满上圆角。
-    /// 不再叠图标与渐变污渍——封面承担氛围，名字承担身份。
-    /// 共用 nightSky 的三款游戏按 coverHueShift 错开色相，三连同图不再出现；
+    /// 封面带：场景定格照（GameBackdrop.cover 优先读 GameCovers/<gameId>.jpg，
+    /// 水彩底图退为缺图回退），整幅铺满上圆角。
     /// 锁定态去色压暗 + 居中锁章；缺素材回退主题色托盘 + 图标（纪律同 GameBackdrop）
     @ViewBuilder
     private var cover: some View {
@@ -439,10 +436,10 @@ struct GameTileView: View {
         .saturation(unlocked ? 1 : 0)
         .opacity(unlocked ? 1 : 0.5)
         .clipped()
-        // 主题色罩：默认极淡（统一整面网格的响度）；共用 nightSky 的三款
-        // 加重罩色互相错开（hueRotation 对 Image(nsImage:) 实测不生效）
+        // 主题色罩：极淡一层，统一整面网格的响度（每款已有专属封面，
+        // 不再需要共图错开的加重罩色）
         .overlay(Rectangle()
-            .fill(game.tint.opacity(unlocked ? game.coverWashOpacity : 0)))
+            .fill(game.tint.opacity(unlocked ? 0.08 : 0)))
         .overlay {
             if !unlocked {
                 Image(systemName: "lock.fill")
@@ -508,18 +505,6 @@ extension GameKind {
         case .risingWords: return Color(hex: "#527E9A")  // 深海蓝
         case .keyMemory: return Color(hex: "#8B86A3")    // 记忆灰紫
         case .starDefense: return Color(hex: "#5F7E9E")  // 舰队石板蓝
-        }
-    }
-
-    /// 封面色相错开量：starMemory / meteorGuard / starMaze 共用 nightSky 底图，
-    /// 三张同图连排是网格里最刺眼的重复——用主题色罩错开（coverWashOpacity），
-    /// hueRotation 对 Image(nsImage:) 实测不生效，故不用色相旋转
-    var coverWashOpacity: Double {
-        switch self {
-        case .starMemory: return 0.22
-        case .meteorGuard: return 0.32
-        case .starMaze: return 0.32
-        default: return 0.08
         }
     }
 }

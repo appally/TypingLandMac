@@ -5,17 +5,23 @@ import TypeStarCore
 /// 「词云升空」：Typesy rising-words 模型移植——一摞词块持续上浮，
 /// 最底（当前）词亮出，其余是后续词的**预告**。打对当前词的字符逐格点亮，
 /// 整词完成时该块「摘星」爆裂、整摞回落一格，摘得越快加成越高。
-/// 到顶不判负：词块在顶部琥珀色悬停示警，等孩子打完。
+/// 到顶不判负：栈爬到硬上限即悬停（词卡呼吸转红 + 水面警戒带脉动），等孩子打完。
+/// 预告词卡上方一圈新鲜度气泡：随拖延逐颗飘散，把「摘得越快越值钱」画出来。
 ///
 /// 这是本项目第一个**多词同屏**场景：后续词从 `activeEngine.units` 读出，
 /// 首字母桶（FirstLetterIndex）把当前期望键映射到同首字母的预告词——
 /// 「下一个要打的键，恰好也是它的开头」做同色提示，是无成本的教学联想。
 final class RisingWordsScene: TypingGameScene {
 
-    /// 词块几何：宽 210 高 44，纵向间距 54（4px 呼吸缝）
+    /// 词块几何：当前词卡 210×44，预告卡缩为 210×36。当前词与首张预告之间留
+    /// 足呼吸缝（连击喝彩在缝里弹出），预告再往上逐档压缩——栈顶收敛，整摞的
+    /// 爬升量可控且每张卡之间都有净空（视口高 272pt，旧版等距 54 的 4 连摞高
+    /// 248pt，上浮 24pt 预告词就出界；卡同高时压缩间距会让描边互相叠压）
     private let blockW: CGFloat = 210
     private let blockH: CGFloat = 44
     private var blockSpacing: CGFloat { blockH + 10 }
+    private var previewH: CGFloat { 36 }
+    private var slotGaps: [CGFloat] { [blockSpacing, 46, 42, 36] }
 
     /// 上浮速度（pt/s）。基础 16，词摞越空越快（Typesy：speedPerRound 递增）
     private var riseSpeed: CGFloat = 16
@@ -39,8 +45,21 @@ final class RisingWordsScene: TypingGameScene {
     private var pickedCount = 0
     /// 首字母桶（预告词教学提示）
     private var letterIndex = FirstLetterIndex()
-    /// 危险区高度（顶部琥珀示警带）
-    private var dangerTop: CGFloat { size.height - 96 }
+    /// 栈的爬升上限：最顶词块顶边距场景顶部固定留 12pt，到顶硬停悬停。
+    /// 旧实现「到顶后 0.25 倍速永远爬」没有终点：一是预告词稳态必然出界，
+    /// 二是悬停没有「到位」的时刻，警示色阈值只能挂在任意刻度上
+    private var stackRiseCap: CGFloat {
+        let topIsPreview = blocks.count > 1
+        let topExtent = slotY(max(blocks.count - 1, 0))
+            + (topIsPreview ? previewH / 2 : blockH / 2)
+        return max(0, size.height - 12 - topExtent)
+    }
+
+    // 悬停示警的按帧驱动状态（绝对值，不用 SKAction）：呼吸挂词卡、脉动挂
+    // 警戒带，与挂在包裹节点上的 popIn/squash/shake 分层，互不抢缩放
+    private var hoverAge: TimeInterval = 0
+    /// 当前是否悬停在爬升上限（update 每帧刷新，表现钩子读它）
+    private var hoveringNow = false
 
     override init(size: CGSize) {
         super.init(size: size)
@@ -74,9 +93,9 @@ final class RisingWordsScene: TypingGameScene {
     // MARK: 场景搭建
 
     private func buildDangerBand() {
-        let band = SKShapeNode(rectOf: CGSize(width: size.width, height: 40))
-        band.fillColor = SKColor(red: 1.0, green: 0.72, blue: 0.25, alpha: 0.10)
-        band.strokeColor = SKColor(red: 1.0, green: 0.72, blue: 0.25, alpha: 0.45)
+        let band = SKShapeNode()
+        band.fillColor = SKColor(red: 1.0, green: 0.72, blue: 0.25, alpha: 0.12)
+        band.strokeColor = SKColor(red: 1.0, green: 0.72, blue: 0.25, alpha: 0.5)
         band.lineWidth = 2
         band.zPosition = -1
         band.name = "dangerBand"
@@ -84,12 +103,28 @@ final class RisingWordsScene: TypingGameScene {
         layoutDangerBand()
     }
 
-    /// 警示带随尺寸重铺(SKShapeNode 的 path 定宽,只挪 position 不够)
+    /// 警示带画成水面：下缘一道缓幅正弦波，波浪以上是琥珀浅滩——词是气泡、
+    /// 浮出水面就逃走的隐喻，比一条直线警戒带可读。悬停示警时整带脉动（update）。
+    /// 随尺寸重铺（SKShapeNode 的 path 定宽，只挪 position 不够）
     private func layoutDangerBand() {
         guard let band = childNode(withName: "dangerBand") as? SKShapeNode else { return }
-        band.path = CGPath(rect: CGRect(x: -size.width / 2, y: -20, width: size.width, height: 40),
-                           transform: nil)
-        band.position = CGPoint(x: size.width / 2, y: size.height - 20)
+        let depth: CGFloat = 26          // 波浪中线距场景顶部
+        let amplitude: CGFloat = 5
+        let wavelength: CGFloat = 96
+        let w = size.width
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 0, y: 0))
+        path.addLine(to: CGPoint(x: 0, y: -depth))
+        var x: CGFloat = 0
+        while x < w {
+            x = min(x + 12, w)
+            let y = -depth + amplitude * sin(x / wavelength * 2 * .pi)
+            path.addLine(to: CGPoint(x: x, y: y))
+        }
+        path.addLine(to: CGPoint(x: w, y: 0))
+        path.closeSubpath()
+        band.path = path
+        band.position = CGPoint(x: 0, y: size.height)
     }
 
     /// 星星按 init 尺寸散布,resize 后顶部一截会落在屏外;同 seed 重散,
@@ -104,7 +139,7 @@ final class RisingWordsScene: TypingGameScene {
 
     /// 槽位逻辑 y（index 0 贴底，向上排）；实际渲染 y = 槽位 y + stackOffset
     private func slotY(_ index: Int) -> CGFloat {
-        64 + CGFloat(index) * blockSpacing
+        64 + slotGaps.prefix(max(0, index)).reduce(CGFloat(0), +)
     }
 
     /// 用引擎的当前词 + 后续词重建可见栈（换词/重开时）
@@ -140,6 +175,11 @@ final class RisingWordsScene: TypingGameScene {
         letterIndex.rebuild(words: Array(texts.dropFirst()))
         applyLetterHints(expected: activeEngine?.expected)
         if let first = blocks.first { popIn(first.node) }
+        // 新词开新仪表：悬停态与新鲜度全部归位，气泡环挂当前词卡
+        hoverAge = 0
+        hoveringNow = false
+        staleHintShown = false
+        if let first = blocks.first { buildFreshnessRing(on: first.node) }
     }
 
     /// 当前词块字号：字母是主角，给足字号；词长超出块宽才逐档收缩
@@ -147,13 +187,16 @@ final class RisingWordsScene: TypingGameScene {
         text.count > 14 ? 17 : (text.count > 8 ? 22 : 26)
     }
 
-    /// 词块卡片：当前词奶油底大卡，预告词半透明星云底小卡
+    /// 词块卡片：当前词奶油底大卡，预告词半透明星云底小卡。
+    /// 预告词承担教学功能（首字母联想提示），底与字都要保住可读的下限——
+    /// 旧配色（底 0.42 / 字 0.55 透明度）在深海底图上几乎读不出
     private func makeBlockCard(active: Bool) -> (SKShapeNode, SKLabelNode) {
-        let card = SKShapeNode(rectOf: CGSize(width: blockW, height: blockH), cornerRadius: 12)
+        let card = SKShapeNode(rectOf: CGSize(width: blockW, height: active ? blockH : previewH),
+                               cornerRadius: 12)
         card.fillColor = active ? GameArt.cardFill
-                               : SKColor(red: 0.30, green: 0.36, blue: 0.58, alpha: 0.42)
+                               : SKColor(red: 0.36, green: 0.44, blue: 0.66, alpha: 0.58)
         card.strokeColor = active ? SKColor(red: 0.95, green: 0.62, blue: 0.25, alpha: 1)
-                                  : SKColor(red: 0.55, green: 0.65, blue: 0.90, alpha: 0.5)
+                                  : SKColor(red: 0.62, green: 0.72, blue: 0.95, alpha: 0.7)
         card.lineWidth = 2
         let label = SKLabelNode(text: "")
         label.fontName = GameArt.roundedFontName
@@ -172,12 +215,12 @@ final class RisingWordsScene: TypingGameScene {
             block.label.attributedText = TypingGameScene.styledText(
                 unit: block.text, typed: typed, fontSize: currentFontSize(for: block.text))
         } else {
-            // 预告词：整体雾灰（辅助信息降调）；若首字母 == 当前期望键则亮橙（首字母桶的教学联想）
+            // 预告词：整体雾灰（辅助信息降调但不失读）；若首字母 == 当前期望键则亮橙（首字母桶的教学联想）
             let hot = letterIndex.indices(matching: activeEngine?.expected).contains(index - 1)
             let str = NSMutableAttributedString(
                 string: block.text,
                 attributes: [.font: GameArt.latinFont(15),
-                             .foregroundColor: SKColor(white: 0.85, alpha: 0.55)])
+                             .foregroundColor: SKColor(white: 0.94, alpha: 0.85)])
             if hot, !block.text.isEmpty {
                 str.addAttribute(.foregroundColor,
                                  value: SKColor(red: 1.0, green: 0.62, blue: 0.15, alpha: 1),
@@ -209,23 +252,101 @@ final class RisingWordsScene: TypingGameScene {
         let dt = min(currentTime - lastTime, 1.0 / 30.0)
         lastTime = currentTime
 
-        // 当前块贴近危险带时上浮减速悬停（琥珀示警，不判负、不逃词）
-        let currentTop = slotY(0) + stackOffset + blockH / 2
-        let nearDanger = currentTop > dangerTop - blockSpacing
-        let speed = nearDanger ? riseSpeed * 0.25 : riseSpeed
-        stackOffset += speed * CGFloat(dt)
-        wordRise += speed * CGFloat(dt)
+        // 末段减速滑入，到爬升上限硬停——悬停示警，不判负、不逃词
+        let cap = stackRiseCap
+        let toCap = max(0, cap - stackOffset)
+        let decelZone = min(24, cap * 0.5)
+        let speed = toCap <= decelZone ? riseSpeed * 0.3 : riseSpeed
+        let step = min(speed * CGFloat(dt), toCap)
+        stackOffset += step
+        wordRise += step
 
-        // 悬停态给当前块示警色 + 轻微呼吸
-        if let current = blocks.first {
-            let inDanger = currentTop > dangerTop
-            current.card.strokeColor = inDanger
-                ? SKColor(red: 1.0, green: 0.45, blue: 0.25, alpha: 1)
-                : SKColor(red: 0.95, green: 0.62, blue: 0.25, alpha: 1)
-        }
+        // 悬停后按全速「虚拟爬升」继续累计 wordRise：摘词加成惩罚拖延的语义
+        // 不因硬停失效——拖着不打，加成照常衰减到保底（仪表：新鲜度气泡）
+        hoveringNow = stackOffset >= cap - 0.5
+        if hoveringNow { wordRise += riseSpeed * CGFloat(dt) }
+
         for (i, block) in blocks.enumerated() {
             block.node.position = CGPoint(x: size.width * 0.5, y: slotY(i) + stackOffset)
         }
+
+        // 悬停示警：当前块描边转红 + 词卡呼吸 + 水面警戒带脉动，全部按帧写
+        // 绝对值——无需动作键管理，换词重建栈后状态自然归零
+        if let current = blocks.first {
+            current.card.strokeColor = hoveringNow
+                ? SKColor(red: 1.0, green: 0.45, blue: 0.25, alpha: 1)
+                : SKColor(red: 0.95, green: 0.62, blue: 0.25, alpha: 1)
+        }
+        if hoveringNow { hoverAge += dt } else { hoverAge = 0 }
+        let wave = sin(CGFloat(hoverAge) * 4.6)
+        blocks.first?.card.setScale(1 + (hoveringNow ? 0.03 * wave : 0))
+        childNode(withName: "dangerBand")?.alpha = hoveringNow ? 0.7 + 0.3 * wave : 1
+
+        refreshFreshness()
+        maybeShoutStale()
+    }
+
+    // MARK: 新鲜度气泡（摘词加成的可见仪表）
+
+    /// 8 颗小气泡沿当前词卡上缘排成一道弧。摘词加成按「本词期间词堆爬升量」
+    /// 反向计价（拖得越久加成越少），但公式藏在结算里孩子看不见——现在气泡
+    /// 随拖延逐颗飘散，「打得快 = 值钱」从入账规则变成看得见的倒计时
+    private var freshBubbles: [SKShapeNode] = []
+    private let freshBubbleCount = 8
+    /// 上次点亮的气泡数（只在数目变化时动手）
+    private var litBubbles = 8
+    /// 悬停拖延的求救提示，每词最多弹一次
+    private var staleHintShown = false
+
+    /// 新鲜度 0..1：与 onUnitCompleted 的加成公式同源（同一个 wordRise 按词长
+    /// 归一）——仪表与入账读同一状态，永不漂移
+    private var freshness: CGFloat {
+        guard let text = blocks.first?.text else { return 1 }
+        let chars = max(CGFloat(text.count), 1)
+        let slotsPerChar = (wordRise / chars) / blockSpacing
+        return min(1, max(0, 1 - slotsPerChar))
+    }
+
+    private func buildFreshnessRing(on node: SKNode) {
+        freshBubbles.forEach { $0.removeFromParent() }
+        freshBubbles.removeAll()
+        let rx = blockW / 2 + 13
+        let ry = blockH / 2 + 13
+        for i in 0..<freshBubbleCount {
+            // π→0：上半圆从左到右排布，奇偶错落两种大小更像一串气泡
+            let angle = .pi * (1 - (freshBubbleCount > 1 ? CGFloat(i) / CGFloat(freshBubbleCount - 1) : 0.5))
+            let bubble = SKShapeNode(circleOfRadius: i % 2 == 0 ? 4 : 3)
+            bubble.fillColor = SKColor(red: 0.62, green: 0.86, blue: 0.99, alpha: 0.95)
+            bubble.strokeColor = .clear
+            bubble.zPosition = 6
+            bubble.position = CGPoint(x: cos(angle) * rx, y: sin(angle) * ry)
+            node.addChild(bubble)
+            freshBubbles.append(bubble)
+        }
+        litBubbles = freshBubbleCount
+    }
+
+    /// 新鲜度下降跨过气泡刻度时让它飘散（缩小 + 淡出；单词内新鲜度单调下降，
+    /// 只需处理熄灭方向，重新点亮发生在换词重建之后）
+    private func refreshFreshness() {
+        guard !freshBubbles.isEmpty else { return }
+        let lit = Int((freshness * CGFloat(freshBubbleCount)).rounded(.up))
+        guard lit < litBubbles else { return }
+        for i in lit..<min(litBubbles, freshBubbles.count) {
+            freshBubbles[i].run(.group([.scale(to: 0.3, duration: 0.22),
+                                        .fadeAlpha(to: 0, duration: 0.22)]))
+        }
+        litBubbles = lit
+    }
+
+    /// 拖到新鲜度见底时救一次场：把「气泡跑光 = 加成没了」的因果讲破
+    private func maybeShoutStale() {
+        guard !staleHintShown, hoveringNow, freshness < 0.25, let block = blocks.first else { return }
+        staleHintShown = true
+        rewardText("气泡快跑光啦！",
+                   at: CGPoint(x: block.node.position.x, y: block.node.position.y + 64),
+                   color: SKColor(red: 0.55, green: 0.80, blue: 0.95, alpha: 1),
+                   fontSize: 15)
     }
 
     // MARK: 表现钩子
@@ -237,8 +358,43 @@ final class RisingWordsScene: TypingGameScene {
         pickedCount = 0
         wordRise = 0
         lastTime = 0
+        hoverAge = 0
+        hoveringNow = false
+        staleHintShown = false
         blocks.forEach { $0.node.removeFromParent() }
         blocks.removeAll()
+        // 气泡是首块的子节点，随父节点一起移除；数组引用必须自己清
+        freshBubbles.removeAll()
+    }
+
+    /// 封面姿势：手搭三层词块栈（当前词打到一半 + 两张预告），块放大并给
+    /// 一点错位微倾——「一摞词」读成搭积木而不是表单；顶部琥珀警戒带保留，
+    /// 塔逼近的紧张感一眼可读（GameCoverSnapshot 离屏生成）
+    override func applyCoverPose() {
+        let texts = ["cloud", "mist", "star"]
+        let xOffsets: [CGFloat] = [0, 16, -14]
+        let tilts: [CGFloat] = [0, 0.035, -0.03]
+        for (i, text) in texts.enumerated() {
+            let node = SKNode()
+            node.name = "coverBlock\(i)"
+            let (card, label) = makeBlockCard(active: i == 0)
+            node.addChild(card)
+            card.addChild(label)
+            node.position = CGPoint(x: size.width * 0.5 + xOffsets[i], y: slotY(i) + stackOffset)
+            node.zRotation = tilts[i]
+            node.setScale(1.12)
+            node.zPosition = 5
+            addChild(node)
+            if i == 0 {
+                label.attributedText = TypingGameScene.styledText(
+                    unit: text, typed: 3, fontSize: currentFontSize(for: text))
+            } else {
+                label.attributedText = NSMutableAttributedString(
+                    string: text,
+                    attributes: [.font: GameArt.latinFont(15),
+                                 .foregroundColor: SKColor(white: 0.94, alpha: 0.85)])
+            }
+        }
     }
 
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {

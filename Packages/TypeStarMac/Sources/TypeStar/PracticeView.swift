@@ -19,6 +19,9 @@ struct PracticeView: View {
     var onNext: (() -> Void)? = nil
     /// 0 星降级出口：回上一关复习（由入口组装上一关计划；nil = 无前置关不显示）
     var onReview: (() -> Void)? = nil
+    /// 错键特训直达（结算层「去特训」）：由入口把导航栈顶换成特训局计划
+    ///（nil = 不显示入口）
+    var onDrill: ((SessionPlan) -> Void)? = nil
     let onSessionEnd: (SessionResult, SessionDiagnostics?) -> SessionOutcome?
 
     @State private var vm: ArenaViewModel
@@ -88,20 +91,66 @@ struct PracticeView: View {
         mascotFlashTick += 1
     }
 
+    /// 右栏伴学小星：统计卡上方的一行——吉祥物（姿态随局面）+ 本局目标一句话。
+    /// 旧版是钉在页头正下方的全宽横带，72pt 的大块头压着打字卡上沿，孩子的
+    /// 第一眼先落在吉祥物、再去找句子，打字主轴被抢了焦点（走查反馈）。移进
+    /// 右栏窄列后仍是练习场常驻角色，但退出了「句卡 → 键盘」的阅读路径；
+    /// 列宽与统计卡同宽（250），目标句折两行排
+    private var companionPanel: some View {
+        HStack(alignment: .center, spacing: 10) {
+            DotsMascotView(pose: companionPose)
+                .frame(width: 46, height: 46)
+                .contentShape(Rectangle())
+                .onTapGesture { flashCompanion(.success) }
+                // 瞬态（listen/error/success）展示 1.6s 后回基础态；
+                // tick 换新即取消上一个倒计时
+                .task(id: mascotFlashTick) {
+                    guard mascotFlash != nil else { return }
+                    try? await Task.sleep(for: .seconds(1.6))
+                    mascotFlash = nil
+                }
+            Text(companionText)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(DS.muted)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .frame(width: 250, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("伴学小星，\(companionText)")
+    }
+
+    /// 右栏的那句话：关卡说目标（结算前孩子看不到门槛，先亮出来），介绍课
+    /// 说玩法，游戏说目标词在哪，自由练给一句轻引导
+    private var companionText: String {
+        if isKeyIntro { return "认识新键 · 跟着键盘上的手型敲，不用管速度" }
+        if plan.game != .plain { return "边玩边练 · 敲亮屏幕上的目标词" }
+        if plan.kind == .library || plan.kind == .poem { return "静心连打 · 让手指跟着文字走" }
+        if plan.stageId != nil {
+            let accuracy = Int((plan.goals.accuracy * 100).rounded())
+            return "过关目标 · 准确率 ≥\(accuracy)% · 速度 \(plan.goals.cpmMax) 字/分"
+        }
+        return "自由练一局 · 跟着键盘上的蓝键提示敲"
+    }
+
     init(plan: SessionPlan,
          nextLabel: String? = nil,
          onNext: (() -> Void)? = nil,
          onReview: (() -> Void)? = nil,
+         onDrill: ((SessionPlan) -> Void)? = nil,
          onSessionEnd: @escaping (SessionResult, SessionDiagnostics?) -> SessionOutcome?) {
         self.plan = plan
         self.nextLabel = nextLabel
         self.onNext = onNext
         self.onReview = onReview
+        self.onDrill = onDrill
         self.onSessionEnd = onSessionEnd
         _vm = State(initialValue: ArenaViewModel(plan: plan))
     }
 
-    /// 练习区主栈：左列（练习内容 + 键盘）+ 右列卡片，底部两条浮动提示
+    /// 练习区主栈：页头 + 左列（练习内容 + 键盘）+ 右列（伴学小星 + 统计卡），
+    /// 底部两条浮动提示
     private var practiceStack: some View {
         VStack(spacing: 0) {
             header
@@ -109,53 +158,52 @@ struct PracticeView: View {
             // 整块内容竖向居中，不再顶着上沿留一截空底
             GeometryReader { geo in
                 ScrollView(.vertical) {
-                    HStack(alignment: .top, spacing: 16) {
-                        // 左列：练习区与虚拟键盘同宽，边缘对齐
-                        VStack(alignment: .leading, spacing: 12) {
-                            if isKeyIntro {
-                                KeyIntroArea(vm: vm, plan: plan,
-                                             flashWrong: vm.flashWrong,
-                                             introCompleted: introCompleted)
-                            } else if plan.game != .plain {
-                                gameArea
-                            } else if plan.kind == .library {
-                                // 文库局：散文多行卡（词卡是单行词版式，句子放不下）
-                                ProseCardView(vm: vm, goals: plan.goals, fontScale: fontScale)
-                            } else {
-                                TypingCardView(vm: vm, goals: plan.goals, fontScale: fontScale)
-                            }
-                            // 键盘是纯教学装饰层：对辅助技术整棵隐藏，避免干扰正文朗读
-                            KeyboardView(layout: vm.layout,
-                                         // 看义打词/听写不亮下一键提示，否则照着键盘"抄"词失去回忆价值
-                                         expected: vm.drill.hidesKeyHint ? nil : vm.engine.expected,
-                                         press: vm.lastPress.map { (key: $0.key, correct: $0.correct, version: vm.pressVersion) },
-                                         // 游戏进行中不显掌握度热力点：图例已随键盘下图例移除，
-                                         // 孩子无从知道点的含义，打字时是纯噪音（数据仍归成长页）
-                                         mastery: plan.game == .plain ? masteryLevels : [:],
-                                         handGuide: handGuideResolved,
-                                         availableHeight: keyboardHeightBudget(in: geo.size.height))
-                                .accessibilityHidden(true)
-                        }
-                        if isKeyIntro {
-                            KeyIntroSideCard(vm: vm)
-                        } else {
-                            StatsPanel(engine: vm.engine, goals: plan.goals,
-                                       companion: companionPose,
-                                       onCompanionPoke: { flashCompanion(.success) })
-                                // 瞬态（listen/error/success）展示 1.6s 后回基础态；
-                                // tick 换新即取消上一个倒计时
-                                .task(id: mascotFlashTick) {
-                                    guard mascotFlash != nil else { return }
-                                    try? await Task.sleep(for: .seconds(1.6))
-                                    mascotFlash = nil
+                    VStack(spacing: 0) {
+                        HStack(alignment: .top, spacing: 16) {
+                            // 左列：练习区与虚拟键盘同宽，边缘对齐
+                            VStack(alignment: .leading, spacing: 12) {
+                                if isKeyIntro {
+                                    KeyIntroArea(vm: vm, plan: plan,
+                                                 flashWrong: vm.flashWrong,
+                                                 introCompleted: introCompleted)
+                                } else if plan.game != .plain {
+                                    gameArea
+                                } else if plan.kind == .library {
+                                    ProseCardView(vm: vm, goals: plan.goals, fontScale: fontScale)
+                                } else {
+                                    TypingCardView(vm: vm, goals: plan.goals, fontScale: fontScale)
                                 }
+                                // 键盘是纯教学装饰层：对辅助技术整棵隐藏，避免干扰正文朗读
+                                KeyboardView(layout: vm.layout,
+                                             // 看义打词/听写不亮下一键提示，否则照着键盘"抄"词失去回忆价值
+                                             expected: vm.drill.hidesKeyHint ? nil : vm.engine.expected,
+                                             press: vm.lastPress.map { (key: $0.key, correct: $0.correct, version: vm.pressVersion) },
+                                             // 游戏进行中不显掌握度热力点：图例已随键盘下图例移除，
+                                             // 孩子无从知道点的含义，打字时是纯噪音（数据仍归成长页）
+                                             mastery: plan.game == .plain ? masteryLevels : [:],
+                                             handGuide: handGuideResolved,
+                                             availableHeight: keyboardHeightBudget(in: geo.size.height))
+                                    // 游戏局键盘与游戏卡同宽 clamp：超宽窗口下键盘键帽
+                                    // 等比放大到滑稽尺寸，且失去与练习区的边缘对齐
+                                    .frame(maxWidth: plan.game != .plain ? GameKind.viewportMaxWidth : nil)
+                                    .accessibilityHidden(true)
+                            }
+                            // 右列：伴学小星退到窄栏，陪伴但不进「句卡 → 键盘」阅读主轴
+                            VStack(alignment: .leading, spacing: 10) {
+                                companionPanel
+                                if isKeyIntro {
+                                    KeyIntroSideCard(vm: vm)
+                                } else {
+                                    StatsPanel(engine: vm.engine, goals: plan.goals)
+                                }
+                            }
                         }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: .infinity)
+                        // 底部内边距的余量：大窗口下整列竖向居中不留死边
+                        .frame(minHeight: max(geo.size.height - 16, 0), alignment: .center)
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 8)
-                    .padding(.bottom, 8)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: geo.size.height, alignment: .center)
                 }
             }
             // 输入法提示浮动在内容上方而非推挤布局：练习区纵向已按一屏排满，
@@ -195,8 +243,8 @@ struct PracticeView: View {
             // 游戏区定高 272 + 行间距与页面上下边距
             nonKeyboardReserve = 315
         } else if plan.kind == .library {
-            // 上一句上下文行 + 散文卡底高 + 列间距 + 页面上下边距
-            nonKeyboardReserve = 240
+            // 散文卡底高（3 行 + 卡内预告行）+ 列间距 + 页面上下边距
+            nonKeyboardReserve = 216
         } else {
             nonKeyboardReserve = 100
         }
@@ -371,6 +419,22 @@ struct PracticeView: View {
             }
     }
 
+    /// 本局错键特训计划（结算层「去特训」入口的数据）：重点 = 本局误击最多的
+    /// 至多 2 个字母键，参训池 = 本局课文出现过的字母 ∪ 错键——只练刚打过的
+    /// 范围（与 AdaptivePlanner 同一教学纪律）。无误击返回 nil
+    private var sessionDrill: AdaptiveDrillPlan? {
+        let misses = vm.engine.mistypes
+            .filter { $0.key.isLetter && $0.key.isASCII }
+            .sorted { $0.value > $1.value }
+        guard !misses.isEmpty else { return nil }
+        let context = Set(plan.units.flatMap { $0.lowercased() })
+            .filter { $0.isLetter && $0.isASCII }
+        let pool = (appModel.curriculum.wordSets["commonBasic"] ?? [])
+            + (appModel.curriculum.wordSets["commonMid"] ?? [])
+        return AdaptivePlanner.sessionDrill(focus: misses.map(\.key),
+                                            context: context, wordPool: pool)
+    }
+
     var body: some View {
         // 引擎是普通类不被 Observable 追踪：显式读版本号注册依赖，保证每键必刷
         inputHandlers
@@ -395,6 +459,23 @@ struct PracticeView: View {
                                 showResult = false
                                 onReview?()
                             },
+                            drillLabel: sessionDrill.map {
+                                $0.focusKeys.map(String.init).joined(separator: "·")
+                            },
+                            onDrill: sessionDrill != nil ? {
+                                resultActionTaken = true
+                                showResult = false
+                                if let drill = sessionDrill {
+                                    onDrill?(SessionPlan(title: "自由练",
+                                                         subtitle: drill.subtitle,
+                                                         units: drill.units,
+                                                         goals: StageGoals(),
+                                                         stageId: nil,
+                                                         game: .plain,
+                                                         mode: .blockOnError,
+                                                         profileId: plan.profileId))
+                                }
+                            } : nil,
                             onShare: appModel.current == nil ? nil : { requestShareCard() }) {
                     resultActionTaken = true
                     showResult = false
@@ -540,9 +621,12 @@ struct PracticeView: View {
             // 系统性重叠，且「×11」与记分板倍率「×2」同为 ×N 语义打架
             if let gameScene {
                 GameHostView(scene: gameScene)
-                    .frame(height: 272)
+                    .frame(maxWidth: GameKind.viewportMaxWidth)
+                    .frame(height: GameKind.viewportHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(DS.line, lineWidth: 1))
+                    // 左列比 clamp 宽时游戏卡居中，与下方同宽 clamp 的键盘边缘对齐
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .padding(.vertical, 3)
@@ -841,10 +925,14 @@ extension PracticeView {
         blockTolerance = AppPreferences.int(forKey: AppPreferences.blockTolerance) ?? 0
         refreshHandGuide()
         if plan.game != .plain, gameScene == nil, let scene = plan.game.makeScene() {
-            // 流星护卫的进阶压力档：主线 W4 起（stageId 百位 ≥ 4）开启自主漂移，
-            // 停手太久陨石会一格一格逼近；前期课程保持零压力
+            // 流星护卫的压力档：主线 W4 起（stageId 百位 ≥ 4）开启自主漂移，
+            // 停手太久陨石会一格一格逼近，档位越高间隔越短（W4=7s → W6=5.5s
+            // → W8=4s）；W1-3 给温和待机漂移（15s 不打才走一格）——世界活着，
+            // 但不构成压力。局内每击碎 3 颗再渐强收紧（场景内实现）
             if let meteorScene = scene as? MeteorGuardScene {
-                meteorScene.driftEnabled = (plan.stageId ?? 0) / 100 >= 4
+                let stage = (plan.stageId ?? 0) / 100
+                meteorScene.driftEnabled = true
+                meteorScene.driftInterval = stage >= 8 ? 4 : (stage >= 6 ? 5.5 : (stage >= 4 ? 7 : 15))
             }
             gameScene = scene
             vm.onEvent = { result, engine in

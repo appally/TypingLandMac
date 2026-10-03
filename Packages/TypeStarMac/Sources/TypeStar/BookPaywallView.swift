@@ -83,11 +83,12 @@ struct BookPaywallSheet: View {
     private var header: some View {
         HStack(spacing: 16) {
             BookCoverView(title: world.name,
+                          worldId: world.id,
                           icon: Duo.categoryIcon(world.category),
                           colorHex: world.colorHex,
                           seed: world.id,
-                          kind: world.contentKind)
-                .frame(width: 74)
+                          kind: world.contentKind,
+                          displayHeight: 96)
             VStack(alignment: .leading, spacing: 6) {
                 Text("解锁这本书")
                     .font(.system(size: 18, weight: .semibold))

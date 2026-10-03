@@ -13,12 +13,18 @@ final class SoundEngine {
         /// 正确键。streak 为连击数（音高随连击上扬，一个八度封顶）
         case correct(streak: Int)
         case wrong
+        /// 键位记忆闪现：新词在键盘条上逐键亮起时按五声音阶爬升一音——
+        /// Simon 玩法的「听觉-位置」编码通道（只见键帽闪烁不见词文，词
+        /// 就是一段旋律）。固定八音盒音色，音量压在击键音之下
+        case keyFlash(step: Int)
         /// 浇水：轻水珠声（花园局的倒水陪伴音，音量压远，不与击键音阶抢戏）
         case waterPour
         /// 光弹射击（流星护卫）：短促上扫 "pew"
         case laserShot
         /// 陨石撞上护罩（流星护卫）：事件级反馈，比键级 wrong 更重
         case shieldImpact
+        /// 险情心跳（流星护卫）：陨石逼近到红档时的低音双拍，背景紧迫感
+        case heartbeat
         /// 每 10 连击的里程碑小琶音（升调封顶后给个新刺激，拉住注意力）
         case comboMilestone
         /// 单元完成：按游戏形式给不同音色
@@ -222,7 +228,8 @@ final class SoundEngine {
     private func isShort(_ effect: Effect) -> Bool {
         switch effect {
         case .correct, .wrong, .comboMilestone, .starPing, .waterPour,
-             .laserShot, .shieldImpact, .gatePass, .ghostCatch, .lapComplete: return true
+             .keyFlash, .laserShot, .shieldImpact, .heartbeat, .gatePass,
+             .ghostCatch, .lapComplete: return true
         case .unitComplete, .sessionComplete, .levelUp, .badgeUnlocked: return false
         }
     }
@@ -291,9 +298,12 @@ final class SoundEngine {
         case .correct(let streak):
             return "correct-\(max(streak, 0) % (Self.pentatonicScale.count * 2))-\(timbre.rawValue)"
         case .wrong: return "wrong"
+        case .keyFlash(let step):
+            return "keyFlash-\(max(step, 0) % (Self.pentatonicScale.count * 2))"
         case .waterPour: return "waterPour"
         case .laserShot: return "laserShot"
         case .shieldImpact: return "shieldImpact"
+        case .heartbeat: return "heartbeat"
         case .comboMilestone: return "comboMilestone"
         case .unitComplete(let game):
             return game == .plain ? "unit-plain-\(timbre.rawValue)" : "unit-\(game.rawValue)"
@@ -329,6 +339,13 @@ final class SoundEngine {
                 Note(t: 0, dur: 0.14, f0: 113, amp: 0.18, wave: .dull, decay: 2),
             ]
 
+        case .keyFlash(let step):
+            // 与击键同一架五声「乐器」，但换八音盒音色 + 压低音量：闪现是
+            // 「看与听」的引导通道，不能盖过孩子复述时自己的击键音
+            let freq = Self.pentatonic(streak: step, timbre: .celesta)
+            return [Note(t: 0, dur: 0.14, f0: freq, amp: 0.20, wave: .sine,
+                         decay: 2.6, timbre: .celesta)]
+
         case .waterPour:
             // 两粒轻水珠：短噪声起 + 下滑正音落。音量压到击键音的 1/4 量级——
             // 是"土壤喝到水"的陪伴音，与五声音阶击键叠放时不抢戏
@@ -348,6 +365,15 @@ final class SoundEngine {
                 Note(t: 0, dur: 0.05, f0: 0, amp: 0.28, wave: .noise, decay: 7),
                 Note(t: 0.01, dur: 0.30, f0: 96, f1: 58, amp: 0.32, wave: .sine, decay: 2),
                 Note(t: 0.02, dur: 0.22, f0: 192, f1: 128, amp: 0.12, wave: .dull, decay: 2.5),
+            ]
+
+        case .heartbeat:
+            // 险情心跳：低音「咚-咚」双拍。比 shieldImpact 轻两个量级——是
+            // 背景紧迫感不是事件反馈，每 0.9s 循环播放，音量必须压低不与
+            // 击键五声音抢戏
+            return [
+                Note(t: 0, dur: 0.09, f0: 82, f1: 62, amp: 0.15, wave: .sine, decay: 2.4),
+                Note(t: 0.16, dur: 0.11, f0: 76, f1: 54, amp: 0.11, wave: .sine, decay: 2.4),
             ]
 
         case .comboMilestone:

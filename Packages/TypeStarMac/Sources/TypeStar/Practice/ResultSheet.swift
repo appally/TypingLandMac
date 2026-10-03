@@ -31,6 +31,10 @@ struct ResultSheet: View {
     /// 0 星降级出口（nil = 不显示）：卡关时除了"再来一局"还有"回上一关复习"——
     /// 前置关已解锁可重刷，把新键的先修内容再练一遍比原地硬试更有效
     var onReview: (() -> Void)? = nil
+    /// 错键特训入口文案（如 "t·h"；nil = 本局无误击不显示）：
+    /// 结算页的诊断不停在只读——哪里错，下一键直达特训局
+    var drillLabel: String? = nil
+    var onDrill: (() -> Void)? = nil
     /// 成绩分享卡（nil = 不显示入口；调用方负责儿童档案的家长门）
     var onShare: (() -> Void)? = nil
     let onRetry: () -> Void
@@ -272,6 +276,25 @@ struct ResultSheet: View {
                     }
                 }
                 .ceremonyEntrance(appeared, delay: 0.95)
+            }
+
+            // 错键特训入口：本局诊断的一键行动。深空上的安静链接（moonlight
+            // + 指向光标），不与行动按钮抢层级——看见了能懂、想练一点就走
+            if let drillLabel, let onDrill {
+                Button(action: onDrill) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "target")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("本局 \(drillLabel) 易错 · 去特训")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .foregroundStyle(Cosmos.moonlight)
+                }
+                .buttonStyle(.plain)
+                .cursor(.pointingHand)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("本局 \(drillLabel) 易错，去特训")
+                .ceremonyEntrance(appeared, delay: 1.0)
             }
 
             actions

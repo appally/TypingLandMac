@@ -43,7 +43,7 @@ final class VocabPackTests: XCTestCase {
 
         let store = try CurriculumStore(vocabPacksDirectory: dir)
         XCTAssertEqual(store.visibleWorlds.count, 8)                // 内置主线 7 + 词包世界 1（非 hidden）
-        XCTAssertEqual(store.vocabWorlds.count, 25)                 // 内置词汇 3 + 诗词小书 10 + 内置文库 12
+        XCTAssertEqual(store.vocabWorlds.count, 33)                 // 内置词汇 3 + 诗词小书 10 + 内置文库 20
         XCTAssertTrue(store.visibleWorlds.contains { $0.name == "词汇大陆" })
         XCTAssertEqual(store.wordSets["t1"], ["cat", "dog"])
         let stage = try XCTUnwrap(store.stage(id: 901))
@@ -149,7 +149,7 @@ final class VocabPackTests: XCTestCase {
         let store = try CurriculumStore(vocabPacksDirectory: dir)
         XCTAssertEqual(store.visibleWorlds.count, 7)        // 书包是 hidden 世界，不进地图
         let book = try XCTUnwrap(store.vocabWorlds.first { $0.name == "新东方四级" })
-        XCTAssertEqual(store.vocabWorlds.count, 26)         // 内置词汇 3 + 诗词小书 10 + 内置文库 12 + 外部词书 1
+        XCTAssertEqual(store.vocabWorlds.count, 34)         // 内置词汇 3 + 诗词小书 10 + 内置文库 20 + 外部词书 1
         XCTAssertEqual(book.category, "cet4")
 
         // 元数据：键大小写不敏感、按字段合并
@@ -174,7 +174,7 @@ final class VocabPackTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let store = try CurriculumStore(vocabPacksDirectory: dir)
-        XCTAssertEqual(store.vocabWorlds.count, 27)                 // 内置 25 + 外部 2
+        XCTAssertEqual(store.vocabWorlds.count, 35)                 // 内置 33 + 外部 2
         // 同词跨包：字段值相同，合并后仍完整
         XCTAssertEqual(store.meta(for: "cancel")?.translation, "vt. 取消，撤销")
         XCTAssertEqual(store.wordSets["kaoyan3_l01"], ["cancel", "tragic"])
@@ -193,13 +193,15 @@ final class VocabPackTests: XCTestCase {
     func testBuiltinPacksLoadOnFreshInstall() throws {
         // 全新安装（无任何外部词包）：内置书必须在书架上
         // （书按资源文件名排序：builtin_cet4core → builtin_junior500 →
-        //   builtin_kaoyan → builtin_library_20…31 → builtin_poems）
+        //   builtin_kaoyan → builtin_library_20…31/36…39/44…47 → builtin_poems）
+        // 文库书不得占用诗词包的 32-35：撞号会让诗词包整包被弃（诗词馆消失）
         let store = try CurriculumStore(vocabPacksDirectory: nil)
-        // 内置隐藏世界 = 词汇 3 + 诗词小书群 10（builtin_poems 一包十书）+ 文库 12
-        XCTAssertEqual(store.vocabWorlds.count, 25)
+        // 内置隐藏世界 = 词汇 3 + 诗词小书群 10（builtin_poems 一包十书）+ 文库 20
+        XCTAssertEqual(store.vocabWorlds.count, 33)
         XCTAssertEqual(Set(store.vocabWorlds.map(\.id)),
                        Set([12, 11, 13] + [14, 15, 16, 17, 18, 19, 32, 33, 34, 35]
-                           + (20...31).map { $0 }))
+                           + (20...31).map { $0 }
+                           + (36...39).map { $0 } + (44...47).map { $0 }))
         XCTAssertEqual(Set(store.vocabWorlds.map(\.category)),
                        ["primary", "cet4", "kaoyan", "poem", "library-kids", "library-classics"])
         // 分馆推断（书房 P0）：诗词分类 → 诗词馆，其余默认词汇馆
@@ -265,7 +267,7 @@ final class VocabPackTests: XCTestCase {
 
     func testBuiltinPackInfosForSettings() throws {
         let infos = CurriculumStore.builtinPackInfos()
-        XCTAssertEqual(infos.count, 16)      // 4 词书 + 12 文库书
+        XCTAssertEqual(infos.count, 24)      // 3 词书 + 20 文库书 + 1 诗词包
         XCTAssertTrue(infos.allSatisfy(\.isBuiltin))
         XCTAssertTrue(infos.allSatisfy(\.isReadable))
         XCTAssertTrue(infos.allSatisfy { !$0.worldIds.isEmpty })

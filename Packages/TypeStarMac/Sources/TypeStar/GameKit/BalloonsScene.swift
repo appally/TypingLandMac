@@ -255,6 +255,17 @@ final class BalloonsScene: TypingGameScene {
         balloonNode.isHidden = true
     }
 
+    /// 封面姿势：一只大气球悬在中天（放大 1.2）——装饰气球、词牌全部让位，
+    /// 云天上只留主角（GameCoverSnapshot 离屏生成）
+    override func applyCoverPose() {
+        balloonNode.isHidden = false
+        balloonNode.setScale(1.2)
+        balloonNode.position = CGPoint(x: size.width * 0.5, y: size.height * 0.52)
+        for i in 0..<4 { childNode(withName: "deco\(i)")?.isHidden = true }
+        wordCard.isHidden = true
+        wordLabel.isHidden = true
+    }
+
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew {
             // 换色不与上一个重复：连着两个同色气球看起来像"没换"

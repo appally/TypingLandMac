@@ -90,6 +90,15 @@ enum GameKind: String, Hashable, CaseIterable, Identifiable {
     /// 小游戏场景的标准尺寸
     static let sceneSize = CGSize(width: 780, height: 360)
 
+    /// 游戏视口最大宽度：练习左列在超宽窗口下会被拉到 1400pt+，而 resizeFill
+    /// 场景里的玩法内容都沿中轴排布，两侧只剩空背景（词云升空实测：画面 85%
+    /// 是纯氛围底图）。游戏卡与下方键盘 clamp 到同宽居中，保持「练习区与键盘
+    /// 边缘对齐」的左列版式纪律；DiagSnapshot 的离屏视口必须与此一致
+    static let viewportMaxWidth: CGFloat = 980
+
+    /// 游戏视口的固定高度（PracticeView gameArea 与 DiagSnapshot 共用）
+    static let viewportHeight: CGFloat = 272
+
     /// 场景工厂：新增小游戏在这里注册
     func makeScene() -> TypingGameScene? {
         switch self {

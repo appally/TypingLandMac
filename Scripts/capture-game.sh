@@ -33,6 +33,7 @@ launch_diag() {
 TYPESTAR_DIAG_GAME="$GAME" \
 TYPESTAR_DIAG_AUTOPLAY=fast \
 TYPESTAR_DIAG_WINDOW=1280x860 \
+TYPESTAR_DIAG_TAB=map \
   /tmp/TypeStarDiag >/tmp/typestar-diag.log 2>&1 &
 }
 

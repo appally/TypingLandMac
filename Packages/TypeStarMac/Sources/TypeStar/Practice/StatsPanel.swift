@@ -10,24 +10,9 @@ import TypeStarCore
 struct StatsPanel: View {
     let engine: TypingEngine
     let goals: StageGoals
-    /// 伴学小星（v1.3 动态吉祥物）：idle 待机 / write 进行中 / listen·error·success 瞬态。
-    /// nil = 不显示。放 TimelineView 外面：吉祥物不随每秒刷新重建，
-    /// 换状态才重载（DotsMascotView 内部有同态去重）。
-    var companion: DotsMascotView.Pose?
-    /// 戳一下小星（打字的间隙戳戳看会眯眼笑）；nil = 不可戳。
-    /// webview hitTest 全穿透，点按由本层的 contentShape 接住
-    var onCompanionPoke: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let companion {
-                DotsMascotView(pose: companion)
-                    .frame(width: 44, height: 44)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 10)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onCompanionPoke?() }
-            }
             // TimelineView 每秒刷新，实时重算引擎统计
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let s = engine.liveStats()

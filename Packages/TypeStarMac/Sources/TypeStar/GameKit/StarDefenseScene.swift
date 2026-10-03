@@ -584,6 +584,40 @@ final class StarDefenseScene: TypingGameScene {
         showHint()
     }
 
+    /// 封面姿势：三舰压境——当前舰放大 + 锁定环 + 金边压到半程，炮管瞄准；
+    /// 护盾胶囊让位（GameCoverSnapshot 离屏生成）
+    override func applyCoverPose() {
+        childNode(withName: "shieldPillNode")?.isHidden = true
+        childNode(withName: "shieldTextNode")?.isHidden = true
+        spawnShip(unitIndex: 0, text: "warp")
+        spawnShip(unitIndex: 1, text: "moon")
+        spawnShip(unitIndex: 2, text: "mars")
+        let progress: [CGFloat] = [0.5, 0.15, 0.28]
+        for i in ships.indices {
+            let isCurrent = i == 0
+            ships[i].progress = progress[i]
+            ships[i].node.position = CGPoint(x: ships[i].x, y: shipY(for: progress[i]))
+            if isCurrent { ships[i].node.setScale(1.18) }
+            ships[i].ring.isHidden = !isCurrent
+            ships[i].body.strokeColor = isCurrent
+                ? SKColor(red: 0.95, green: 0.62, blue: 0.25, alpha: 1)
+                : SKColor(red: 0.42, green: 0.48, blue: 0.70, alpha: 1)
+            ships[i].node.alpha = isCurrent ? 1 : 0.78
+        }
+        aimTurret()
+        guard let first = ships.first else { return }
+        GameArt.layoutWordCard(first.card, label: first.label,
+                               unit: first.text, typed: 2,
+                               fontSize: fontSize(for: first.text),
+                               height: 44, minWidth: 90)
+        for ship in ships.dropFirst() {
+            ship.label.attributedText = NSMutableAttributedString(
+                string: ship.text,
+                attributes: [.font: GameArt.latinFont(fontSize(for: ship.text) * 0.72),
+                             .foregroundColor: SKColor(white: 0.88, alpha: 0.6)])
+        }
+    }
+
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew {
             // 波次开场横幅：第 2 波起每次整波推进后提示增援

@@ -274,6 +274,54 @@ final class CometTrainScene: TypingGameScene {
         placeAll(animated: false)
     }
 
+    /// 封面姿势：列车本体特写——车头朝右、两节星车厢向左拖挂，横贯画面；
+    /// 环道/枕木/站台/词牌全部退场，换一段同色直线轨（颜色配方照抄环道）。
+    /// 与星豆迷宫的「环道+追逐」拉开：列车封面是「车」，迷宫封面是「跑道」
+    /// （GameCoverSnapshot 离屏生成；车厢不进 cargoCount，避免污染局内状态）
+    override func applyCoverPose() {
+        childNode(withName: "track")?.isHidden = true
+        for node in children where node.name?.hasPrefix("tie") == true
+            || node.name?.hasPrefix("station") == true {
+            node.isHidden = true
+        }
+        wordNode.isHidden = true
+
+        let railY = size.height * 0.58
+        // SpriteKit y 轴向上：轨顶 = railY + 3.5，车身中心 = 轨顶 + 半身高
+        let railTop = railY + 3.5
+        // 车队横贯：rotation 0 = 车头原生朝右（眼在前、烟囱在后），车厢向左拖挂；
+        // 每节车身底缘贴轨（车头 44×30×1.85、车厢 34×24×1.75，心距 76 留 6pt 挂钩缝）
+        headNode.setScale(1.85)
+        headNode.zRotation = 0
+        headNode.position = CGPoint(x: size.width * 0.62, y: railTop + 28)
+        for (i, starred) in [true, true].enumerated() {
+            let wagon = makeWagon(starred: starred)
+            wagon.setScale(1.75)
+            wagon.zRotation = 0
+            wagon.position = CGPoint(x: size.width * 0.62 - CGFloat(i + 1) * 76,
+                                     y: railTop + 21)
+            addChild(wagon)
+            wagons.append(wagon)
+        }
+        // 直线轨：轨条 + 斜枕木
+        let rail = SKShapeNode(rectOf: CGSize(width: size.width * 0.74, height: 7), cornerRadius: 3.5)
+        rail.fillColor = SKColor(red: 0.55, green: 0.47, blue: 0.36, alpha: 1)
+        rail.strokeColor = .clear
+        rail.position = CGPoint(x: size.width * 0.5, y: railY)
+        rail.zPosition = -1
+        addChild(rail)
+        for i in 0..<9 {
+            let tie = SKShapeNode(rectOf: CGSize(width: 3, height: 18), cornerRadius: 1.5)
+            tie.fillColor = SKColor(red: 0.48, green: 0.40, blue: 0.30, alpha: 0.7)
+            tie.strokeColor = .clear
+            tie.zRotation = 0.5
+            tie.position = CGPoint(x: size.width * 0.14 + CGFloat(i) * size.width * 0.09,
+                                   y: railY - 12)
+            tie.zPosition = -1
+            addChild(tie)
+        }
+    }
+
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew { removeAction(forKey: "wrongFlash") }
         // 字母是主角：字号给足，例句级长词才收缩防溢出云朵牌

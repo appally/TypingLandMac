@@ -11,3 +11,6 @@ __pycache__/
 # 分发红线由 Scripts/build-app.sh 组装 .app 时剔除拷贝保证（docs/handguide-assets.md）
 Packages/TypeStarMac/Sources/TypeStar/Resources/HandGuide/
 Packages/TypeStarMac/LocalAssets/HandGuide/
+
+# 竞品 APK 参考件（31MB 第三方二进制），不入库
+apk/

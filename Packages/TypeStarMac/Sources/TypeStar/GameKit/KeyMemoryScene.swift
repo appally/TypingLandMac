@@ -129,12 +129,19 @@ final class KeyMemoryScene: TypingGameScene {
         let round = activeEngine?.unitIndex ?? 0
         let interval = max(0.22, 0.45 * pow(0.92, Double(max(round, 0))))
         var steps: [SKAction] = []
+        var step = 0
         for ch in currentSequence {
             guard let cap = caps[ch] else { continue }
+            // SKAction 闭包延后执行：捕获当轮序号，不能用循环变量终值
+            let stepIndex = step
+            step += 1
             steps.append(.run { [weak self] in
                 guard let self, self.flashing else { return }
                 self.lightCap(cap, color: SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1))
                 self.pulseCap(cap)
+                // Simon 的听觉-位置编码：键帽亮起必有声，词 = 一段旋律，
+                // 复述时孩子的击键音正好逐音对回这段旋律
+                SoundEngine.shared.play(.keyFlash(step: stepIndex))
             })
             steps.append(.wait(forDuration: interval))
         }
@@ -192,6 +199,17 @@ final class KeyMemoryScene: TypingGameScene {
         wordStartedAt = nil
         activeElapsed = 0
         lastFrameTime = 0
+    }
+
+    /// 封面姿势：四颗键帽点亮（金 = 闪现中，跨排更「序列」）+ 进度点阵过半——
+    /// Simon 序列记忆的一瞬（GameCoverSnapshot 离屏生成）
+    override func applyCoverPose() {
+        for ch in ["f", "j", "d", "k"] {
+            if let cap = caps[Character(ch)] {
+                lightCap(cap, color: SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1))
+            }
+        }
+        rebuildDots(count: 5, filled: 3)
     }
 
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {

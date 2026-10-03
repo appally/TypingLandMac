@@ -256,7 +256,8 @@ struct MainView: View {
         case .course(let plan):
             coursePractice(plan)
         case .training(let plan, let mode):
-            PracticeView(plan: plan) { result, diagnostics in
+            PracticeView(plan: plan,
+                         onDrill: drillRoute) { result, diagnostics in
                 appModel.recordFree(result,
                                     diagnostics: diagnostics,
                                     mode: mode,
@@ -300,7 +301,8 @@ struct MainView: View {
             }()
             PracticeView(plan: plan,
                          nextLabel: nextLabel,
-                         onNext: next.map { n in { path.replaceLast(with: .bookLesson(n)) } }) { result, diagnostics in
+                         onNext: next.map { n in { path.replaceLast(with: .bookLesson(n)) } },
+                         onDrill: drillRoute) { result, diagnostics in
                 // 诗词馆隔离：拼音句不进英语生词本——逐词错误清空（键位/指法诊断照常），
                 // FSRS 入账由 applyVocabSchedule 内部按 kind 跳过。
                 // 文库局同口径：整句不是生词单位，wordMistakes 照常清空
@@ -324,7 +326,8 @@ struct MainView: View {
             }
             .id(plan.id)
         case .vocabReview(let plan):
-            PracticeView(plan: plan) { result, diagnostics in
+            PracticeView(plan: plan,
+                         onDrill: drillRoute) { result, diagnostics in
                 let outcome = appModel.recordFree(result, diagnostics: diagnostics,
                                                   mode: .vocab,
                                                   forProfile: plan.profileId)
@@ -339,6 +342,13 @@ struct MainView: View {
     }
 
     /// 课程关卡练习场（原 WorldMapView 的目的地组装）：含「下一关/下一课」直达；
+    /// 错键特训路由：结算层「去特训」把栈顶练习目的地**替换**为特训局——
+    /// 与「下一关」同机制（replaceLast）：已结束的旧局留在栈底只会变成
+    /// 无人接管的死局面；记档走 .adaptive（自适应练习口径）
+    private var drillRoute: (SessionPlan) -> Void {
+        { path.replaceLast(with: .training($0, .adaptive)) }
+    }
+
     /// 0 星卡关时另给「回上一关复习」降级出口（前置关已解锁，重刷不降星）
     private func coursePractice(_ plan: SessionPlan) -> some View {
         let next = appModel.nextStagePlan(after: plan)
@@ -350,7 +360,8 @@ struct MainView: View {
         return PracticeView(plan: plan,
                             nextLabel: next.map { $0.stageId == plan.stageId ? "下一课" : "下一关" },
                             onNext: next.map { n in { path.replaceLast(with: .course(n)) } },
-                            onReview: review.map { r in { path.replaceLast(with: .course(r)) } }) { result, diagnostics in
+                            onReview: review.map { r in { path.replaceLast(with: .course(r)) } },
+                            onDrill: drillRoute) { result, diagnostics in
             if let stageId = plan.stageId {
                 appModel.record(result, stageId: stageId, diagnostics: diagnostics,
                                 forProfile: plan.profileId)

@@ -94,4 +94,38 @@ final class MetricsAndPlannerTests: XCTestCase {
         XCTAssertTrue(plan.units.contains { $0 == "qj" || $0 == "jq" },
                       "补齐组合应覆盖重点键")
     }
+
+    // MARK: - 错键特训（结算页「去特训」）
+
+    func testSessionDrillFocusesGivenKeysAndStaysInContextPool() throws {
+        // "dog"/"xyz" 含池外字母，必须被过滤；含错键 t 的词排前
+        let pool = ["cat", "act", "tac", "dog", "xyz"]
+        let drill = try XCTUnwrap(AdaptivePlanner.sessionDrill(
+            focus: ["t", "h"], context: Set("catoth"), wordPool: pool))
+        XCTAssertEqual(drill.focusKeys, ["t", "h"])
+        XCTAssertEqual(drill.includedKeys, Set("catoth"))
+        XCTAssertEqual(drill.units.first, "act", "同分词按字母序，确定性优先")
+        for word in drill.units {
+            XCTAssertTrue(word.lowercased().allSatisfy { drill.includedKeys.contains($0) },
+                          "不得引入本局没打过的键：\(word)")
+        }
+        XCTAssertEqual(drill.subtitle, "错键特训 · 重点 t·h")
+    }
+
+    func testSessionDrillPadsWithCombosWhenPoolTooSmall() throws {
+        let drill = try XCTUnwrap(AdaptivePlanner.sessionDrill(
+            focus: ["t"], context: ["j"], wordPool: []))
+        XCTAssertEqual(drill.units.count, 15)
+        XCTAssertTrue(drill.units.contains { $0 == "tj" || $0 == "jt" },
+                      "词表不够时用错键×上下文组合补足")
+        // 确定性：同输入同输出
+        XCTAssertEqual(drill, AdaptivePlanner.sessionDrill(
+            focus: ["t"], context: ["j"], wordPool: []))
+    }
+
+    func testSessionDrillReturnsNilWithoutValidFocus() {
+        XCTAssertNil(AdaptivePlanner.sessionDrill(focus: [], context: ["a"], wordPool: ["aa"]))
+        // 非字母键（数字/符号）不算错键——特训课文是字母词与组合
+        XCTAssertNil(AdaptivePlanner.sessionDrill(focus: ["1"], context: ["a"], wordPool: ["aa"]))
+    }
 }

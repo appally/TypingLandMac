@@ -3,20 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>键盘星球 KeyboardPlanet：把键盘变成孩子的宇宙 | Mac 儿童打字游戏</title>
-  <meta name="description" content="键盘星球（KeyboardPlanet）是 Mac 原生儿童打字教学游戏：四大指法世界、四种小游戏、自适应弱点特训。完全离线，不收集任何数据，macOS 14+ 免费下载。">
+  <meta name="theme-color" content="#F7F5F1">
+  <title>键盘星球 KeyboardPlanet：把键盘变成孩子的宇宙 | Mac 打字练习与背单词</title>
+  <meta name="description" content="键盘星球（KeyboardPlanet）是 Mac 原生打字学习应用：7 个指法世界 101 关、14 款打字游戏，书房里背单词、读名著、练古诗。完全离线，不收集任何数据，macOS 14+ 免费下载。">
   <meta property="og:title" content="键盘星球 KeyboardPlanet：把键盘变成孩子的宇宙">
-  <meta property="og:description" content="Mac 原生儿童打字游戏：4 个指法世界、4 种小游戏，一套会自己找弱点的课程。完全离线，不收集任何数据。">
+  <meta property="og:description" content="Mac 原生打字学习应用：7 个指法世界、14 款打字游戏，书房里背单词、读名著、练古诗。完全离线，不收集任何数据。">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
   <meta property="og:url" content="https://typing.toai.pro/">
   <meta property="og:image" content="https://typing.toai.pro/assets/og.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="键盘星球 KeyboardPlanet：把键盘变成孩子的宇宙">
-  <meta name="twitter:description" content="Mac 原生儿童打字游戏：4 个指法世界、4 种小游戏，一套会自己找弱点的课程。完全离线，不收集任何数据。">
+  <meta name="twitter:description" content="Mac 原生打字学习应用：7 个指法世界、14 款打字游戏，书房里背单词、读名著、练古诗。完全离线，不收集任何数据。">
   <meta name="twitter:image" content="https://typing.toai.pro/assets/og.png">
   <link rel="canonical" href="https://typing.toai.pro/">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css?v=20261003">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -25,7 +29,7 @@
     "alternateName": "KeyboardPlanet",
     "operatingSystem": "macOS 14 或更高版本",
     "applicationCategory": "GameApplication",
-    "description": "Mac 原生儿童打字教学游戏：四大指法世界、四种小游戏、自适应弱点特训，完全离线。",
+    "description": "Mac 原生打字学习应用：7 个指法世界 101 关、14 款打字游戏，书房里背单词、读名著、练古诗，完全离线。",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
   }
   </script>
@@ -46,6 +50,21 @@
       },
       {
         "@type": "Question",
+        "name": "要花钱吗？会有广告吗？",
+        "acceptedAnswer": { "@type": "Answer", "text": "下载和课程全部免费：7 个世界 101 关、星乐场 14 款游戏、诗词馆与文库馆都不收费，也没有广告。书房里的高级词书（如四级高频、考研高频）单独买断，买断前每本可以先免费试读 2 章；也可以用「书房全览」一次解锁全部现有和未来的词书。所有内购都是一次买断，无订阅、无广告。" }
+      },
+      {
+        "@type": "Question",
+        "name": "大人也能用吗？",
+        "acceptedAnswer": { "@type": "Answer", "text": "可以。成人档案默认解锁全部星乐场游戏；书房有四级、考研高频词书，也能导入自选词书和 .txt 整本书；拼音大陆、数字群岛和 1/3/5 分钟基准测试同样适合想提速的大人。" }
+      },
+      {
+        "@type": "Question",
+        "name": "文库馆的书要付费吗？会加广告吗？",
+        "acceptedAnswer": { "@type": "Answer", "text": "文库馆 20 部名著全部免费，也没有广告——它们是公版书（版权已过期的经典），我们负责把它们切成适合打字的页。孩子账号进入成人书前需要家长先解锁。" }
+      },
+      {
+        "@type": "Question",
         "name": "换电脑或重装系统，进度会丢吗？",
         "acceptedAnswer": { "@type": "Answer", "text": "存档保存在本机。如果存档意外损坏，应用会先自动备份原件再重建；你也可以随时在设置里导出全部数据，在新机器上导入并合并。" }
       }
@@ -61,33 +80,49 @@
       <a class="brand" href="#top" aria-label="键盘星球首页">
         <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
           <rect width="40" height="40" rx="9" fill="#1E2A4A"/>
-          <g transform="rotate(13 20 22)">
-            <ellipse cx="20" cy="22" rx="17" ry="5.2" fill="none" stroke="#0F1930" stroke-width="2.2"/>
+          <!-- 星光（四角凹边菱形 + 圆点） -->
+          <g fill="#FFFFFF" opacity=".92"><path d="M6.2 5.0 Q6.2 6.6 7.8 6.6 Q6.2 6.6 6.2 8.2 Q6.2 6.6 4.6 6.6 Q6.2 6.6 6.2 5.0 Z"/></g>
+          <g fill="#CE82FF" opacity=".92"><path d="M33.8 14.899999999999999 Q33.8 16.2 35.1 16.2 Q33.8 16.2 33.8 17.5 Q33.8 16.2 32.5 16.2 Q33.8 16.2 33.8 14.9 Z"/></g>
+          <g fill="#8EE000" opacity=".92"><path d="M5.4 25.3 Q5.4 26.5 6.6 26.5 Q5.4 26.5 5.4 27.7 Q5.4 26.5 4.2 26.5 Q5.4 26.5 5.4 25.3 Z"/></g>
+          <g fill="#FFFFFF" opacity=".92"><path d="M24.6 2.3 Q24.6 3.4 25.7 3.4 Q24.6 3.4 24.6 4.5 Q24.6 3.4 23.5 3.4 Q24.6 3.4 24.6 2.3 Z"/></g>
+          <g fill="#FFFFFF" opacity=".92"><path d="M36.6 24.6 Q36.6 25.8 37.8 25.8 Q36.6 25.8 36.6 27.0 Q36.6 25.8 35.4 25.8 Q36.6 25.8 36.6 24.6 Z"/></g>
+          <g fill="#FFC800" opacity=".92"><path d="M12.8 33.5 Q12.8 34.6 13.9 34.6 Q12.8 34.6 12.8 35.7 Q12.8 34.6 11.7 34.6 Q12.8 34.6 12.8 33.5 Z"/></g>
+          <circle cx="28.4" cy="35.2" r=".7" fill="#FFFFFF" opacity=".85"/>
+          <circle cx="2.8" cy="15.6" r=".6" fill="#CE82FF" opacity=".9"/>
+          <!-- 轨道环·整环（先画，键帽压住中段） -->
+          <g transform="rotate(12 19.6 22.4)">
+          <ellipse cx="19.6" cy="22.4" rx="16.6" ry="5.3" fill="none" stroke="#0F1930" stroke-width="3.8"/>
+          <ellipse cx="19.6" cy="22.4" rx="16.6" ry="5.3" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
           </g>
-          <circle cx="20" cy="19" r="11.6" fill="#FFFFFF"/>
-          <circle cx="20" cy="19" r="10.3" fill="#1CB0F6"/>
-          <g fill="#8EE000" stroke="#46A302" stroke-width=".9">
-            <rect x="16" y="10.8" width="6.8" height="4.2" rx="1.3"/>
-            <rect x="11.6" y="15.8" width="4.2" height="3.6" rx="1.1"/>
-            <rect x="23.6" y="14.6" width="4.2" height="3.8" rx="1.1"/>
-            <rect x="16.8" y="23.8" width="6.4" height="3.4" rx="1.1"/>
+          <!-- 键帽行星（rotate -10°：硬阴影 + 侧裙 + 顶面 + 白描边 + 脸） -->
+          <g transform="rotate(-10 19.6 19.6)">
+          <rect x="9.45" y="10.25" width="21" height="21" rx="5.2" fill="#0F1930"/>
+          <rect x="9.1" y="9.1" width="21" height="21" rx="5.2" fill="#58CC02"/>
+          <rect x="10.8" y="10.8" width="17.6" height="13.02" rx="3.4" fill="#8EE000" stroke="#46A302" stroke-width=".55"/>
+          <rect x="9.1" y="9.1" width="21" height="21" rx="5.2" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="16.4" cy="15.5" r="1.55" fill="#14203B"/>
+          <circle cx="22.8" cy="15.5" r="1.55" fill="#14203B"/>
+          <circle cx="16" cy="15" r=".5" fill="#FFFFFF"/>
+          <circle cx="23.2" cy="15" r=".5" fill="#FFFFFF"/>
+          <path d="M17.3 18.4a2.3 2.3 0 0 0 4.6 0z" fill="#14203B"/>
+          <path d="M18.45 19.5a1.15 1.15 0 0 0 2.3 0z" fill="#FF8FAB"/>
           </g>
-          <circle cx="17.1" cy="18.6" r="1.2" fill="#14203B"/>
-          <circle cx="22.9" cy="18.6" r="1.2" fill="#14203B"/>
-          <path d="M17.8 21.2a2.3 2.3 0 0 0 4.4 0z" fill="#14203B"/>
-          <g transform="rotate(13 20 22)">
-            <path d="M3 22a17 5.2 0 0 0 34 0" fill="none" stroke="#0F1930" stroke-width="2.2"/>
-            <path d="M3 22a17 5.2 0 0 0 34 0" fill="none" stroke="#FFFFFF" stroke-width="1.2"/>
+          <!-- 轨道环·前半（压在键帽下缘之上） -->
+          <g transform="rotate(12 19.6 22.4)">
+          <path d="M3 22.4a16.6 5.3 0 0 0 33.2 0" fill="none" stroke="#0F1930" stroke-width="3.8"/>
+          <path d="M3 22.4a16.6 5.3 0 0 0 33.2 0" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
           </g>
-          <path d="M32.5 27.2 L33.85 29.94 L36.87 30.38 L34.69 32.51 L35.2 35.52 L32.5 34.1 L29.8 35.52 L30.31 32.51 L28.13 30.38 L31.15 29.94 Z" fill="#FFC800" stroke="#FFFFFF" stroke-width="1.4" stroke-linejoin="round"/>
+          <!-- 金星伴星（硬阴影 + 白描边） -->
+          <polygon points="32.81,5.86 33.88,7.21 35.6,7.1 34.64,8.54 35.28,10.14 33.62,9.67 32.29,10.78 32.22,9.05 30.76,8.13 32.38,7.53" fill="#0F1930"/>
+          <polygon points="32.46,5.06 33.53,6.41 35.25,6.3 34.29,7.74 34.93,9.34 33.27,8.87 31.94,9.98 31.87,8.25 30.41,7.33 32.03,6.73" fill="#FFC800" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
         </svg>
         <span class="brand-name">键盘星球</span>
       </a>
       <nav class="nav-links" aria-label="页面导航">
-        <a href="#demo">试玩</a>
+        <a href="#difference">不一样</a>
         <a href="#worlds">课程世界</a>
-        <a href="#library">文库馆</a>
-        <a href="#games">小游戏</a>
+        <a href="#arcade">星乐场</a>
+        <a href="#library">书房</a>
         <a href="#science">学习科学</a>
         <a href="#parents">家长</a>
       </nav>
@@ -101,22 +136,22 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <h1>把键盘，<br>变成孩子的宇宙</h1>
-          <p class="hero-sub">键盘星球是 Mac 原生儿童打字游戏：四大指法世界、四种小游戏，还有一套会自己找弱点的课程。完全离线，不收集任何数据。</p>
+          <p class="hero-sub">键盘星球是 Mac 原生打字学习应用：七个指法世界从基准键位一路教到拼音提速，星乐场 14 款游戏让练习停不下来，书房里还能背单词、读名著、练古诗。完全离线，不收集任何数据。</p>
           <div class="hero-cta">
             <a class="btn3d btn3d-green btn3d-lg" href="#download">免费下载</a>
-            <a class="btn3d btn3d-white btn3d-lg" href="#demo">先在浏览器试玩</a>
+            <a class="btn3d btn3d-white btn3d-lg" href="#difference">看看有什么不一样</a>
           </div>
-          <p class="hero-meta">macOS 14 或更高版本，Apple Silicon 与 Intel 均支持，安装包约 5MB</p>
+          <p class="hero-meta">macOS 14 或更高版本 · Apple Silicon 与 Intel 均支持 · 无需注册，打开即玩</p>
         </div>
 
         <div class="hero-visual" data-reveal>
-          <svg viewBox="0 0 560 520" role="img" aria-label="键盘星球宇宙航线插画：五颗主题行星由虚线航线串起，键帽小行星点缀其间">
-            <!-- 深空面板（硬阴影唇边） -->
-            <rect x="26" y="34" width="508" height="462" rx="24" fill="#14203B"/>
-            <rect x="26" y="26" width="508" height="462" rx="24" fill="#1E2A4A"/>
-          
+          <svg viewBox="0 0 560 520" role="img" aria-label="键盘星球宇宙航线插画：主题行星由虚线航线串起，键帽小行星点缀其间">
+            <!-- 深空面板（暖炭黑夜空，硬阴影唇边） -->
+            <rect x="26" y="34" width="508" height="462" rx="24" fill="#1C1B17"/>
+            <rect x="26" y="26" width="508" height="462" rx="24" fill="#26251F"/>
+
             <!-- 星光 -->
-            <g fill="#FFFFFF">
+            <g fill="#F7F5F1">
               <circle cx="70" cy="70" r="2.4" opacity=".8"/>
               <circle cx="205" cy="56" r="1.8" opacity=".6"/>
               <circle cx="380" cy="70" r="2.2" opacity=".7"/>
@@ -129,57 +164,57 @@
               <circle cx="60" cy="392" r="1.7" opacity=".5"/>
               <path d="M0,-7 L2,-2 L7,0 L2,2 L0,7 L-2,2 L-7,0 L-2,-2 Z" transform="translate(96 118)" opacity=".9"/>
               <path d="M0,-7 L2,-2 L7,0 L2,2 L0,7 L-2,2 L-7,0 L-2,-2 Z" transform="translate(462 116) scale(.8)" opacity=".8"/>
-              <path d="M0,-7 L2,-2 L7,0 L2,2 L0,7 L-2,2 L-7,0 L-2,-2 Z" transform="translate(522 236) scale(.7)" fill="#8EE000"/>
-              <path d="M0,-7 L2,-2 L7,0 L2,2 L0,7 L-2,2 L-7,0 L-2,-2 Z" transform="translate(288 328) scale(.7)" fill="#CE82FF"/>
-              <path d="M0,-7 L2,-2 L7,0 L2,2 L0,7 L-2,2 L-7,0 L-2,-2 Z" transform="translate(70 300) scale(.8)" fill="#FFC800"/>
+              <path d="M0,-7 L2,-2 L7,0 L2,2 L0,7 L-2,2 L-7,0 L-2,-2 Z" transform="translate(522 236) scale(.7)" fill="#7FA065"/>
+              <path d="M0,-7 L2,-2 L7,0 L2,2 L0,7 L-2,2 L-7,0 L-2,-2 Z" transform="translate(288 328) scale(.7)" fill="#8A67A3"/>
+              <path d="M0,-7 L2,-2 L7,0 L2,2 L0,7 L-2,2 L-7,0 L-2,-2 Z" transform="translate(70 300) scale(.8)" fill="#D8B45C"/>
             </g>
-          
+
             <!-- 航线（行星盖在上层，虚线只露中段） -->
             <path d="M128 150 C 180 112, 240 90, 300 96 C 356 102, 424 148, 446 208 C 468 264, 446 342, 376 420 C 332 468, 216 416, 150 348"
-                  fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 15" opacity=".75"/>
-          
+                  fill="none" stroke="#F7F5F1" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 15" opacity=".75"/>
+
             <!-- ① 起步草原 -->
             <g class="float-a">
-              <circle cx="128" cy="156" r="50" fill="#46A302"/>
-              <circle cx="128" cy="150" r="50" fill="#58CC02"/>
-              <circle cx="128" cy="150" r="55" fill="none" stroke="#FFFFFF" stroke-width="5"/>
-              <ellipse cx="108" cy="138" rx="16" ry="10" fill="#8EE000" opacity=".9"/>
-              <ellipse cx="150" cy="170" rx="13" ry="8" fill="#8EE000" opacity=".9"/>
-              <path d="M128 118c0-6 4-10 9-12M128 118c0-5-3-8-8-10" fill="none" stroke="#46A302" stroke-width="3.5" stroke-linecap="round"/>
-              <circle cx="112" cy="152" r="4.2" fill="#14203B"/>
-              <circle cx="140" cy="152" r="4.2" fill="#14203B"/>
-              <path d="M117 160a11 11 0 0 0 18 0z" fill="#14203B"/>
+              <circle cx="128" cy="156" r="50" fill="#628049"/>
+              <circle cx="128" cy="150" r="50" fill="#7FA065"/>
+              <circle cx="128" cy="150" r="55" fill="none" stroke="#F7F5F1" stroke-width="5"/>
+              <ellipse cx="108" cy="138" rx="16" ry="10" fill="#A3BD8B" opacity=".9"/>
+              <ellipse cx="150" cy="170" rx="13" ry="8" fill="#A3BD8B" opacity=".9"/>
+              <path d="M128 118c0-6 4-10 9-12M128 118c0-5-3-8-8-10" fill="none" stroke="#628049" stroke-width="3.5" stroke-linecap="round"/>
+              <circle cx="112" cy="152" r="4.2" fill="#2B2A26"/>
+              <circle cx="140" cy="152" r="4.2" fill="#2B2A26"/>
+              <path d="M117 160a11 11 0 0 0 18 0z" fill="#2B2A26"/>
             </g>
-          
+
             <!-- ② 上排山丘 -->
             <g class="float-b">
-              <circle cx="300" cy="102" r="42" fill="#E08500"/>
-              <circle cx="300" cy="96" r="42" fill="#FF9600"/>
-              <circle cx="300" cy="96" r="47" fill="none" stroke="#FFFFFF" stroke-width="5"/>
-              <ellipse cx="288" cy="84" rx="10" ry="6" fill="#FFB84D" opacity=".9"/>
-              <ellipse cx="312" cy="108" rx="8" ry="5" fill="#FFB84D" opacity=".9"/>
+              <circle cx="300" cy="102" r="42" fill="#A0662B"/>
+              <circle cx="300" cy="96" r="42" fill="#BC7A38"/>
+              <circle cx="300" cy="96" r="47" fill="none" stroke="#F7F5F1" stroke-width="5"/>
+              <ellipse cx="288" cy="84" rx="10" ry="6" fill="#D8A069" opacity=".9"/>
+              <ellipse cx="312" cy="108" rx="8" ry="5" fill="#D8A069" opacity=".9"/>
             </g>
-          
+
             <!-- ③ 下排海岸 -->
             <g class="float-c">
-              <circle cx="446" cy="214" r="50" fill="#1899D6"/>
-              <circle cx="446" cy="208" r="50" fill="#1CB0F6"/>
-              <circle cx="446" cy="208" r="55" fill="none" stroke="#FFFFFF" stroke-width="5"/>
-              <path d="M414 200q8-7 16 0t16 0M432 224q8-7 16 0" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" opacity=".7"/>
-              <circle cx="452" cy="184" r="9" fill="#8EE000"/>
+              <circle cx="446" cy="214" r="50" fill="#4D6B87"/>
+              <circle cx="446" cy="208" r="50" fill="#5E7E9E"/>
+              <circle cx="446" cy="208" r="55" fill="none" stroke="#F7F5F1" stroke-width="5"/>
+              <path d="M414 200q8-7 16 0t16 0M432 224q8-7 16 0" fill="none" stroke="#F7F5F1" stroke-width="3.4" stroke-linecap="round" opacity=".7"/>
+              <circle cx="452" cy="184" r="9" fill="#A3BD8B"/>
             </g>
-          
+
             <!-- ④ 词语之城 -->
             <g class="float-a">
-              <circle cx="150" cy="354" r="50" fill="#A560D8"/>
-              <circle cx="150" cy="348" r="50" fill="#CE82FF"/>
-              <circle cx="150" cy="348" r="55" fill="none" stroke="#FFFFFF" stroke-width="5"/>
-              <g fill="#E9D5FF">
+              <circle cx="150" cy="354" r="50" fill="#74568B"/>
+              <circle cx="150" cy="348" r="50" fill="#8A67A3"/>
+              <circle cx="150" cy="348" r="55" fill="none" stroke="#F7F5F1" stroke-width="5"/>
+              <g fill="#C9B8DA">
                 <rect x="124" y="336" width="13" height="24" rx="3"/>
                 <path d="M140 348l0-12 7.5-6 7.5 6v24h-15z"/>
                 <rect x="162" y="340" width="12" height="20" rx="3"/>
               </g>
-              <g fill="#FFFFFF" opacity=".85">
+              <g fill="#F7F5F1" opacity=".85">
                 <rect x="127" y="341" width="3" height="4" rx="1"/>
                 <rect x="133" y="341" width="3" height="4" rx="1"/>
                 <rect x="146.5" y="338" width="3.4" height="4" rx="1"/>
@@ -187,265 +222,290 @@
                 <rect x="165" y="345" width="3" height="4" rx="1"/>
               </g>
             </g>
-          
-            <!-- ⑤ 词汇大陆（书行星） -->
+
+            <!-- ⑤ 数字群岛（计算器行星） -->
             <g class="float-b">
-              <circle cx="376" cy="426" r="54" fill="#8E24AA"/>
-              <circle cx="376" cy="420" r="54" fill="#AB47BC"/>
-              <circle cx="376" cy="420" r="59" fill="none" stroke="#FFFFFF" stroke-width="5"/>
-              <ellipse cx="348" cy="446" rx="14" ry="8" fill="#CE82FF" opacity=".8"/>
+              <circle cx="376" cy="420" r="54" fill="#48737F"/>
+              <circle cx="376" cy="414" r="54" fill="#5E8E9E"/>
+              <circle cx="376" cy="414" r="59" fill="none" stroke="#F7F5F1" stroke-width="5"/>
+              <ellipse cx="350" cy="442" rx="14" ry="8" fill="#93BFC9" opacity=".8"/>
               <g>
-                <path d="M344 398q16-10 32 0v22q-16-9-32 0z" fill="#FFFFFF"/>
-                <path d="M376 398v22" stroke="#D8B4E8" stroke-width="2.4"/>
-                <path d="M348 402q12-7 25 0M348 408q12-7 25 0" fill="none" stroke="#CE82FF" stroke-width="2"/>
+                <rect x="352" y="390" width="48" height="52" rx="10" fill="#FFFFFF"/>
+                <rect x="359" y="397" width="34" height="12" rx="4" fill="#26251F"/>
+                <g fill="#5E8E9E">
+                  <circle cx="364" cy="420" r="4"/><circle cx="377" cy="420" r="4"/><circle cx="390" cy="420" r="4"/>
+                  <circle cx="364" cy="433" r="4"/><circle cx="377" cy="433" r="4"/><circle cx="390" cy="433" r="4"/>
+                </g>
+                <circle cx="398" cy="433" r="4" fill="#B08A2E"/>
               </g>
             </g>
-          
+
             <!-- 键帽小行星 -->
             <g class="float-c" transform="rotate(-8 244 216)">
-              <rect x="244" y="200" width="38" height="34" rx="8" fill="#0F1930"/>
+              <rect x="244" y="200" width="38" height="34" rx="8" fill="#1C1B17"/>
               <rect x="244" y="197" width="38" height="34" rx="8" fill="#FFFFFF"/>
-              <rect x="249" y="201" width="28" height="8" rx="4" fill="#58CC02"/>
-              <text x="263" y="225" text-anchor="middle" font-size="15" font-weight="800" fill="#14203B">A</text>
+              <rect x="249" y="201" width="28" height="8" rx="4" fill="#7FA065"/>
+              <text x="263" y="225" text-anchor="middle" font-size="15" font-weight="800" fill="#2B2A26">A</text>
             </g>
             <g class="float-a" transform="rotate(6 508 322)">
-              <rect x="490" y="308" width="36" height="32" rx="8" fill="#0F1930"/>
+              <rect x="490" y="308" width="36" height="32" rx="8" fill="#1C1B17"/>
               <rect x="490" y="305" width="36" height="32" rx="8" fill="#FFFFFF"/>
-              <rect x="495" y="309" width="26" height="7.4" rx="3.7" fill="#F6A821"/>
-              <text x="508" y="331" text-anchor="middle" font-size="14" font-weight="800" fill="#14203B">S</text>
+              <rect x="495" y="309" width="26" height="7.4" rx="3.7" fill="#BC7A38"/>
+              <text x="508" y="331" text-anchor="middle" font-size="14" font-weight="800" fill="#2B2A26">S</text>
             </g>
             <g class="float-b" transform="rotate(5 64 260)">
-              <rect x="46" y="246" width="36" height="32" rx="8" fill="#0F1930"/>
+              <rect x="46" y="246" width="36" height="32" rx="8" fill="#1C1B17"/>
               <rect x="46" y="243" width="36" height="32" rx="8" fill="#FFFFFF"/>
-              <rect x="51" y="247" width="26" height="7.4" rx="3.7" fill="#1CB0F6"/>
-              <text x="64" y="269" text-anchor="middle" font-size="14" font-weight="800" fill="#14203B">D</text>
+              <rect x="51" y="247" width="26" height="7.4" rx="3.7" fill="#5E7E9E"/>
+              <text x="64" y="269" text-anchor="middle" font-size="14" font-weight="800" fill="#2B2A26">D</text>
             </g>
-          
+
             <!-- START 气泡 -->
             <g>
-              <rect x="40" y="58" width="112" height="38" rx="19" fill="#FFFFFF" stroke="#0F1930" stroke-width="3"/>
-              <path d="M88 96l8 12 8-12z" fill="#FFFFFF" stroke="#0F1930" stroke-width="3" stroke-linejoin="round"/>
+              <rect x="40" y="58" width="112" height="38" rx="19" fill="#FFFFFF" stroke="#26251F" stroke-width="3"/>
+              <path d="M88 96l8 12 8-12z" fill="#FFFFFF" stroke="#26251F" stroke-width="3" stroke-linejoin="round"/>
               <path d="M90 95l6 9 6-9z" fill="#FFFFFF"/>
-              <text x="96" y="83" text-anchor="middle" font-size="17" font-weight="800" fill="#1E2A4A">START</text>
+              <text x="96" y="83" text-anchor="middle" font-size="17" font-weight="800" fill="#26251F">START</text>
             </g>
-          
+
             <!-- 金星伴星 -->
             <path d="M0,-13 L3.8,-5.7 L12.3,-4.4 L6.6,1.9 L8,10.5 L0,6.6 L-8,10.5 L-6.6,1.9 L-12.3,-4.4 L-3.8,-5.7 Z"
-                  transform="translate(498 84)" fill="#FFC800" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round"/>
+                  transform="translate(498 84)" fill="#D8B45C" stroke="#F7F5F1" stroke-width="2.4" stroke-linejoin="round"/>
             <path d="M0,-13 L3.8,-5.7 L12.3,-4.4 L6.6,1.9 L8,10.5 L0,6.6 L-8,10.5 L-6.6,1.9 L-12.3,-4.4 L-3.8,-5.7 Z"
-                  transform="translate(72 432) scale(.72)" fill="#FFC800" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+                  transform="translate(72 432) scale(.72)" fill="#D8B45C" stroke="#F7F5F1" stroke-width="3" stroke-linejoin="round"/>
           </svg>
         </div>
       </div>
     </section>
 
-    <!-- ============ ② 试玩 Demo ============ -->
-    <section class="section" id="demo">
-      <div class="container container-narrow">
-        <p class="eyebrow" data-reveal>免费试玩</p>
-        <h2 data-reveal>现在，敲两下试试</h2>
-        <p class="section-sub" data-reveal>这是「打地鼠」关卡的真实机制：地鼠举着主键行的字母，敲对就算打中。30 秒后给你打分。</p>
+    <!-- ============ ② 为什么不一样 ============ -->
+    <section class="section" id="difference">
+      <div class="container">
+        <p class="eyebrow" data-reveal>为什么不一样</p>
+        <h2 data-reveal>打字软件很多，不一样在哪</h2>
+        <p class="section-sub" data-reveal>从课程引擎到内容生态，键盘星球从头造了一遍：课程会找弱点，打着字背单词，游戏从不判负，数据不出设备。</p>
 
-        <div class="demo-stage card" data-reveal>
-          <div class="demo-head">
-            <div class="demo-combo" id="demo-combo">
-              <svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>
-              <span>连击 <b id="demo-combo-num">0</b></span>
-            </div>
-            <div class="demo-timer" role="img" aria-label="剩余时间">
-              <div class="demo-timer-bar" id="demo-timer-bar"></div>
-            </div>
-            <button class="icon-btn" id="demo-sound" type="button" aria-label="开启音效" aria-pressed="false">
-              <svg class="ic ic-muted" viewBox="0 0 256 256" aria-hidden="true"><path d="M245.66,146.34a8,8,0,0,1-11.32,11.32L216,139.31l-18.34,18.35a8,8,0,0,1-11.32-11.32L204.69,128l-18.35-18.34a8,8,0,0,1,11.32-11.32L216,116.69l18.34-18.35a8,8,0,0,1,11.32,11.32L227.31,128ZM60,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H60a4,4,0,0,0,4-4V84A4,4,0,0,0,60,80Zm97.15-54.15a8,8,0,0,0-10-.16l-65.57,51A4,4,0,0,0,80,79.84v96.32a4,4,0,0,0,1.55,3.15l65.57,51a8,8,0,0,0,9,.56,8.29,8.29,0,0,0,3.91-7.18V32.25A8.27,8.27,0,0,0,157.12,25.85Z"/></svg>
-              <svg class="ic ic-loud" viewBox="0 0 256 256" aria-hidden="true"><path d="M160,32.25V223.69a8.29,8.29,0,0,1-3.91,7.18,8,8,0,0,1-9-.56l-65.57-51A4,4,0,0,1,80,176.16V79.84a4,4,0,0,1,1.55-3.15l65.57-51a8,8,0,0,1,10,.16A8.27,8.27,0,0,1,160,32.25ZM60,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H60a4,4,0,0,0,4-4V84A4,4,0,0,0,60,80Zm126.77,20.84a8,8,0,0,0-.72,11.3,24,24,0,0,1,0,31.72,8,8,0,1,0,12,10.58,40,40,0,0,0,0-52.88A8,8,0,0,0,186.74,100.84Zm40.89-26.17a8,8,0,1,0-11.92,10.66,64,64,0,0,1,0,85.34,8,8,0,1,0,11.92,10.66,80,80,0,0,0,0-106.66Z"/></svg>
-            </button>
+        <div class="vs-table" data-reveal>
+          <div class="vs-head">
+            <span class="vs-dim"></span>
+            <span class="vs-common">常见打字软件 / 网课</span>
+            <span class="vs-kp">键盘星球</span>
           </div>
-
-          <div class="demo-field" id="demo-field">
-            <svg class="demo-sky" viewBox="0 0 800 90" preserveAspectRatio="none" aria-hidden="true">
-              <rect width="800" height="90" fill="#C7E8FC"/>
-              <ellipse cx="120" cy="52" rx="46" ry="16" fill="#FFFFFF" opacity=".9"/>
-              <ellipse cx="164" cy="44" rx="34" ry="13" fill="#FFFFFF" opacity=".9"/>
-              <ellipse cx="600" cy="60" rx="52" ry="17" fill="#FFFFFF" opacity=".85"/>
-              <ellipse cx="650" cy="50" rx="36" ry="13" fill="#FFFFFF" opacity=".85"/>
-            </svg>
-            <div class="demo-grass" aria-hidden="true"></div>
-            <div class="demo-holes" id="demo-holes"></div>
-
-            <div class="demo-overlay" id="demo-start">
-              <div class="demo-overlay-card">
-                <h3>打地鼠 · 主键行</h3>
-                <p>敲对地鼠举着的字母，30 秒挑战。建议切到英文输入法。</p>
-                <button class="btn3d btn3d-green btn3d-lg" id="demo-start-btn" type="button">
-                  <svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z"/></svg>
-                  开始试玩
-                </button>
-              </div>
-            </div>
-
-            <div class="demo-overlay hidden" id="demo-done" role="status" aria-live="polite">
-              <div class="demo-overlay-card">
-                <p class="demo-done-title">时间到！</p>
-                <div class="demo-stars" aria-hidden="true">
-                  <svg class="ic demo-star" viewBox="0 0 256 256"><path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/></svg>
-                  <svg class="ic demo-star" viewBox="0 0 256 256"><path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/></svg>
-                  <svg class="ic demo-star" viewBox="0 0 256 256"><path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/></svg>
-                </div>
-                <div class="demo-result">
-                  <div class="demo-result-item"><b id="demo-cpm">0</b><span>CPM<br>每分钟击键</span></div>
-                  <div class="demo-result-item"><b id="demo-acc">100%</b><span>准确率</span></div>
-                  <div class="demo-result-item"><b id="demo-hit">0</b><span>打中地鼠</span></div>
-                </div>
-                <p class="demo-done-note" id="demo-done-note">这只是第一个世界的玩法，后面还有 4 个世界、36 个关卡。</p>
-                <div class="demo-done-cta">
-                  <a class="btn3d btn3d-green btn3d-lg" href="#download">免费下载</a>
-                  <button class="btn3d btn3d-white btn3d-lg" id="demo-replay" type="button">
-                    <svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1-5.66-13.66l17-17-10.55-9.65-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,1,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60l10.93,10L226.34,50.3A8,8,0,0,1,240,56Z"/></svg>
-                    再玩一次
-                  </button>
-                </div>
-              </div>
-            </div>
+          <div class="vs-row">
+            <span class="vs-dim">课程引擎</span>
+            <span class="vs-common">固定课文，所有人刷同一个顺序</span>
+            <span class="vs-kp">每个键有掌握度档案，弱点特训只练最该练的键</span>
           </div>
-
-          <div class="demo-keys" id="demo-keys" aria-label="屏幕按键，点按等同于敲键盘"></div>
+          <div class="vs-row">
+            <span class="vs-dim">课文生成</span>
+            <span class="vs-common">预置词表，常打到还没学过的键</span>
+            <span class="vs-kp">课文只从孩子已经学过的字母里生成</span>
+          </div>
+          <div class="vs-row">
+            <span class="vs-dim">键盘覆盖</span>
+            <span class="vs-common">26 个字母为主</span>
+            <span class="vs-kp">7 个世界 101 关：字母、数字、标点、拼音提速</span>
+          </div>
+          <div class="vs-row">
+            <span class="vs-dim">打字之外</span>
+            <span class="vs-common">教完打字就结束了</span>
+            <span class="vs-kp">书房三馆：背单词（自动安排复习）、352 首古诗、20 部整本名著</span>
+          </div>
+          <div class="vs-row">
+            <span class="vs-dim">练习游戏</span>
+            <span class="vs-common">一种练习形式刷到底</span>
+            <span class="vs-kp">14 款小游戏每关换一种玩法，全部零失败设计</span>
+          </div>
+          <div class="vs-row">
+            <span class="vs-dim">对孩子公平</span>
+            <span class="vs-common">退格扣准确率，切走窗口照常计时</span>
+            <span class="vs-kp">退格不计分、失焦自动暂停、输入法拦截提醒</span>
+          </div>
+          <div class="vs-row">
+            <span class="vs-dim">数据与隐私</span>
+            <span class="vs-common">注册账号，进度上云</span>
+            <span class="vs-kp">完全离线：不注册、不收集、无广告</span>
+          </div>
         </div>
-        <p class="demo-hint">桌面端直接用键盘游玩，触屏可以点上面的按键。</p>
-        <noscript><p class="demo-hint">试玩需要启用 JavaScript；也可以直接免费下载应用。</p></noscript>
+        <p class="vs-note" data-reveal>上表每一句都能在应用里逐项验证：免费下载，无需注册，打开即玩。</p>
+
+        <div class="innov-grid">
+          <a class="card innov-card" href="#science" data-reveal>
+            <span class="innov-tag">数据教打字</span>
+            <h3>课程会自己找弱点</h3>
+            <p>逐对统计相邻字母的毫秒级击键间隔，每个键都有掌握度档案；弱点特训的课文只从已学字母里生成。教学法决定学什么，数据决定练什么。</p>
+            <span class="innov-more">在学习科学中了解 →</span>
+          </a>
+          <a class="card innov-card" href="#arcade" data-reveal>
+            <span class="innov-tag">零失败设计</span>
+            <h3>14 款游戏，没有一局会判负</h3>
+            <p>陨石撞不破护盾会弹回，火箭落地不坠毁，词块到顶悬停等待。恐惧来自演出，不来自判负——这是写给儿童的游戏哲学。</p>
+            <span class="innov-more">在星乐场中了解 →</span>
+          </a>
+          <a class="card innov-card" href="#library" data-reveal>
+            <span class="innov-tag">打拼音上汉字</span>
+            <h3>背古诗和练指法一起完成</h3>
+            <p>诗词馆 352 首课标必背：逐句打拼音、屏显汉字，整首通关解锁「成诗时刻」全诗卡，每天还有一首每日一诗。</p>
+            <span class="innov-more">在书房 · 诗词馆了解 →</span>
+          </a>
+          <a class="card innov-card" href="#library" data-reveal>
+            <span class="innov-tag">累计打字量</span>
+            <h3>把一本名著打完，才算读完</h3>
+            <p>打字研究的共识：决定速度的不是碎片练习，而是累计打字量。文库馆把 20 部公版名著切成 16,000+ 页，逐页连打像闯关读完一本书。</p>
+            <span class="innov-more">在书房 · 文库馆了解 →</span>
+          </a>
+        </div>
       </div>
     </section>
 
     <!-- ============ ③ 课程世界 ============ -->
     <section class="section" id="worlds">
       <div class="container">
-        <h2 data-reveal>四个世界，把 26 个键一步步教会</h2>
-        <p class="section-sub" data-reveal>从基准键位到整句输入，像闯关一样往前走：打对、打快才有星，星星点亮下一段路。</p>
+        <h2 data-reveal>七个世界，把整副键盘一步步教会</h2>
+        <p class="section-sub" data-reveal>从基准键位到数字、标点、拼音提速，像闯关一样往前走：打对、打快才有星，星星点亮下一段路。</p>
         <div class="world-grid">
 
           <article class="card world-card" data-reveal>
-            <div class="world-disc" style="--wc:#7CB342">
+            <div class="world-disc" style="--wc:#7FA065">
               <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 40V22" stroke="#FFF" stroke-width="4" stroke-linecap="round"/><path d="M24 26c-10 2-14-4-15-9 8-2 13 2 15 9z" fill="#FFF"/><path d="M24 20c10 2 14-4 15-9-8-2-13 2-15 9z" fill="#FFF" opacity=".75"/></svg>
             </div>
             <h3>起步草原</h3>
             <p class="world-sub">主键行 · 基准指法</p>
             <svg class="world-path" viewBox="0 0 200 30" aria-hidden="true">
-              <line x1="12" y1="15" x2="188" y2="15" stroke="#E5E5E5" stroke-width="4"/>
-              <circle cx="12" cy="15" r="8" fill="#7CB342"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
-              <circle cx="36" cy="15" r="8" fill="#7CB342"/><path d="M36 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
-              <circle cx="60" cy="15" r="8" fill="#7CB342"/><path d="M60 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
-              <circle cx="84" cy="15" r="9" fill="#FFF" stroke="#7CB342" stroke-width="3"/><circle cx="84" cy="15" r="3.5" fill="#7CB342"/>
-              <circle cx="108" cy="15" r="7" fill="#E5E5E5"/><circle cx="132" cy="15" r="7" fill="#E5E5E5"/><circle cx="156" cy="15" r="7" fill="#E5E5E5"/><circle cx="180" cy="15" r="7" fill="#E5E5E5"/>
+              <line x1="12" y1="15" x2="188" y2="15" stroke="#E8E5DD" stroke-width="4"/>
+              <circle cx="12" cy="15" r="8" fill="#7FA065"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="36" cy="15" r="8" fill="#7FA065"/><path d="M36 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="60" cy="15" r="8" fill="#7FA065"/><path d="M60 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="84" cy="15" r="9" fill="#FFF" stroke="#7FA065" stroke-width="3"/><circle cx="84" cy="15" r="3.5" fill="#7FA065"/>
+              <circle cx="108" cy="15" r="7" fill="#E8E5DD"/><circle cx="132" cy="15" r="7" fill="#E8E5DD"/><circle cx="156" cy="15" r="7" fill="#E8E5DD"/><circle cx="180" cy="15" r="7" fill="#E8E5DD"/>
             </svg>
             <p class="world-note">从「食指安家 F·J」到草原毕业测验</p>
           </article>
 
           <article class="card world-card" data-reveal>
-            <div class="world-disc" style="--wc:#F6A821">
+            <div class="world-disc" style="--wc:#BC7A38">
               <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="9" fill="#FFF"/><g stroke="#FFF" stroke-width="4" stroke-linecap="round"><line x1="24" y1="6" x2="24" y2="11"/><line x1="24" y1="37" x2="24" y2="42"/><line x1="6" y1="24" x2="11" y2="24"/><line x1="37" y1="24" x2="42" y2="24"/><line x1="11" y1="11" x2="14.5" y2="14.5"/><line x1="33.5" y1="33.5" x2="37" y2="37"/><line x1="37" y1="11" x2="33.5" y2="14.5"/><line x1="14.5" y1="33.5" x2="11" y2="37"/></g></svg>
             </div>
             <h3>上排山丘</h3>
             <p class="world-sub">上排键 · Q 到 P</p>
             <svg class="world-path" viewBox="0 0 200 30" aria-hidden="true">
-              <line x1="12" y1="15" x2="188" y2="15" stroke="#E5E5E5" stroke-width="4"/>
-              <circle cx="12" cy="15" r="8" fill="#F6A821"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
-              <circle cx="36" cy="15" r="8" fill="#F6A821"/><path d="M36 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
-              <circle cx="60" cy="15" r="9" fill="#FFF" stroke="#F6A821" stroke-width="3"/><circle cx="60" cy="15" r="3.5" fill="#F6A821"/>
-              <circle cx="84" cy="15" r="7" fill="#E5E5E5"/><circle cx="108" cy="15" r="7" fill="#E5E5E5"/><circle cx="132" cy="15" r="7" fill="#E5E5E5"/><circle cx="156" cy="15" r="7" fill="#E5E5E5"/><circle cx="180" cy="15" r="7" fill="#E5E5E5"/>
+              <line x1="12" y1="15" x2="188" y2="15" stroke="#E8E5DD" stroke-width="4"/>
+              <circle cx="12" cy="15" r="8" fill="#BC7A38"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="36" cy="15" r="8" fill="#BC7A38"/><path d="M36 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="60" cy="15" r="9" fill="#FFF" stroke="#BC7A38" stroke-width="3"/><circle cx="60" cy="15" r="3.5" fill="#BC7A38"/>
+              <circle cx="84" cy="15" r="7" fill="#E8E5DD"/><circle cx="108" cy="15" r="7" fill="#E8E5DD"/><circle cx="132" cy="15" r="7" fill="#E8E5DD"/><circle cx="156" cy="15" r="7" fill="#E8E5DD"/><circle cx="180" cy="15" r="7" fill="#E8E5DD"/>
             </svg>
             <p class="world-note">十个上排键，武士刀关卡首秀</p>
           </article>
 
           <article class="card world-card" data-reveal>
-            <div class="world-disc" style="--wc:#42A5F5">
+            <div class="world-disc" style="--wc:#5E7E9E">
               <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="#FFF" stroke-width="4" stroke-linecap="round"><path d="M8 20c4-5 8-5 12 0s8 5 12 0 8-5 12 0"/><path d="M8 32c4-5 8-5 12 0s8 5 12 0 8-5 12 0"/></g></svg>
             </div>
             <h3>下排海岸</h3>
             <p class="world-sub">下排键 · Z 到 M</p>
             <svg class="world-path" viewBox="0 0 200 30" aria-hidden="true">
-              <line x1="12" y1="15" x2="188" y2="15" stroke="#E5E5E5" stroke-width="4"/>
-              <circle cx="12" cy="15" r="8" fill="#42A5F5"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
-              <circle cx="36" cy="15" r="9" fill="#FFF" stroke="#42A5F5" stroke-width="3"/><circle cx="36" cy="15" r="3.5" fill="#42A5F5"/>
-              <circle cx="60" cy="15" r="7" fill="#E5E5E5"/><circle cx="84" cy="15" r="7" fill="#E5E5E5"/><circle cx="108" cy="15" r="7" fill="#E5E5E5"/><circle cx="132" cy="15" r="7" fill="#E5E5E5"/><circle cx="156" cy="15" r="7" fill="#E5E5E5"/><circle cx="180" cy="15" r="7" fill="#E5E5E5"/>
+              <line x1="12" y1="15" x2="188" y2="15" stroke="#E8E5DD" stroke-width="4"/>
+              <circle cx="12" cy="15" r="8" fill="#5E7E9E"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="36" cy="15" r="9" fill="#FFF" stroke="#5E7E9E" stroke-width="3"/><circle cx="36" cy="15" r="3.5" fill="#5E7E9E"/>
+              <circle cx="60" cy="15" r="7" fill="#E8E5DD"/><circle cx="84" cy="15" r="7" fill="#E8E5DD"/><circle cx="108" cy="15" r="7" fill="#E8E5DD"/><circle cx="132" cy="15" r="7" fill="#E8E5DD"/><circle cx="156" cy="15" r="7" fill="#E8E5DD"/><circle cx="180" cy="15" r="7" fill="#E8E5DD"/>
             </svg>
             <p class="world-note">Z 到 M 七个键，气球漫天飞</p>
           </article>
 
           <article class="card world-card" data-reveal>
-            <div class="world-disc" style="--wc:#AB47BC">
-              <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="#FFF"><rect x="10" y="18" width="9" height="24" rx="1.5"/><rect x="21" y="10" width="9" height="32" rx="1.5"/><rect x="32" y="24" width="8" height="18" rx="1.5"/></g><g fill="#AB47BC"><rect x="23.5" y="14" width="4" height="4"/><rect x="23.5" y="21" width="4" height="4"/><rect x="23.5" y="28" width="4" height="4"/><rect x="12.5" y="22" width="4" height="4"/><rect x="12.5" y="29" width="4" height="4"/><rect x="34" y="28" width="4" height="4"/><rect x="34" y="35" width="4" height="4"/></g></svg>
+            <div class="world-disc" style="--wc:#8A67A3">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="#FFF"><rect x="10" y="18" width="9" height="24" rx="1.5"/><rect x="21" y="10" width="9" height="32" rx="1.5"/><rect x="32" y="24" width="8" height="18" rx="1.5"/></g><g fill="#8A67A3"><rect x="23.5" y="14" width="4" height="4"/><rect x="23.5" y="21" width="4" height="4"/><rect x="23.5" y="28" width="4" height="4"/><rect x="12.5" y="22" width="4" height="4"/><rect x="12.5" y="29" width="4" height="4"/><rect x="34" y="28" width="4" height="4"/><rect x="34" y="35" width="4" height="4"/></g></svg>
             </div>
             <h3>词语之城</h3>
             <p class="world-sub">全键盘 · 词汇与句子</p>
             <svg class="world-path" viewBox="0 0 200 30" aria-hidden="true">
-              <line x1="12" y1="15" x2="188" y2="15" stroke="#E5E5E5" stroke-width="4"/>
-              <circle cx="12" cy="15" r="8" fill="#AB47BC"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
-              <circle cx="36" cy="15" r="9" fill="#FFF" stroke="#AB47BC" stroke-width="3"/><circle cx="36" cy="15" r="3.5" fill="#AB47BC"/>
-              <circle cx="60" cy="15" r="7" fill="#E5E5E5"/><circle cx="84" cy="15" r="7" fill="#E5E5E5"/><circle cx="108" cy="15" r="7" fill="#E5E5E5"/><circle cx="132" cy="15" r="7" fill="#E5E5E5"/><circle cx="156" cy="15" r="7" fill="#E5E5E5"/><circle cx="180" cy="15" r="7" fill="#E5E5E5"/>
+              <line x1="12" y1="15" x2="188" y2="15" stroke="#E8E5DD" stroke-width="4"/>
+              <circle cx="12" cy="15" r="8" fill="#8A67A3"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="36" cy="15" r="9" fill="#FFF" stroke="#8A67A3" stroke-width="3"/><circle cx="36" cy="15" r="3.5" fill="#8A67A3"/>
+              <circle cx="60" cy="15" r="7" fill="#E8E5DD"/><circle cx="84" cy="15" r="7" fill="#E8E5DD"/><circle cx="108" cy="15" r="7" fill="#E8E5DD"/><circle cx="132" cy="15" r="7" fill="#E8E5DD"/><circle cx="156" cy="15" r="7" fill="#E8E5DD"/><circle cx="180" cy="15" r="7" fill="#E8E5DD"/>
             </svg>
             <p class="world-note">整词整句，宽松模式上场</p>
           </article>
 
           <article class="card world-card" data-reveal>
-            <div class="world-disc" style="--wc:#58CC02">
-              <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 14c-5-4-11-4-15-2v26c4-2 10-2 15 2 5-4 11-4 15-2V12c-4-2-10-2-15 2z" fill="none" stroke="#FFF" stroke-width="3.5" stroke-linejoin="round"/><line x1="24" y1="14" x2="24" y2="40" stroke="#FFF" stroke-width="3.5"/></svg>
+            <div class="world-disc" style="--wc:#5E8E9E">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="#FFF"><rect x="8" y="10" width="32" height="28" rx="5"/><rect x="13" y="15" width="22" height="8" rx="2" fill="#5E8E9E"/><circle cx="15.5" cy="29" r="2.4" fill="#5E8E9E"/><circle cx="24" cy="29" r="2.4" fill="#5E8E9E"/><circle cx="32.5" cy="29" r="2.4" fill="#5E8E9E"/><circle cx="15.5" cy="34.5" r="2.4" fill="#5E8E9E"/><circle cx="24" cy="34.5" r="2.4" fill="#B08A2E"/><circle cx="32.5" cy="34.5" r="2.4" fill="#5E8E9E"/></g></svg>
             </div>
-            <h3>词汇大陆</h3>
-            <p class="world-sub">课本词汇同步</p>
+            <h3>数字群岛</h3>
+            <p class="world-sub">数字行 · 1 到 0</p>
             <svg class="world-path" viewBox="0 0 200 30" aria-hidden="true">
-              <line x1="12" y1="15" x2="188" y2="15" stroke="#E5E5E5" stroke-width="4"/>
-              <circle cx="12" cy="15" r="9" fill="#FFF" stroke="#58CC02" stroke-width="3"/><circle cx="36" cy="15" r="7" fill="#E5E5E5"/><circle cx="60" cy="15" r="7" fill="#E5E5E5"/><circle cx="84" cy="15" r="7" fill="#E5E5E5"/><circle cx="108" cy="15" r="7" fill="#E5E5E5"/><circle cx="132" cy="15" r="7" fill="#E5E5E5"/><circle cx="156" cy="15" r="7" fill="#E5E5E5"/><circle cx="180" cy="15" r="7" fill="#E5E5E5"/>
+              <line x1="12" y1="15" x2="188" y2="15" stroke="#E8E5DD" stroke-width="4"/>
+              <circle cx="12" cy="15" r="8" fill="#5E8E9E"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="36" cy="15" r="9" fill="#FFF" stroke="#5E8E9E" stroke-width="3"/><circle cx="36" cy="15" r="3.5" fill="#5E8E9E"/>
+              <circle cx="60" cy="15" r="7" fill="#E8E5DD"/><circle cx="84" cy="15" r="7" fill="#E8E5DD"/><circle cx="108" cy="15" r="7" fill="#E8E5DD"/><circle cx="132" cy="15" r="7" fill="#E8E5DD"/><circle cx="156" cy="15" r="7" fill="#E8E5DD"/><circle cx="180" cy="15" r="7" fill="#E8E5DD"/>
             </svg>
-            <p class="world-note">家长可导入人教版小学词书，单词变关卡</p>
+            <p class="world-note">数字一排十个键，账号密码不打怵</p>
+          </article>
+
+          <article class="card world-card" data-reveal>
+            <div class="world-disc" style="--wc:#B0735F">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><text x="24" y="30" text-anchor="middle" font-size="20" font-weight="800" fill="#FFF">，！</text></svg>
+            </div>
+            <h3>标点海湾</h3>
+            <p class="world-sub">标点符号 · 逗号到引号</p>
+            <svg class="world-path" viewBox="0 0 200 30" aria-hidden="true">
+              <line x1="12" y1="15" x2="188" y2="15" stroke="#E8E5DD" stroke-width="4"/>
+              <circle cx="12" cy="15" r="8" fill="#B0735F"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="36" cy="15" r="9" fill="#FFF" stroke="#B0735F" stroke-width="3"/><circle cx="36" cy="15" r="3.5" fill="#B0735F"/>
+              <circle cx="60" cy="15" r="7" fill="#E8E5DD"/><circle cx="84" cy="15" r="7" fill="#E8E5DD"/><circle cx="108" cy="15" r="7" fill="#E8E5DD"/><circle cx="132" cy="15" r="7" fill="#E8E5DD"/><circle cx="156" cy="15" r="7" fill="#E8E5DD"/><circle cx="180" cy="15" r="7" fill="#E8E5DD"/>
+            </svg>
+            <p class="world-note">逗号句号问号，写作文一步到位</p>
+          </article>
+
+          <article class="card world-card" data-reveal>
+            <div class="world-disc" style="--wc:#A98F4A">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><text x="24" y="29" text-anchor="middle" font-size="16" font-weight="800" fill="#FFF">āáǎ</text></svg>
+            </div>
+            <h3>拼音大陆</h3>
+            <p class="world-sub">拼音 · 全键位提速</p>
+            <svg class="world-path" viewBox="0 0 200 30" aria-hidden="true">
+              <line x1="12" y1="15" x2="188" y2="15" stroke="#E8E5DD" stroke-width="4"/>
+              <circle cx="12" cy="15" r="8" fill="#A98F4A"/><path d="M12 11l1.4 3 3.3.3-2.5 2.2.7 3.3-2.9-1.7-2.9 1.7.7-3.3-2.5-2.2 3.3-.3z" fill="#FFF"/>
+              <circle cx="36" cy="15" r="9" fill="#FFF" stroke="#A98F4A" stroke-width="3"/><circle cx="36" cy="15" r="3.5" fill="#A98F4A"/>
+              <circle cx="60" cy="15" r="7" fill="#E8E5DD"/><circle cx="84" cy="15" r="7" fill="#E8E5DD"/><circle cx="108" cy="15" r="7" fill="#E8E5DD"/><circle cx="132" cy="15" r="7" fill="#E8E5DD"/><circle cx="156" cy="15" r="7" fill="#E8E5DD"/><circle cx="180" cy="15" r="7" fill="#E8E5DD"/>
+            </svg>
+            <p class="world-note">nihao → 你好，中文输入也提速</p>
           </article>
         </div>
 
         <div class="num-strip" data-reveal>
-          <div class="num-item"><b>4</b><span>种小游戏</span></div>
-          <div class="num-item"><b>5</b><span>个世界</span></div>
-          <div class="num-item"><b>36</b><span>个关卡</span></div>
+          <div class="num-item"><b>14</b><span>款打字游戏</span></div>
+          <div class="num-item"><b>7</b><span>个世界</span></div>
+          <div class="num-item"><b>101</b><span>个关卡</span></div>
           <div class="num-item"><b>99</b><span>级成长</span></div>
-          <div class="num-item"><b>17</b><span>枚徽章</span></div>
+          <div class="num-item"><b>28</b><span>枚徽章</span></div>
         </div>
       </div>
     </section>
 
-    <!-- ============ ③.5 文库馆：整本书打字 ============ -->
-    <section class="section" id="library">
+    <!-- ============ ④ 星乐场：14 款打字游戏 ============ -->
+    <section class="section" id="arcade">
       <div class="container">
-        <h2 data-reveal>把一本名著打完，才算真的读完</h2>
-        <p class="section-sub" data-reveal>书房新开「文库馆」：《爱丽丝梦游仙境》《彼得·潘》《绿野仙踪》……12 部公版名著已切好页，逐页连打，像闯关一样把一本书读完。打字研究有个共识：决定速度的不是碎片练习，而是累计打字量——那就用一整本书来攒。</p>
-        <div class="num-strip" data-reveal>
-          <div class="num-item"><b>12</b><span>部公版经典</span></div>
-          <div class="num-item"><b>8,500+</b><span>页内容</span></div>
-          <div class="num-item"><b>47,000+</b><span>个句子</span></div>
-          <div class="num-item"><b>0 元</b><span>全部免费开放</span></div>
-        </div>
-        <p class="section-sub" data-reveal style="margin-top:18px">孩子打童话与冒险故事，大人打简·奥斯汀与福尔摩斯（成人书有家长门保护）。还可以在「设置 → 文库」导入任意 .txt 整本书——自动切句分页，变成本机专属的文库书。</p>
-      </div>
-    </section>
-
-    <!-- ============ ④ 小游戏 ============ -->
-    <section class="section" id="games">
-      <div class="container">
-        <h2 data-reveal>每一关，都是一个真游戏</h2>
-        <p class="section-sub" data-reveal>练习形式由课程数据绑定，打完一关就换一种玩法，永远不会在同一张卷子上刷题。</p>
+        <h2 data-reveal>14 款打字游戏，永远不腻</h2>
+        <p class="section-sub" data-reveal>星乐场里每关换一种玩法：儿童档案起步解锁 3 款，每通关一个世界多解锁 3 款，大人档案全部开放。每日推荐一款，统一记分攒技能点。</p>
       </div>
       <div class="game-scroller" data-reveal>
         <article class="card game-card">
           <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="接苹果关卡插画">
             <rect width="400" height="250" rx="14" fill="#C7E8FC"/>
             <ellipse cx="90" cy="52" rx="42" ry="14" fill="#FFF" opacity=".9"/>
-            <rect x="60" y="120" width="14" height="80" rx="6" fill="#9E7047"/>
+            <rect x="60" y="120" width="14" height="80" rx="6" fill="#A8784D"/>
             <circle cx="67" cy="96" r="52" fill="#7CB342"/>
             <circle cx="110" cy="82" r="34" fill="#8EE000"/>
             <g class="vig-fall">
               <circle cx="180" cy="96" r="22" fill="#FF4B4B"/>
-              <path d="M180 74q0-8 10-10" fill="none" stroke="#734D29" stroke-width="4" stroke-linecap="round"/>
+              <path d="M180 74q0-8 10-10" fill="none" stroke="#7A5730" stroke-width="4" stroke-linecap="round"/>
               <text x="180" y="104" text-anchor="middle" font-size="19" font-weight="800" fill="#FFF">d</text>
             </g>
             <g class="vig-fall2">
               <circle cx="260" cy="70" r="22" fill="#FF4B4B"/>
-              <path d="M260 48q0-8 10-10" fill="none" stroke="#734D29" stroke-width="4" stroke-linecap="round"/>
+              <path d="M260 48q0-8 10-10" fill="none" stroke="#7A5730" stroke-width="4" stroke-linecap="round"/>
               <text x="260" y="78" text-anchor="middle" font-size="19" font-weight="800" fill="#FFF">k</text>
             </g>
             <path d="M300 170h72l-10 46h-52z" fill="#F6A821"/>
@@ -461,9 +521,9 @@
             <rect width="400" height="250" rx="14" fill="#AEDD8C"/>
             <ellipse cx="120" cy="90" rx="52" ry="14" fill="#58CC02" opacity=".5"/>
             <g>
-              <ellipse cx="200" cy="176" rx="64" ry="18" fill="#52381F"/>
-              <ellipse cx="200" cy="158" rx="52" ry="42" fill="#9E7047" stroke="#734D29" stroke-width="3"/>
-              <ellipse cx="200" cy="168" rx="20" ry="13" fill="#E0A37F"/>
+              <ellipse cx="200" cy="176" rx="64" ry="18" fill="#4D331C"/>
+              <ellipse cx="200" cy="158" rx="52" ry="42" fill="#A8784D" stroke="#7A5730" stroke-width="3"/>
+              <ellipse cx="200" cy="168" rx="20" ry="13" fill="#EDB894"/>
               <circle cx="186" cy="146" r="4.5" fill="#1A1A1A"/><circle cx="214" cy="146" r="4.5" fill="#1A1A1A"/>
               <rect x="158" y="88" width="84" height="36" rx="12" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
               <path d="M192 123l8 12 8-12z" fill="#FFF"/>
@@ -484,7 +544,7 @@
             <circle cx="330" cy="60" r="30" fill="#FFC800" opacity=".55"/>
             <rect x="120" y="70" width="160" height="90" rx="16" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
             <text x="200" y="130" text-anchor="middle" font-size="44" font-weight="800" fill="#4B4B4B">io</text>
-            <path class="vig-slash" d="M60 200 L340 60" stroke="#CE82FF" stroke-width="10" stroke-linecap="round" opacity=".9"/>
+            <path class="vig-slash" d="M60 200 L340 60" stroke="#8A67A3" stroke-width="10" stroke-linecap="round" opacity=".9"/>
             <path d="M60 200 L340 60" stroke="#FFF" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 14"/>
             <rect x="52" y="176" width="26" height="52" rx="8" transform="rotate(-62 65 202)" fill="#FF9600"/>
           </svg>
@@ -521,46 +581,300 @@
         </article>
 
         <article class="card game-card">
-          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="标准练习插画">
-            <rect width="400" height="250" rx="14" fill="#F5F5F5"/>
-            <rect x="52" y="46" width="296" height="64" rx="12" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
-            <text x="72" y="86" font-size="24" font-weight="700" fill="#58CC02">sad lad</text>
-            <text x="176" y="86" font-size="24" font-weight="700" fill="#D0D0D0">fall</text>
-            <rect x="168" y="64" width="3" height="28" fill="#4B4B4B"/>
-            <g>
-              <rect x="52" y="150" width="34" height="34" rx="8" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/><text x="69" y="173" text-anchor="middle" font-size="15" font-weight="800" fill="#909090">A</text>
-              <rect x="92" y="150" width="34" height="34" rx="8" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/><text x="109" y="173" text-anchor="middle" font-size="15" font-weight="800" fill="#909090">S</text>
-              <rect x="132" y="150" width="34" height="34" rx="8" fill="#58CC02"/><text x="149" y="173" text-anchor="middle" font-size="15" font-weight="800" fill="#FFF">D</text>
-              <rect x="172" y="150" width="34" height="34" rx="8" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/><text x="189" y="173" text-anchor="middle" font-size="15" font-weight="800" fill="#909090">F</text>
-              <rect x="216" y="150" width="34" height="34" rx="8" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/><text x="233" y="173" text-anchor="middle" font-size="15" font-weight="800" fill="#909090">J</text>
-              <rect x="256" y="150" width="34" height="34" rx="8" fill="#FF4B4B"/><text x="273" y="173" text-anchor="middle" font-size="15" font-weight="800" fill="#FFF">K</text>
-              <rect x="296" y="150" width="34" height="34" rx="8" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/><text x="313" y="173" text-anchor="middle" font-size="15" font-weight="800" fill="#909090">L</text>
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="育星花园关卡插画">
+            <rect width="400" height="250" rx="14" fill="#EAF7E0"/>
+            <rect x="40" y="200" width="320" height="22" rx="11" fill="#8EE000"/>
+            <rect x="96" y="150" width="14" height="54" rx="5" fill="#A8784D"/>
+            <rect x="66" y="118" width="96" height="40" rx="10" fill="#FFF" stroke="#E5E5E5" stroke-width="2.5"/>
+            <text x="114" y="145" text-anchor="middle" font-size="22" font-weight="800" fill="#4B4B4B">cat</text>
+            <g class="vig-float">
+              <circle cx="252" cy="176" r="17" fill="#FF4B4B"/>
+              <g fill="#FF4B4B"><circle cx="233" cy="164" r="8"/><circle cx="252" cy="157" r="8"/><circle cx="271" cy="164" r="8"/><circle cx="264" cy="182" r="8"/><circle cx="240" cy="182" r="8"/></g>
+              <circle cx="252" cy="172" r="7" fill="#FFC800"/>
+              <rect x="248" y="192" width="8" height="26" rx="3" fill="#58CC02"/>
             </g>
-            <text x="200" y="222" text-anchor="middle" font-size="13" font-weight="700" fill="#909090">打错标红，继续前进</text>
+            <g class="vig-float2">
+              <circle cx="320" cy="188" r="12" fill="#FFC800"/>
+              <circle cx="320" cy="182" r="5" fill="#E0AC00"/>
+              <rect x="317" y="198" width="6" height="20" rx="3" fill="#58CC02"/>
+            </g>
+            <g>
+              <path d="M180 214q0-16 14-20" fill="none" stroke="#58CC02" stroke-width="4" stroke-linecap="round"/>
+              <ellipse cx="198" cy="192" rx="8" ry="5" fill="#8EE000"/>
+            </g>
+            <g transform="rotate(-24 320 130)">
+              <rect x="306" y="102" width="22" height="34" rx="7" fill="#B88043"/>
+              <path d="M328 112h24a11 11 0 0 1 11 11v3a11 11 0 0 1-11 11h-24z" fill="#BFBFBF" stroke="#8C8C8C" stroke-width="2.5"/>
+              <path d="M313 136l-7 18M322 136l0 18" stroke="#B88043" stroke-width="4" stroke-linecap="round"/>
+            </g>
+            <path d="M292 150q-10 14-24 18" fill="none" stroke="#85D3FA" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 8"/>
           </svg>
-          <h3>标准练习</h3>
-          <p>安静打完一段话，宽松模式打错标红、不打断思路。</p>
+          <h3>育星花园</h3>
+          <p>打对一键浇一次水，打完一个词种下一朵花，一课收获一座花园。</p>
         </article>
 
         <article class="card game-card">
-          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="词汇大陆插画">
-            <rect width="400" height="250" rx="14" fill="#EAF7E0"/>
-            <g transform="rotate(-4 200 130)">
-              <rect x="96" y="60" width="208" height="140" rx="14" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
-              <rect x="112" y="80" width="176" height="52" rx="10" fill="#F0F9E8"/>
-              <text x="200" y="114" text-anchor="middle" font-size="26" font-weight="800" fill="#4B4B4B">apple</text>
-              <text x="200" y="162" text-anchor="middle" font-size="20" font-weight="700" fill="#909090">n. 苹果</text>
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="星光记忆关卡插画">
+            <rect width="400" height="250" rx="14" fill="#1E2A4A"/>
+            <g fill="#FFF"><circle cx="60" cy="60" r="2" opacity=".8"/><circle cx="340" cy="50" r="2" opacity=".7"/><circle cx="310" cy="190" r="1.8" opacity=".6"/><circle cx="80" cy="200" r="1.8" opacity=".6"/></g>
+            <rect x="96" y="88" width="208" height="74" rx="16" fill="#FFF" stroke="#0F1930" stroke-width="3"/>
+            <text x="140" y="138" text-anchor="middle" font-size="40" font-weight="800" fill="#262626">su</text>
+            <g class="vig-float">
+              <path d="M186 125c0-18 20-26 38-20 20-8 40 2 38 20-2 16-18 22-38 20-20 4-38-2-38-20z" fill="#8A67A3"/>
+              <text x="224" y="138" text-anchor="middle" font-size="30" font-weight="800" fill="#FFF">?</text>
+              <path d="M0,-8 L2.2,-2.3 L8,0 L2.2,2.3 L0,8 L-2.2,2.3 L-8,0 L-2.2,-2.3 Z" transform="translate(262 96)" fill="#FFC800"/>
             </g>
-            <circle cx="306" cy="70" r="24" fill="#58CC02"/>
-            <path d="M306 58l3.6 8 8.7.8-6.5 5.9 1.9 8.6-7.7-4.5-7.7 4.5 1.9-8.6-6.5-5.9 8.7-.8z" fill="#FFF"/>
+            <text x="200" y="206" text-anchor="middle" font-size="14" font-weight="700" fill="#9FB3D9">打下第一个字母后，凭记忆补全</text>
           </svg>
-          <h3>词汇大陆</h3>
-          <p>家长导入课本词书，这学期的单词就是这学期的关卡。</p>
+          <h3>星光记忆</h3>
+          <p>看一眼单词，打下第一个字母后星云遮住词形，剩下的全凭记忆。</p>
+        </article>
+
+        <article class="card game-card">
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="彗星列车关卡插画">
+            <rect width="400" height="250" rx="14" fill="#C7E8FC"/>
+            <ellipse cx="110" cy="52" rx="40" ry="13" fill="#FFF" opacity=".9"/>
+            <ellipse cx="200" cy="140" rx="132" ry="62" fill="none" stroke="#D8B47E" stroke-width="10" opacity=".7"/>
+            <ellipse cx="200" cy="140" rx="132" ry="62" fill="none" stroke="#FFF" stroke-width="2.5" stroke-dasharray="6 10"/>
+            <g>
+              <rect x="116" y="160" width="58" height="34" rx="9" fill="#FF9600"/>
+              <rect x="130" y="148" width="24" height="16" rx="5" fill="#E08500"/>
+              <rect x="142" y="168" width="22" height="14" rx="4" fill="#C7E8FC"/>
+              <circle cx="132" cy="198" r="9" fill="#4B4B4B"/><circle cx="160" cy="198" r="9" fill="#4B4B4B"/>
+            </g>
+            <g>
+              <rect x="186" y="168" width="46" height="28" rx="8" fill="#1CB0F6"/>
+              <rect x="196" y="174" width="26" height="14" rx="4" fill="#C7E8FC"/>
+              <circle cx="198" cy="200" r="8" fill="#4B4B4B"/><circle cx="222" cy="200" r="8" fill="#4B4B4B"/>
+            </g>
+            <g>
+              <rect x="244" y="174" width="46" height="24" rx="8" fill="#8EE000"/>
+              <circle cx="256" cy="202" r="8" fill="#4B4B4B"/><circle cx="280" cy="202" r="8" fill="#4B4B4B"/>
+            </g>
+            <g transform="translate(300 44)">
+              <path d="M0 0l16 9-16 9 5-9z" fill="#FFC800"/>
+              <circle cx="24" cy="9" r="13" fill="#FFC800" opacity=".4"/>
+              <circle cx="24" cy="9" r="6" fill="#FFC800"/>
+            </g>
+            <rect x="40" y="212" width="320" height="14" rx="7" fill="#8EE000"/>
+          </svg>
+          <h3>彗星列车</h3>
+          <p>打对一键小火车前进一步，打完整词挂一节新车厢。</p>
+        </article>
+
+        <article class="card game-card">
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="流星护卫关卡插画">
+            <rect width="400" height="250" rx="14" fill="#14203B"/>
+            <g fill="#FFF"><circle cx="52" cy="48" r="2" opacity=".8"/><circle cx="200" cy="36" r="1.8" opacity=".6"/><circle cx="352" cy="90" r="2" opacity=".7"/></g>
+            <g>
+              <circle cx="120" cy="188" r="42" fill="#1CB0F6"/>
+              <circle cx="112" cy="180" r="10" fill="#85D3FA" opacity=".8"/>
+              <path d="M70 188a50 34 0 0 1 100 0" fill="none" stroke="#8EE000" stroke-width="4" opacity=".85"/>
+            </g>
+            <g class="vig-fall">
+              <circle cx="284" cy="66" r="26" fill="#A8784D" stroke="#7A5730" stroke-width="3"/>
+              <text x="284" y="74" text-anchor="middle" font-size="18" font-weight="800" fill="#FFF">go</text>
+              <path d="M312 84q22 18 34 40" fill="none" stroke="#FF9600" stroke-width="6" stroke-linecap="round" opacity=".8"/>
+            </g>
+            <path d="M212 148l44 24" stroke="#FFC800" stroke-width="5" stroke-linecap="round"/>
+            <g fill="#8EE000"><circle cx="238" cy="196" r="4"/><circle cx="252" cy="196" r="4"/><circle cx="266" cy="196" r="4"/><circle cx="238" cy="208" r="4"/><circle cx="252" cy="208" r="4"/><circle cx="200" cy="196" r="4" fill="#4B4B4B" opacity=".4"/></g>
+          </svg>
+          <h3>流星护卫</h3>
+          <p>陨石携着单词逼近，打对一键就把它轰退一格，打完整词一发拦截。</p>
+        </article>
+
+        <article class="card game-card">
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="星豆迷宫关卡插画">
+            <rect width="400" height="250" rx="14" fill="#F5F5F5"/>
+            <ellipse cx="200" cy="130" rx="140" ry="72" fill="none" stroke="#E5E5E5" stroke-width="26"/>
+            <g fill="#FFC800">
+              <circle cx="80" cy="130" r="6"/><circle cx="112" cy="82" r="6"/><circle cx="164" cy="62" r="6"/><circle cx="226" cy="60" r="6"/>
+              <circle cx="284" cy="78" r="6"/><circle cx="318" cy="126" r="6"/><circle cx="296" cy="176" r="6"/><circle cx="240" cy="196" r="6"/>
+              <circle cx="172" cy="198" r="6"/><circle cx="118" cy="180" r="6"/>
+            </g>
+            <circle cx="140" cy="126" r="9" fill="#FFC800"/>
+            <g>
+              <circle cx="164" cy="120" r="17" fill="#F6A821"/>
+              <circle cx="158" cy="116" r="3.2" fill="#4B4B4B"/><circle cx="171" cy="116" r="3.2" fill="#4B4B4B"/>
+              <circle cx="152" cy="108" r="5" fill="#F6A821"/><circle cx="177" cy="108" r="5" fill="#F6A821"/>
+            </g>
+            <g class="vig-float2">
+              <path d="M258 128c0-16 12-24 24-24s24 8 24 24-10 20-24 20-24-4-24-20z" fill="#8A67A3"/>
+              <circle cx="274" cy="120" r="4" fill="#FFF"/><circle cx="290" cy="120" r="4" fill="#FFF"/>
+            </g>
+          </svg>
+          <h3>星豆迷宫</h3>
+          <p>打对一键星仓鼠走一格吃星豆，打错星云怪就逼近一格。</p>
+        </article>
+
+        <article class="card game-card">
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="星雀振翅关卡插画">
+            <rect width="400" height="250" rx="14" fill="#C7E8FC"/>
+            <ellipse cx="120" cy="46" rx="40" ry="13" fill="#FFF" opacity=".9"/>
+            <g class="vig-float">
+              <circle cx="190" cy="120" r="24" fill="#FFC800"/>
+              <path d="M190 96q-4-14 8-18" fill="none" stroke="#E0AC00" stroke-width="4" stroke-linecap="round"/>
+              <circle cx="199" cy="114" r="3.4" fill="#4B4B4B"/>
+              <path d="M212 122l16 5-16 6z" fill="#FF9600"/>
+              <path d="M172 116q-16-12-4-24 14 2 12 20z" fill="#E0AC00"/>
+              <rect x="196" y="82" width="58" height="26" rx="13" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
+              <text x="225" y="101" text-anchor="middle" font-size="17" font-weight="800" fill="#262626">fly</text>
+              <path d="M219 108l6 9 6-9z" fill="#FFF"/>
+            </g>
+            <g fill="none" stroke="#8EE000" stroke-width="6"><circle cx="292" cy="120" r="24"/><circle cx="352" cy="110" r="20" opacity=".7"/></g>
+            <rect x="40" y="206" width="320" height="16" rx="8" fill="#8EE000"/>
+          </svg>
+          <h3>星雀振翅</h3>
+          <p>击键即扑翼：打对就有升力，不打就会往下坠。</p>
+        </article>
+
+        <article class="card game-card">
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="词云升空关卡插画">
+            <rect width="400" height="250" rx="14" fill="#F3EDFB"/>
+            <line x1="72" y1="36" x2="328" y2="36" stroke="#FFC800" stroke-width="5" stroke-linecap="round" stroke-dasharray="10 8"/>
+            <g class="vig-float">
+              <rect x="120" y="56" width="160" height="42" rx="12" fill="#58CC02"/>
+              <text x="200" y="84" text-anchor="middle" font-size="22" font-weight="800" fill="#FFF">an<tspan fill="#A9DE7C">d</tspan></text>
+              <path d="M0,-9 L2.5,-2.6 L9,0 L2.5,2.6 L0,9 L-2.5,2.6 L-9,0 L-2.5,-2.6 Z" transform="translate(296 66)" fill="#FFC800"/>
+            </g>
+            <rect x="120" y="108" width="160" height="42" rx="12" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
+            <text x="200" y="136" text-anchor="middle" font-size="22" font-weight="800" fill="#909090">sun</text>
+            <rect x="120" y="160" width="160" height="42" rx="12" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
+            <text x="200" y="188" text-anchor="middle" font-size="22" font-weight="800" fill="#D0D0D0">cat</text>
+            <text x="200" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#909090">词块上浮，打完一个摘星回落</text>
+          </svg>
+          <h3>词云升空</h3>
+          <p>词块不断上浮，打完一个摘星回落一格，越快加成越高。</p>
+        </article>
+
+        <article class="card game-card">
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="键位记忆关卡插画">
+            <rect width="400" height="250" rx="14" fill="#F5F5F5"/>
+            <g>
+              <rect x="88" y="96" width="44" height="44" rx="10" fill="#58CC02"/>
+              <text x="110" y="125" text-anchor="middle" font-size="19" font-weight="800" fill="#FFF">S</text>
+              <rect x="140" y="96" width="44" height="44" rx="10" fill="#FF4B4B"/>
+              <text x="162" y="125" text-anchor="middle" font-size="19" font-weight="800" fill="#FFF">U</text>
+              <rect x="192" y="96" width="44" height="44" rx="10" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
+              <text x="214" y="125" text-anchor="middle" font-size="19" font-weight="800" fill="#D0D0D0">?</text>
+              <rect x="244" y="96" width="44" height="44" rx="10" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
+              <text x="266" y="125" text-anchor="middle" font-size="19" font-weight="800" fill="#D0D0D0">?</text>
+            </g>
+            <g fill="#FFC800"><circle cx="176" cy="64" r="6"/><circle cx="200" cy="64" r="6"/></g>
+            <g fill="#E5E5E5"><circle cx="152" cy="64" r="6"/><circle cx="224" cy="64" r="6"/><circle cx="248" cy="64" r="6"/></g>
+            <rect x="150" y="170" width="100" height="40" rx="10" fill="#FFF" stroke="#E5E5E5" stroke-width="2" stroke-dasharray="6 6"/>
+            <text x="200" y="196" text-anchor="middle" font-size="18" font-weight="800" fill="#909090">? ? ? ?</text>
+            <text x="200" y="230" text-anchor="middle" font-size="13" font-weight="700" fill="#909090">键帽闪过一次，凭位置复述</text>
+          </svg>
+          <h3>键位记忆</h3>
+          <p>键帽逐个闪现，凭位置记忆把词复述出来。</p>
+        </article>
+
+        <article class="card game-card">
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="星舰防线关卡插画">
+            <rect width="400" height="250" rx="14" fill="#14203B"/>
+            <g fill="#FFF"><circle cx="70" cy="44" r="2" opacity=".8"/><circle cx="330" cy="60" r="1.8" opacity=".6"/><circle cx="250" cy="34" r="1.6" opacity=".5"/></g>
+            <g class="vig-float">
+              <path d="M150 52l20-14 20 14v34a40 14 0 0 1-40 0z" fill="#FF4B4B"/>
+              <rect x="178" y="30" width="4" height="12" fill="#FF9600"/>
+              <circle cx="170" cy="56" r="3" fill="#C7E8FC"/><circle cx="182" cy="56" r="3" fill="#C7E8FC"/>
+              <rect x="134" y="56" width="72" height="22" rx="11" fill="#FFF"/>
+              <text x="170" y="72" text-anchor="middle" font-size="14" font-weight="800" fill="#262626">at</text>
+            </g>
+            <g class="vig-float2">
+              <path d="M268 110l26-16 26 16v40a52 16 0 0 1-52 0z" fill="#8A67A3"/>
+              <rect x="300" y="82" width="4" height="14" fill="#A560D8"/>
+              <rect x="244" y="122" width="100" height="24" rx="12" fill="#FFF"/>
+              <text x="294" y="139" text-anchor="middle" font-size="14" font-weight="800" fill="#262626">planet</text>
+            </g>
+            <path d="M196 176l34-22" stroke="#FFC800" stroke-width="5" stroke-linecap="round"/>
+            <rect x="40" y="206" width="320" height="14" rx="7" fill="#58CC02"/>
+            <g fill="#8EE000"><circle cx="56" cy="228" r="4"/><circle cx="72" cy="228" r="4"/><circle cx="88" cy="228" r="4"/><circle cx="104" cy="228" r="4"/><circle cx="120" cy="228" r="4" opacity=".35"/></g>
+          </svg>
+          <h3>星舰防线</h3>
+          <p>敌舰携词逼近防线，词长即舰体，打完整词将其击碎。</p>
+        </article>
+
+        <article class="card game-card">
+          <svg class="game-vig" viewBox="0 0 400 250" role="img" aria-label="火箭跳跳关卡插画">
+            <rect width="400" height="250" rx="14" fill="#C7E8FC"/>
+            <g stroke="#BFD9EE" stroke-width="3"><line x1="64" y1="40" x2="64" y2="210"/><line x1="56" y1="60" x2="72" y2="60"/><line x1="56" y1="100" x2="72" y2="100"/><line x1="56" y1="140" x2="72" y2="140"/><line x1="56" y1="180" x2="72" y2="180"/></g>
+            <g class="vig-float">
+              <path d="M210 96q0-30 22-46 22 16 22 46l-6 26h-32z" fill="#FF4B4B"/>
+              <circle cx="232" cy="92" r="9" fill="#C7E8FC"/>
+              <path d="M210 116l-16 14 4-22zM254 116l16 14-4-22z" fill="#D33131"/>
+              <path d="M224 148q8 16 16 0 8 16 16 0" fill="none" stroke="#FF9600" stroke-width="5" stroke-linecap="round"/>
+            </g>
+            <g fill="none" stroke="#8EE000" stroke-width="6"><circle cx="232" cy="60" r="26" opacity=".9"/></g>
+            <rect x="120" y="206" width="240" height="16" rx="8" fill="#8EE000"/>
+            <text x="140" y="60" text-anchor="end" font-size="14" font-weight="800" fill="#909090">12</text>
+          </svg>
+          <h3>火箭跳跳</h3>
+          <p>打对一键喷焰升一格，打错掉一格，看火箭能冲多高。</p>
         </article>
       </div>
     </section>
 
-    <!-- ============ ⑤ 学习科学 ============ -->
+    <!-- ============ ⑤ 书房：词书馆 / 诗词馆 / 文库馆 ============ -->
+    <section class="section" id="library">
+      <div class="container">
+        <h2 data-reveal>书房：背单词、读名著、练古诗</h2>
+        <p class="section-sub" data-reveal>指法学会了，就该喂脑子。书房三个分馆让每一分钟都留下真东西：这学期的单词、会背的古诗、读完的名著。</p>
+        <div class="shelf-grid">
+
+          <article class="card shelf-card" data-reveal>
+            <div class="world-disc" style="--wc:#5E7E9E">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 14c-5-4-11-4-15-2v26c4-2 10-2 15 2 5-4 11-4 15-2V12c-4-2-10-2-15 2z" fill="none" stroke="#FFF" stroke-width="3.5" stroke-linejoin="round"/><line x1="24" y1="14" x2="24" y2="40" stroke="#FFF" stroke-width="3.5"/></svg>
+            </div>
+            <h3>词书馆</h3>
+            <p class="shelf-sub">单词 · 四种练法 + FSRS 复习</p>
+            <ul class="shelf-list">
+              <li>内置《小学核心词汇》678 词，免费开放</li>
+              <li>看词打字 / 看义打词 / 离线听写 / 例句，四种练法</li>
+              <li>打错的词自动进生词本，到点提醒复习</li>
+              <li>四级、考研高频词书可买断，也支持导入自选词书</li>
+            </ul>
+          </article>
+
+          <article class="card shelf-card" data-reveal>
+            <div class="world-disc" style="--wc:#B08A2E">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><text x="24" y="31" text-anchor="middle" font-size="22" font-weight="800" fill="#FFF">诗</text></svg>
+            </div>
+            <h3>诗词馆</h3>
+            <p class="shelf-sub">古诗词 · 打拼音上汉字</p>
+            <ul class="shelf-list">
+              <li>10 部诗集 352 首：课标必背 + 唐诗三百首</li>
+              <li>打拼音上汉字：chuang qian ming yue guang → 床前明月光</li>
+              <li>整首通关解锁「成诗时刻」，全诗卡留作纪念</li>
+              <li>每天一首「每日一诗」，跟着日历读诗</li>
+            </ul>
+          </article>
+
+          <article class="card shelf-card" data-reveal>
+            <div class="world-disc" style="--wc:#8A67A3">
+              <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="#FFF"><rect x="8" y="12" width="7" height="26" rx="1.5"/><rect x="17" y="8" width="7" height="30" rx="1.5"/><path d="M26 11l7-2 7 25-7 2z"/></g></svg>
+            </div>
+            <h3>文库馆</h3>
+            <p class="shelf-sub">整本书连打 · 公版名著</p>
+            <ul class="shelf-list">
+              <li>20 部名著 16,000+ 页，逐页连打像闯关读完一本书</li>
+              <li>童话冒险 8 本给孩子：《爱丽丝》《彼得·潘》《绿野仙踪》…</li>
+              <li>经典 4 本给大人：《傲慢与偏见》《福尔摩斯》…（家长门保护）</li>
+              <li>导入任意 .txt 整本书，自动切句分页</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="num-strip" data-reveal>
+          <div class="num-item"><b>3</b><span>个分馆</span></div>
+          <div class="num-item"><b>2,065</b><span>个内置单词</span></div>
+          <div class="num-item"><b>352</b><span>首古诗词</span></div>
+          <div class="num-item"><b>16,000+</b><span>页名著</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ⑥ 学习科学 ============ -->
     <section class="section" id="science">
       <div class="container">
         <p class="eyebrow" data-reveal>学习科学</p>
@@ -574,32 +888,32 @@
             <div class="heatmap-wrap">
               <svg class="heatmap" viewBox="0 0 460 150" role="img" aria-label="键盘掌握度热力图：大多数键已掌握，B 键待加强">
                 <g font-size="14" font-weight="800" text-anchor="middle">
-                  <g><rect x="5"   y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="25"  y="31"  fill="#FFF">Q</text></g>
-                  <g><rect x="50"  y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="70"  y="31"  fill="#FFF">W</text></g>
-                  <g><rect x="95"  y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="115" y="31"  fill="#FFF">E</text></g>
-                  <g><rect x="140" y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="160" y="31"  fill="#FFF">R</text></g>
-                  <g><rect x="185" y="5"  width="40" height="40" rx="9" fill="#FFC800"/><text x="205" y="31"  fill="#5C4400">T</text></g>
-                  <g><rect x="230" y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="250" y="31"  fill="#FFF">Y</text></g>
-                  <g><rect x="275" y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="295" y="31"  fill="#FFF">U</text></g>
-                  <g><rect x="320" y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="340" y="31"  fill="#FFF">I</text></g>
-                  <g><rect x="365" y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="385" y="31"  fill="#FFF">O</text></g>
-                  <g><rect x="410" y="5"  width="40" height="40" rx="9" fill="#58CC02"/><text x="430" y="31"  fill="#FFF">P</text></g>
-                  <g><rect x="27"  y="52" width="40" height="40" rx="9" fill="#58CC02"/><text x="47"  y="78"  fill="#FFF">A</text></g>
-                  <g><rect x="72"  y="52" width="40" height="40" rx="9" fill="#58CC02"/><text x="92"  y="78"  fill="#FFF">S</text></g>
-                  <g><rect x="117" y="52" width="40" height="40" rx="9" fill="#58CC02"/><text x="137" y="78"  fill="#FFF">D</text></g>
-                  <g><rect x="162" y="52" width="40" height="40" rx="9" fill="#58CC02"/><text x="182" y="78"  fill="#FFF">F</text></g>
-                  <g><rect x="207" y="52" width="40" height="40" rx="9" fill="#58CC02"/><text x="227" y="78"  fill="#FFF">G</text></g>
-                  <g><rect x="252" y="52" width="40" height="40" rx="9" fill="#58CC02"/><text x="272" y="78"  fill="#FFF">H</text></g>
-                  <g><rect x="297" y="52" width="40" height="40" rx="9" fill="#FFC800"/><text x="317" y="78"  fill="#5C4400">J</text></g>
-                  <g><rect x="342" y="52" width="40" height="40" rx="9" fill="#58CC02"/><text x="362" y="78"  fill="#FFF">K</text></g>
-                  <g><rect x="387" y="52" width="40" height="40" rx="9" fill="#58CC02"/><text x="407" y="78"  fill="#FFF">L</text></g>
-                  <g><rect x="50"  y="99" width="40" height="40" rx="9" fill="#58CC02"/><text x="70"  y="125" fill="#FFF">Z</text></g>
-                  <g><rect x="95"  y="99" width="40" height="40" rx="9" fill="#58CC02"/><text x="115" y="125" fill="#FFF">X</text></g>
-                  <g><rect x="140" y="99" width="40" height="40" rx="9" fill="#58CC02"/><text x="160" y="125" fill="#FFF">C</text></g>
-                  <g><rect x="185" y="99" width="40" height="40" rx="9" fill="#58CC02"/><text x="205" y="125" fill="#FFF">V</text></g>
-                  <g><rect x="230" y="99" width="40" height="40" rx="9" fill="#FF4B4B"/><text x="250" y="125" fill="#FFF">B</text></g>
-                  <g><rect x="275" y="99" width="40" height="40" rx="9" fill="#58CC02"/><text x="295" y="125" fill="#FFF">N</text></g>
-                  <g><rect x="320" y="99" width="40" height="40" rx="9" fill="#58CC02"/><text x="340" y="125" fill="#FFF">M</text></g>
+                  <g><rect x="5"   y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="25"  y="31"  fill="#FFF">Q</text></g>
+                  <g><rect x="50"  y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="70"  y="31"  fill="#FFF">W</text></g>
+                  <g><rect x="95"  y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="115" y="31"  fill="#FFF">E</text></g>
+                  <g><rect x="140" y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="160" y="31"  fill="#FFF">R</text></g>
+                  <g><rect x="185" y="5"  width="40" height="40" rx="9" fill="#B08A2E"/><text x="205" y="31"  fill="#6E5518">T</text></g>
+                  <g><rect x="230" y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="250" y="31"  fill="#FFF">Y</text></g>
+                  <g><rect x="275" y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="295" y="31"  fill="#FFF">U</text></g>
+                  <g><rect x="320" y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="340" y="31"  fill="#FFF">I</text></g>
+                  <g><rect x="365" y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="385" y="31"  fill="#FFF">O</text></g>
+                  <g><rect x="410" y="5"  width="40" height="40" rx="9" fill="#33774A"/><text x="430" y="31"  fill="#FFF">P</text></g>
+                  <g><rect x="27"  y="52" width="40" height="40" rx="9" fill="#33774A"/><text x="47"  y="78"  fill="#FFF">A</text></g>
+                  <g><rect x="72"  y="52" width="40" height="40" rx="9" fill="#33774A"/><text x="92"  y="78"  fill="#FFF">S</text></g>
+                  <g><rect x="117" y="52" width="40" height="40" rx="9" fill="#33774A"/><text x="137" y="78"  fill="#FFF">D</text></g>
+                  <g><rect x="162" y="52" width="40" height="40" rx="9" fill="#33774A"/><text x="182" y="78"  fill="#FFF">F</text></g>
+                  <g><rect x="207" y="52" width="40" height="40" rx="9" fill="#33774A"/><text x="227" y="78"  fill="#FFF">G</text></g>
+                  <g><rect x="252" y="52" width="40" height="40" rx="9" fill="#33774A"/><text x="272" y="78"  fill="#FFF">H</text></g>
+                  <g><rect x="297" y="52" width="40" height="40" rx="9" fill="#B08A2E"/><text x="317" y="78"  fill="#6E5518">J</text></g>
+                  <g><rect x="342" y="52" width="40" height="40" rx="9" fill="#33774A"/><text x="362" y="78"  fill="#FFF">K</text></g>
+                  <g><rect x="387" y="52" width="40" height="40" rx="9" fill="#33774A"/><text x="407" y="78"  fill="#FFF">L</text></g>
+                  <g><rect x="50"  y="99" width="40" height="40" rx="9" fill="#33774A"/><text x="70"  y="125" fill="#FFF">Z</text></g>
+                  <g><rect x="95"  y="99" width="40" height="40" rx="9" fill="#33774A"/><text x="115" y="125" fill="#FFF">X</text></g>
+                  <g><rect x="140" y="99" width="40" height="40" rx="9" fill="#33774A"/><text x="160" y="125" fill="#FFF">C</text></g>
+                  <g><rect x="185" y="99" width="40" height="40" rx="9" fill="#33774A"/><text x="205" y="125" fill="#FFF">V</text></g>
+                  <g><rect x="230" y="99" width="40" height="40" rx="9" fill="#AE4A40"/><text x="250" y="125" fill="#FFF">B</text></g>
+                  <g><rect x="275" y="99" width="40" height="40" rx="9" fill="#33774A"/><text x="295" y="125" fill="#FFF">N</text></g>
+                  <g><rect x="320" y="99" width="40" height="40" rx="9" fill="#33774A"/><text x="340" y="125" fill="#FFF">M</text></g>
                 </g>
               </svg>
               <div class="heat-legend">
@@ -620,17 +934,17 @@
           </article>
 
           <article class="card bento-c" data-reveal>
-            <h3>十指各有档案</h3>
+            <h3>每根手指都有档案</h3>
             <p>每根手指的准确率与速度一目了然，还知道你总把 S 打成 D。</p>
             <div class="finger-bars" role="img" aria-label="各手指准确率示意：右手小指 61% 待加强">
-              <div class="finger-col"><i style="--h:83%;--fc:#FFC800"></i><em>左小</em></div>
-              <div class="finger-col"><i style="--h:91%;--fc:#58CC02"></i><em>左无</em></div>
-              <div class="finger-col"><i style="--h:88%;--fc:#FFC800"></i><em>左中</em></div>
-              <div class="finger-col"><i style="--h:96%;--fc:#58CC02"></i><em>左食</em></div>
-              <div class="finger-col"><i style="--h:97%;--fc:#58CC02"></i><em>右食</em></div>
-              <div class="finger-col"><i style="--h:92%;--fc:#58CC02"></i><em>右中</em></div>
-              <div class="finger-col"><i style="--h:74%;--fc:#FF4B4B"></i><em>右无</em></div>
-              <div class="finger-col"><i style="--h:61%;--fc:#FF4B4B"></i><em>右小</em></div>
+              <div class="finger-col"><i style="--h:83%;--fc:#B08A2E"></i><em>左小</em></div>
+              <div class="finger-col"><i style="--h:91%;--fc:#33774A"></i><em>左无</em></div>
+              <div class="finger-col"><i style="--h:88%;--fc:#B08A2E"></i><em>左中</em></div>
+              <div class="finger-col"><i style="--h:96%;--fc:#33774A"></i><em>左食</em></div>
+              <div class="finger-col"><i style="--h:97%;--fc:#33774A"></i><em>右食</em></div>
+              <div class="finger-col"><i style="--h:92%;--fc:#33774A"></i><em>右中</em></div>
+              <div class="finger-col"><i style="--h:74%;--fc:#AE4A40"></i><em>右无</em></div>
+              <div class="finger-col"><i style="--h:61%;--fc:#AE4A40"></i><em>右小</em></div>
             </div>
             <div class="confuse-chip">常见混淆：S → D ×7</div>
           </article>
@@ -656,7 +970,7 @@
       </div>
     </section>
 
-    <!-- ============ ⑥ 成长激励 ============ -->
+    <!-- ============ ⑦ 成长激励 ============ -->
     <section class="section" id="growth">
       <div class="container">
         <h2 data-reveal>练得越久，越停不下来</h2>
@@ -671,9 +985,9 @@
           </article>
           <article class="card tile" data-reveal>
             <svg class="ic tile-ic tile-ic-purple" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z"/></svg>
-            <b>17 枚</b>
+            <b>28 枚</b>
             <h3>徽章图鉴</h3>
-            <p>从「初露锋芒」到「满星大师」，每一枚都有含金量。</p>
+            <p>从「初露锋芒」到「白金传奇」，七枚世界毕业章各有含金量。</p>
           </article>
           <article class="card tile" data-reveal>
             <svg class="ic tile-ic tile-ic-orange" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>
@@ -683,9 +997,9 @@
           </article>
           <article class="card tile" data-reveal>
             <svg class="ic tile-ic tile-ic-yellow" viewBox="0 0 256 256" aria-hidden="true"><path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/></svg>
-            <b>1~3 星</b>
+            <b>白金星</b>
             <h3>关卡评价</h3>
-            <p>准确率与速度双达标才有满星，重玩永远有意义。</p>
+            <p>三星之上还有第五颗白金星：零误击加高准确率才拿得到。</p>
           </article>
         </div>
 
@@ -693,66 +1007,78 @@
           <div class="marquee-track" id="badge-track">
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/></svg>初露锋芒</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/></svg>三星闪耀</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/></svg>白金星！</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm45.66,85.66-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z"/></svg>零误击</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>小有速度</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>顺风疾驰</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>闪电手</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z"/></svg>关卡猎人</span>
-            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>百键里程碑</span>
-            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>千键俱乐部</span>
-            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>五千行者</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>百键里程碑</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>千键俱乐部</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>五千行者</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>十级打字手</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>二十五级达人</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>草原毕业</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>山丘毕业</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>海岸毕业</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>城市毕业</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>群岛毕业</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>海湾毕业</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z"/></svg>大陆毕业</span>
             <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M248,80a28,28,0,1,0-51.12,15.77l-26.79,33L146,73.4a28,28,0,1,0-36.06,0L85.91,128.74l-26.79-33a28,28,0,1,0-26.6,12L47,194.63A16,16,0,0,0,62.78,208H193.22A16,16,0,0,0,209,194.63l14.47-86.85A28,28,0,0,0,248,80ZM128,40a12,12,0,1,1-12,12A12,12,0,0,1,128,40ZM24,80A12,12,0,1,1,36,92,12,12,0,0,1,24,80ZM220,92a12,12,0,1,1,12-12A12,12,0,0,1,220,92Z"/></svg>满星大师</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M248,80a28,28,0,1,0-51.12,15.77l-26.79,33L146,73.4a28,28,0,1,0-36.06,0L85.91,128.74l-26.79-33a28,28,0,1,0-26.6,12L47,194.63A16,16,0,0,0,62.78,208H193.22A16,16,0,0,0,209,194.63l14.47-86.85A28,28,0,0,0,248,80ZM128,40a12,12,0,1,1-12,12A12,12,0,0,1,128,40ZM24,80A12,12,0,1,1,36,92,12,12,0,0,1,24,80ZM220,92a12,12,0,1,1,12-12A12,12,0,0,1,220,92Z"/></svg>白金传奇</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z"/></svg>乐场首秀</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z"/></svg>纪录猎手</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z"/></svg>星光技能点</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z"/></svg>开卷有益</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z"/></svg>手不释卷</span>
+            <span class="badge-pill"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M248,80a28,28,0,1,0-51.12,15.77l-26.79,33L146,73.4a28,28,0,1,0-36.06,0L85.91,128.74l-26.79-33a28,28,0,1,0-26.6,12L47,194.63A16,16,0,0,0,62.78,208H193.22A16,16,0,0,0,209,194.63l14.47-86.85A28,28,0,0,0,248,80ZM128,40a12,12,0,1,1-12,12A12,12,0,0,1,128,40ZM24,80A12,12,0,1,1,36,92,12,12,0,0,1,24,80ZM220,92a12,12,0,1,1,12-12A12,12,0,0,1,220,92Z"/></svg>卷终有光</span>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ ⑦ 家长与隐私 ============ -->
+    <!-- ============ ⑧ 家长与隐私 ============ -->
     <section class="section" id="parents">
       <div class="container parents-grid">
         <div class="parents-visual" data-reveal>
           <svg viewBox="0 0 480 380" role="img" aria-label="家长面板插画：多玩家档案、家长验证与数据导出">
-            <rect x="8" y="14" width="464" height="352" rx="24" fill="#E5E5E5"/>
-            <rect x="8" y="8" width="464" height="352" rx="24" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
+            <rect x="8" y="14" width="464" height="352" rx="24" fill="#E8E5DD"/>
+            <rect x="8" y="8" width="464" height="352" rx="24" fill="#FFF" stroke="#E8E5DD" stroke-width="2"/>
             <g>
-              <rect x="32" y="32" width="416" height="64" rx="14" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
-              <circle cx="68" cy="64" r="20" fill="#CE82FF"/>
+              <rect x="32" y="32" width="416" height="64" rx="14" fill="#FFF" stroke="#E8E5DD" stroke-width="2"/>
+              <circle cx="68" cy="64" r="20" fill="#8A67A3"/>
               <text x="68" y="70" text-anchor="middle" font-size="16" font-weight="800" fill="#FFF">明</text>
-              <text x="100" y="60" font-size="15" font-weight="800" fill="#4B4B4B">小明</text>
-              <rect x="100" y="66" width="46" height="20" rx="10" fill="#FFC800"/>
-              <text x="123" y="80" text-anchor="middle" font-size="11" font-weight="800" fill="#4B4B4B">LV 12</text>
-              <text x="424" y="70" text-anchor="end" font-size="12" font-weight="700" fill="#909090">起步草原 9/9</text>
+              <text x="100" y="60" font-size="15" font-weight="800" fill="#2B2A26">小明</text>
+              <rect x="100" y="66" width="46" height="20" rx="10" fill="#B08A2E"/>
+              <text x="123" y="80" text-anchor="middle" font-size="11" font-weight="800" fill="#FFFFFF">LV 12</text>
+              <text x="424" y="70" text-anchor="end" font-size="12" font-weight="700" fill="#767268">起步草原 12/15</text>
             </g>
             <g>
-              <rect x="32" y="108" width="416" height="64" rx="14" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
-              <circle cx="68" cy="140" r="20" fill="#1CB0F6"/>
+              <rect x="32" y="108" width="416" height="64" rx="14" fill="#FFF" stroke="#E8E5DD" stroke-width="2"/>
+              <circle cx="68" cy="140" r="20" fill="#5E7E9E"/>
               <text x="68" y="146" text-anchor="middle" font-size="16" font-weight="800" fill="#FFF">妹</text>
-              <text x="100" y="136" font-size="15" font-weight="800" fill="#4B4B4B">妹妹</text>
-              <rect x="100" y="142" width="40" height="20" rx="10" fill="#FFC800"/>
-              <text x="120" y="156" text-anchor="middle" font-size="11" font-weight="800" fill="#4B4B4B">LV 5</text>
-              <text x="424" y="146" text-anchor="end" font-size="12" font-weight="700" fill="#909090">连续 6 天</text>
+              <text x="100" y="136" font-size="15" font-weight="800" fill="#2B2A26">妹妹</text>
+              <rect x="100" y="142" width="40" height="20" rx="10" fill="#B08A2E"/>
+              <text x="120" y="156" text-anchor="middle" font-size="11" font-weight="800" fill="#FFFFFF">LV 5</text>
+              <text x="424" y="146" text-anchor="end" font-size="12" font-weight="700" fill="#767268">连续 6 天</text>
             </g>
             <g>
-              <rect x="60" y="196" width="360" height="150" rx="18" fill="#FFF" stroke="#CE82FF" stroke-width="2.5"/>
-              <circle cx="240" cy="222" r="16" fill="#CE82FF"/>
+              <rect x="60" y="196" width="360" height="150" rx="18" fill="#FFF" stroke="#8A67A3" stroke-width="2.5"/>
+              <circle cx="240" cy="222" r="16" fill="#8A67A3"/>
               <rect x="232" y="218" width="16" height="11" rx="3" fill="#FFF"/>
               <path d="M235 218v-3.4a5 5 0 0 1 10 0V218" fill="none" stroke="#FFF" stroke-width="3"/>
-              <text x="240" y="258" text-anchor="middle" font-size="15" font-weight="800" fill="#4B4B4B">家长验证</text>
-              <text x="240" y="292" text-anchor="middle" font-size="26" font-weight="800" fill="#4B4B4B">7 × 8 = ?</text>
-              <rect x="150" y="306" width="110" height="22" rx="11" fill="#F1F1F5"/>
-              <rect x="272" y="304" width="58" height="26" rx="8" fill="#58CC02"/>
+              <text x="240" y="258" text-anchor="middle" font-size="15" font-weight="800" fill="#2B2A26">家长验证</text>
+              <text x="240" y="292" text-anchor="middle" font-size="26" font-weight="800" fill="#2B2A26">7 × 8 = ?</text>
+              <rect x="150" y="306" width="110" height="22" rx="11" fill="#F0EEE7"/>
+              <rect x="272" y="304" width="58" height="26" rx="8" fill="#33774A"/>
               <text x="301" y="321" text-anchor="middle" font-size="12" font-weight="800" fill="#FFF">确认</text>
             </g>
             <g class="float-a">
-              <rect x="316" y="118" width="132" height="44" rx="12" fill="#FFF" stroke="#E5E5E5" stroke-width="2"/>
-              <path d="M334 128h16l8 8v16a4 4 0 0 1-4 4h-20a4 4 0 0 1-4-4v-20a4 4 0 0 1 4-4z" fill="#1CB0F6"/>
-              <text x="366" y="140" font-size="11" font-weight="800" fill="#4B4B4B">历史.csv</text>
-              <text x="366" y="152" font-size="9" font-weight="700" fill="#909090">Excel 可打开</text>
+              <rect x="316" y="118" width="132" height="44" rx="12" fill="#FFF" stroke="#E8E5DD" stroke-width="2"/>
+              <path d="M334 128h16l8 8v16a4 4 0 0 1-4 4h-20a4 4 0 0 1-4-4v-20a4 4 0 0 1 4-4z" fill="#5E7E9E"/>
+              <text x="366" y="140" font-size="11" font-weight="800" fill="#2B2A26">历史.csv</text>
+              <text x="366" y="152" font-size="9" font-weight="700" fill="#767268">Excel 可打开</text>
             </g>
           </svg>
         </div>
@@ -771,7 +1097,11 @@
             </li>
             <li>
               <svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm45.66,85.66-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z"/></svg>
-              <div><b>家长门保护</b><span>删除或重命名档案，需要家长先过一道验证题。</span></div>
+              <div><b>家长门保护</b><span>删除或重命名档案、进入成人书，都需要家长先过一道验证题。</span></div>
+            </li>
+            <li>
+              <svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm45.66,85.66-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z"/></svg>
+              <div><b>家长周报</b><span>本周对比上周：练习量、速度与年级达标线，进步看得见。</span></div>
             </li>
             <li>
               <svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm45.66,85.66-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z"/></svg>
@@ -782,7 +1112,7 @@
       </div>
     </section>
 
-    <!-- ============ ⑧ 下载 ============ -->
+    <!-- ============ ⑨ 下载 ============ -->
     <section class="section section-download" id="download">
       <div class="container container-narrow download-inner">
         <h2 data-reveal>今天就开始第一关</h2>
@@ -792,13 +1122,14 @@
           <svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,144v64a12,12,0,0,1-12,12H40a12,12,0,0,1-12-12V144a12,12,0,0,1,24,0v52H204V144a12,12,0,0,1,24,0Zm-108.49,8.49a12,12,0,0,0,17,0l40-40a12,12,0,0,0-17-17L140,115V32a12,12,0,0,0-24,0v83L96.49,95.51a12,12,0,0,0-17,17Z"/></svg>
           免费下载
         </a>
-        <p class="download-meta" data-reveal>macOS 14 或更高版本，Apple Silicon 与 Intel 均支持，安装包约 5MB</p>
+        <p class="download-meta" data-reveal>macOS 14 或更高版本 · Apple Silicon 与 Intel 均支持</p>
+        <p class="download-pricing" data-reveal>课程、星乐场、诗词馆、文库馆永久免费。书房高级词书单本买断，先免费试读 2 章；全部内购一次买断 · 无订阅 · 无广告。</p>
         <!-- Mac App Store 上架后放开 ↓ -->
         <!-- <a class="btn3d btn3d-white" href="#">从 Mac App Store 获取</a> -->
       </div>
     </section>
 
-    <!-- ============ ⑨ FAQ ============ -->
+    <!-- ============ ⑩ FAQ ============ -->
     <section class="section" id="faq">
       <div class="container container-narrow">
         <h2 data-reveal>常见问题</h2>
@@ -812,8 +1143,16 @@
             <p>内置 QWERTY、Dvorak、Colemak 三种布局，在设置里切换后，虚拟键盘和指法提示会跟着变。</p>
           </details>
           <details>
+            <summary>要花钱吗？会有广告吗？<svg class="ic caret" viewBox="0 0 256 256" aria-hidden="true"><path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"/></svg></summary>
+            <p>下载和课程全部免费：7 个世界 101 关、星乐场 14 款游戏、诗词馆与文库馆都不收费，也没有广告。书房里的高级词书（如四级高频、考研高频）单独买断，买断前每本可以先免费试读 2 章；也可以用「书房全览」一次解锁全部现有和未来的词书。所有内购都是一次买断，无订阅、无广告。</p>
+          </details>
+          <details>
+            <summary>大人也能用吗？<svg class="ic caret" viewBox="0 0 256 256" aria-hidden="true"><path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"/></svg></summary>
+            <p>可以。成人档案默认解锁全部星乐场游戏；书房有四级、考研高频词书，也能导入自选词书和 .txt 整本书；拼音大陆、数字群岛和 1/3/5 分钟基准测试同样适合想提速的大人。</p>
+          </details>
+          <details>
             <summary>文库馆的书要付费吗？会加广告吗？<svg class="ic caret" viewBox="0 0 256 256" aria-hidden="true"><path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"/></svg></summary>
-            <p>文库馆 12 部名著全部免费，也没有广告——它们是公版书（版权已过期的经典），我们负责把它们切成适合打字的页。孩子账号进入成人书前需要家长先解锁。</p>
+            <p>文库馆 20 部名著全部免费，也没有广告——它们是公版书（版权已过期的经典），我们负责把它们切成适合打字的页。孩子账号进入成人书前需要家长先解锁。</p>
           </details>
           <details>
             <summary>换电脑或重装系统，进度会丢吗？<svg class="ic caret" viewBox="0 0 256 256" aria-hidden="true"><path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"/></svg></summary>
@@ -829,31 +1168,47 @@
       <div class="footer-brand">
         <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
           <rect width="40" height="40" rx="9" fill="#1E2A4A"/>
-          <g transform="rotate(13 20 22)">
-            <ellipse cx="20" cy="22" rx="17" ry="5.2" fill="none" stroke="#0F1930" stroke-width="2.2"/>
+          <!-- 星光（四角凹边菱形 + 圆点） -->
+          <g fill="#FFFFFF" opacity=".92"><path d="M6.2 5.0 Q6.2 6.6 7.8 6.6 Q6.2 6.6 6.2 8.2 Q6.2 6.6 4.6 6.6 Q6.2 6.6 6.2 5.0 Z"/></g>
+          <g fill="#CE82FF" opacity=".92"><path d="M33.8 14.899999999999999 Q33.8 16.2 35.1 16.2 Q33.8 16.2 33.8 17.5 Q33.8 16.2 32.5 16.2 Q33.8 16.2 33.8 14.9 Z"/></g>
+          <g fill="#8EE000" opacity=".92"><path d="M5.4 25.3 Q5.4 26.5 6.6 26.5 Q5.4 26.5 5.4 27.7 Q5.4 26.5 4.2 26.5 Q5.4 26.5 5.4 25.3 Z"/></g>
+          <g fill="#FFFFFF" opacity=".92"><path d="M24.6 2.3 Q24.6 3.4 25.7 3.4 Q24.6 3.4 24.6 4.5 Q24.6 3.4 23.5 3.4 Q24.6 3.4 24.6 2.3 Z"/></g>
+          <g fill="#FFFFFF" opacity=".92"><path d="M36.6 24.6 Q36.6 25.8 37.8 25.8 Q36.6 25.8 36.6 27.0 Q36.6 25.8 35.4 25.8 Q36.6 25.8 36.6 24.6 Z"/></g>
+          <g fill="#FFC800" opacity=".92"><path d="M12.8 33.5 Q12.8 34.6 13.9 34.6 Q12.8 34.6 12.8 35.7 Q12.8 34.6 11.7 34.6 Q12.8 34.6 12.8 33.5 Z"/></g>
+          <circle cx="28.4" cy="35.2" r=".7" fill="#FFFFFF" opacity=".85"/>
+          <circle cx="2.8" cy="15.6" r=".6" fill="#CE82FF" opacity=".9"/>
+          <!-- 轨道环·整环（先画，键帽压住中段） -->
+          <g transform="rotate(12 19.6 22.4)">
+          <ellipse cx="19.6" cy="22.4" rx="16.6" ry="5.3" fill="none" stroke="#0F1930" stroke-width="3.8"/>
+          <ellipse cx="19.6" cy="22.4" rx="16.6" ry="5.3" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
           </g>
-          <circle cx="20" cy="19" r="11.6" fill="#FFFFFF"/>
-          <circle cx="20" cy="19" r="10.3" fill="#1CB0F6"/>
-          <g fill="#8EE000" stroke="#46A302" stroke-width=".9">
-            <rect x="16" y="10.8" width="6.8" height="4.2" rx="1.3"/>
-            <rect x="11.6" y="15.8" width="4.2" height="3.6" rx="1.1"/>
-            <rect x="23.6" y="14.6" width="4.2" height="3.8" rx="1.1"/>
-            <rect x="16.8" y="23.8" width="6.4" height="3.4" rx="1.1"/>
+          <!-- 键帽行星（rotate -10°：硬阴影 + 侧裙 + 顶面 + 白描边 + 脸） -->
+          <g transform="rotate(-10 19.6 19.6)">
+          <rect x="9.45" y="10.25" width="21" height="21" rx="5.2" fill="#0F1930"/>
+          <rect x="9.1" y="9.1" width="21" height="21" rx="5.2" fill="#58CC02"/>
+          <rect x="10.8" y="10.8" width="17.6" height="13.02" rx="3.4" fill="#8EE000" stroke="#46A302" stroke-width=".55"/>
+          <rect x="9.1" y="9.1" width="21" height="21" rx="5.2" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="16.4" cy="15.5" r="1.55" fill="#14203B"/>
+          <circle cx="22.8" cy="15.5" r="1.55" fill="#14203B"/>
+          <circle cx="16" cy="15" r=".5" fill="#FFFFFF"/>
+          <circle cx="23.2" cy="15" r=".5" fill="#FFFFFF"/>
+          <path d="M17.3 18.4a2.3 2.3 0 0 0 4.6 0z" fill="#14203B"/>
+          <path d="M18.45 19.5a1.15 1.15 0 0 0 2.3 0z" fill="#FF8FAB"/>
           </g>
-          <circle cx="17.1" cy="18.6" r="1.2" fill="#14203B"/>
-          <circle cx="22.9" cy="18.6" r="1.2" fill="#14203B"/>
-          <path d="M17.8 21.2a2.3 2.3 0 0 0 4.4 0z" fill="#14203B"/>
-          <g transform="rotate(13 20 22)">
-            <path d="M3 22a17 5.2 0 0 0 34 0" fill="none" stroke="#0F1930" stroke-width="2.2"/>
-            <path d="M3 22a17 5.2 0 0 0 34 0" fill="none" stroke="#FFFFFF" stroke-width="1.2"/>
+          <!-- 轨道环·前半（压在键帽下缘之上） -->
+          <g transform="rotate(12 19.6 22.4)">
+          <path d="M3 22.4a16.6 5.3 0 0 0 33.2 0" fill="none" stroke="#0F1930" stroke-width="3.8"/>
+          <path d="M3 22.4a16.6 5.3 0 0 0 33.2 0" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
           </g>
-          <path d="M32.5 27.2 L33.85 29.94 L36.87 30.38 L34.69 32.51 L35.2 35.52 L32.5 34.1 L29.8 35.52 L30.31 32.51 L28.13 30.38 L31.15 29.94 Z" fill="#FFC800" stroke="#FFFFFF" stroke-width="1.4" stroke-linejoin="round"/>
+          <!-- 金星伴星（硬阴影 + 白描边） -->
+          <polygon points="32.81,5.86 33.88,7.21 35.6,7.1 34.64,8.54 35.28,10.14 33.62,9.67 32.29,10.78 32.22,9.05 30.76,8.13 32.38,7.53" fill="#0F1930"/>
+          <polygon points="32.46,5.06 33.53,6.41 35.25,6.3 34.29,7.74 34.93,9.34 33.27,8.87 31.94,9.98 31.87,8.25 30.41,7.33 32.03,6.73" fill="#FFC800" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
         </svg>
         <span>键盘星球 KeyboardPlanet</span>
-        <small>为孩子做的 Mac 打字游戏</small>
+        <small>孩子练指法、大人背单词的 Mac 打字应用</small>
       </div>
       <nav class="footer-links" aria-label="页脚链接">
-        <a href="/privacy">隐私政策</a>
+        <a href="/privacy.html">隐私政策</a>
         <a href="https://github.com/appally/TypingLandMac" target="_blank" rel="noopener">GitHub</a>
         <a href="mailto:support@toai.pro">联系我们</a>
       </nav>
@@ -862,6 +1217,10 @@
     </div>
   </footer>
 
-  <script src="demo.js" defer></script>
+  <script>
+    // 徽章跑马灯：内容复制一份实现无缝循环
+    var track = document.getElementById("badge-track");
+    if (track) track.innerHTML += track.innerHTML;
+  </script>
 </body>
 </html>

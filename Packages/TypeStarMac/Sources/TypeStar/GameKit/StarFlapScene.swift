@@ -414,6 +414,46 @@ final class StarFlapScene: TypingGameScene {
         if isNew { popIn(wordCardContainer) }
     }
 
+    /// 封面姿势：放大的星雀仰头朝门飞、一道放大的星门在右前方——
+    /// 「跟着节奏穿过星门」。词牌、顶棚让位，视差云推到两缘把飞行走廊清空
+    /// （GameCoverSnapshot 离屏生成）
+    override func applyCoverPose() {
+        birdNode.setScale(1.5)
+        birdNode.position = CGPoint(x: size.width * 0.30, y: size.height * 0.44)
+        birdNode.zRotation = 0.35
+        let gate = makeCoverGate(gapY: size.height * 0.52, x: size.width * 0.62)
+        gate.setScale(1.15)
+        addChild(gate)
+        wordCardContainer.isHidden = true
+        childNode(withName: "cloudCeiling")?.isHidden = true
+        for (i, entry) in clouds.enumerated() {
+            entry.node.position.x = i.isMultiple(of: 2) ? size.width * 0.08 : size.width * 0.92
+        }
+    }
+
+    /// 封面专用静态星门（spawnGate 的确定性版）：固定高度、无教学提示、
+    /// 不进 gates 队列——封面没有游戏循环，只取门的形
+    private func makeCoverGate(gapY: CGFloat, x: CGFloat) -> SKNode {
+        let node = SKNode()
+        node.name = "gate"
+        let band = SKShapeNode(rectOf: CGSize(width: 64, height: 110), cornerRadius: 32)
+        band.fillColor = SKColor(red: 1.0, green: 0.95, blue: 0.75, alpha: 0.28)
+        band.strokeColor = SKColor(red: 1.0, green: 0.78, blue: 0.30, alpha: 0.9)
+        band.lineWidth = 3
+        band.alpha = 0.9
+        node.addChild(band)
+        for dy: CGFloat in [-77.0, 77.0] {
+            let deco = SKShapeNode(path: TypingGameScene.starPath(radius: 8))
+            deco.fillColor = SKColor(red: 1.0, green: 0.82, blue: 0.35, alpha: 0.9)
+            deco.strokeColor = .clear
+            deco.position = CGPoint(x: 0, y: dy)
+            node.addChild(deco)
+        }
+        node.position = CGPoint(x: x, y: gapY)
+        node.zPosition = 3
+        return node
+    }
+
     override func onCorrect() {
         // 击键=扑翼：速度直接置上抛（clumsy-bird 重力清零 + 固定冲量的合一体）
         velY = flapVelocity

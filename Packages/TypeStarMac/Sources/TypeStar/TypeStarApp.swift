@@ -7,6 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 系统容器 popover/TextField 需同步亮暗，避免"浅色控件浮在深底"不可读）；
         // 跟随系统不锁，交给系统解析。
         applyAppearance()
+        // 红绿灯守护：hiddenTitleBar 自绘 chrome 下，系统偶发把窗口控制按钮
+        // 弄丢/埋进内容层（macOS 26 真机踩中一次）。成为 key/main/激活时断言修复
+        WindowChromeKeeper.install()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { WindowChromeKeeper.keep() }
         #if DEBUG
         // 诊断实例（TYPESTAR_DIAG* 环境变量驱动，从 shell 直启裸二进制）不会自动
         // 激活到前台，截图链路会被浏览器等前置窗口盖住：自激活 + 临时浮层级双保险
@@ -33,6 +37,10 @@ struct TypeStarApp: App {
         // 无头视觉回归快照：TYPESTAR_SNAP=<gameId,...> 离屏渲染游戏场景并退出，
         // 不依赖屏幕状态（截屏 API 在睡眠/锁屏下只能拿到黑图/锁屏）
         if DiagSnapshot.runIfNeeded() {
+            exit(0)
+        }
+        // 星乐场瓦片封面生成：TYPESTAR_COVERSNAP=<目录> 离屏渲 14 张封面定格照并退出
+        if GameCoverSnapshot.runIfNeeded() {
             exit(0)
         }
         #endif

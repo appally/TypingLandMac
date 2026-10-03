@@ -64,6 +64,44 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(result[0], "She said, \"Follow me!\"")
     }
 
+    /// 对话引语未闭合时，句内叹问号不断句（"Oh dear! I shall be late!" 不腰斩）
+    func testSentencesKeepUnclosedDialogueIntact() {
+        let text = "hear the Rabbit say to itself, “Oh dear! Oh dear! I shall be late!” (when she thought it over afterwards); but the Rab-bit happened to..."
+        let result = ProseChunker.sentences(in: text)
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result[0], "hear the Rabbit say to itself, “Oh dear! Oh dear! I shall be late!”")
+        XCTAssertTrue(result[1].hasPrefix("(when"))
+    }
+
+    /// 对话 + 归因短语合为一句（"Very true," said the Caterpillar.）
+    func testSentencesMergeAttributionAfterQuote() {
+        let result = ProseChunker.sentences(in: "“You did!” said the Queen. Then she frowned.")
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result[0], "“You did!” said the Queen.")
+    }
+
+    // MARK: 超长句软切
+
+    func testOverlongSentenceSoftSplitsAtSemicolon() {
+        let clause = "the fog covered everything in the harbour town with its grey shroud"
+        let sentence = Array(repeating: clause, count: 5).joined(separator: "; ")
+        XCTAssertGreaterThan(sentence.count, ProseChunker.maxSegmentChars)
+        let pieces = ProseChunker.sentences(in: sentence)
+        XCTAssertGreaterThan(pieces.count, 1)
+        for piece in pieces {
+            XCTAssertLessThanOrEqual(piece.count, ProseChunker.maxSegmentChars)
+        }
+        // 软切不丢字符：片段拼回（去分隔空格）= 原句
+        let rejoined = pieces.joined().replacingOccurrences(of: "  ", with: " ")
+        XCTAssertEqual(rejoined.filter { !$0.isWhitespace },
+                       sentence.filter { !$0.isWhitespace })
+    }
+
+    func testShortSentencesNeverSoftSplit() {
+        let result = ProseChunker.sentences(in: "Short sentence here. Another one follows!")
+        XCTAssertEqual(result.count, 2)
+    }
+
     func testSentencesLowercaseContinuationIsNotBoundary() {
         // 句点后小写 = 句子没完（换行未换段的排版残余）——整段合为一句
         let result = ProseChunker.sentences(in: "It was no use. the door was locked anyway.")
@@ -118,6 +156,39 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(chapters.count, 3)
         XCTAssertEqual(chapters[1].title, "CHAPTER I. Down the Rabbit-Hole")
         XCTAssertEqual(chapters[1].body, "Alice was falling slowly.")
+    }
+
+    /// 以 Introduction/letter 起头的正文行不算章标题（曾把整行正文吞成章名）
+    func testChapterHeadingRejectsProseLookalikes() {
+        let prose = [
+            "introduction to the Mole. “How kind of you!” he went on, dancing",
+            "introduction that I had brought with me, addressed to the most",
+            "letter of introduction that I had brought with me, addressed to him",
+        ]
+        for line in prose {
+            XCTAssertEqual(ProseChunker.chapters(in: line).first?.title, "",
+                           "正文行被误判为章标题：\(line)")
+        }
+        // 真章名不受影响
+        XCTAssertEqual(ProseChunker.chapters(in: "INTRODUCTION\nIt begins here.")[0].title,
+                       "INTRODUCTION")
+        XCTAssertEqual(ProseChunker.chapters(in: "CHAPTER XII. The End\nBody text.")[0].title,
+                       "CHAPTER XII. The End")
+        XCTAssertEqual(ProseChunker.chapters(in: "Letter 1\nBody text.")[0].title, "Letter 1")
+    }
+
+    /// 全大写章名（格林童话/柳林风声式），缩写句点不算终止符
+    func testChapterHeadingDetectsAllCapsTitles() {
+        let text = """
+        THE GOLDEN BIRD
+        A king had a son.
+        MR. BADGER
+        They waited in the snow.
+        """
+        let chapters = ProseChunker.chapters(in: text)
+        XCTAssertEqual(chapters.count, 2)
+        XCTAssertEqual(chapters[0].title, "THE GOLDEN BIRD")
+        XCTAssertEqual(chapters[1].title, "MR. BADGER")
     }
 
     func testChineseChapterHeadings() {
@@ -200,10 +271,11 @@ final class LibraryTests: XCTestCase {
             WorldData(id: id, name: "W\(id)", subtitle: "", colorHex: "#000000",
                       goalDefaults: nil, stages: [])
         }
-        worlds = [make(40), make(41)]
-        XCTAssertEqual(LibraryImporter.nextWorldID(usedIn: worlds), 42)
-        worlds = [make(39), make(41)]
-        XCTAssertEqual(LibraryImporter.nextWorldID(usedIn: worlds), 40)
+        // 用户导入段从 100 起（内置书 20-47 含诗词 32-35，撞号会整包被弃）
+        worlds = [make(100), make(101)]
+        XCTAssertEqual(LibraryImporter.nextWorldID(usedIn: worlds), 102)
+        worlds = [make(99), make(101)]
+        XCTAssertEqual(LibraryImporter.nextWorldID(usedIn: worlds), 100)
     }
 
     func testImportEmptyTextThrows() {

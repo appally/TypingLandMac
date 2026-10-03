@@ -7,9 +7,19 @@ import-library.py — 文库馆内置书管线（整本书打字）
 builtin_library_*.json（放 Sources/TypeStarCore/BuiltinPacks/ 随应用分发）。
 
 切分规则与 TypeStarCore/ProseChunker.swift 逐条对齐（两侧各有单测守护）：
-  · 句界 = .!?… + 后随大写/数字/引号；缩写（Mr./Dr./e.g./单字母）与小数点不断句
+  · 句界 = .!?… + 后随大写/数字/引号；缩写（Mr./Dr./e.g./单字母）与小数点不断句；
+    弯引号深度 >0（对话引语未闭合）不断句——"Oh dear! I shall be late!" 中间的
+    感叹号不再把对话腰斩；缓冲超 900 字符的安全阀兜底未闭合引号的源文件
+  · 超长句软切：>320 字符的「句」在分号/冒号/逗号切点软切成可打片段（文本不丢字符）
   · 页   = 句子按序聚合，target 500 字达标即断页，750 字硬上限，单句超长独占一页
-  · 章   = CHAPTER/PART/BOOK/ACT/STAVE/LETTER/Preface… 标题行
+  · 章   = CHAPTER/PART/BOOK/ACT/STAVE/LETTER/Preface… 标题行；关键词行必须长得
+    像标题（后半无引号/逗号/叹问号，句点只允许紧跟编号）——"introduction to the
+    Mole. "How kind of you!"…" 这类以 Introduction 开头的正文行不再被误当章标题
+    （曾导致三本书整行正文丢失）；全大写章名（MR. BADGER）的缩写句点不算终止符
+
+MANIFEST 字段：
+  chapter_hint    该书章标题的精确模式（命中即章）；hint_sensitive=True 时区分大小写
+  stop_at         正文截断标记（Gutenberg 排版本常在 THE END 后附转写者注/作者小传）
 
 用法：
   1. 公版书 .txt 放进 Scripts/library_source/（文件名 = Gutenberg 编号，如 11-0.txt）
@@ -37,6 +47,12 @@ TARGET_PAGE_CHARS = 500   # 与 ProseChunker.targetPageChars 一致
 MAX_PAGE_CHARS = 750      # 与 ProseChunker.maxPageChars 一致
 MAX_PAGES = 9000          # 与 LibraryImporter.maxPages 一致（长篇小说 1300+ 页也要能成包）
 
+# 柳林风声 #289：正文里有大量全大写行（门牌「MR. BADGER.」、蟾蜍宴会节目单
+# 「SPEECH. . . . BY TOAD.」），按行形状猜章名必中假章。它的真实章结构是
+# 两行式「I.」+「THE RIVER BANK」（与金银岛同构），章号行即章界，
+# 两行合并逻辑自动把下一行章名并入标题。
+WILLOWS_CHAPTER = r"^[IVXLC]+\.$"
+
 # 首发书单（world id 20-31；stage id = world*10000 + 页序）
 MANIFEST = [
     # —— 儿童线（文库馆前八部；4+ 分级自检：均为童话/冒险题材）——
@@ -55,20 +71,25 @@ MANIFEST = [
     dict(gid="113",  world=24, chapter_hint=r"^CHAPTER [IVXLC]+\.?$", title="秘密花园", en="The Secret Garden",
          author="Frances Hodgson Burnett", audience="child", color="#93B884",
          license="1911年初版；作者卒于1924，美国公版（Gutenberg eBook #113）"),
-    dict(gid="289",  world=25, title="柳林风声", en="The Wind in the Willows",
+    dict(gid="289",  world=25, chapter_hint=r"^[IVXLC]+\.$", hint_sensitive=True,
+         title="柳林风声", en="The Wind in the Willows",
          author="Kenneth Grahame", audience="child", color="#8FB99B",
          license="1908年初版；作者卒于1932，美国公版（Gutenberg eBook #289）"),
-    dict(gid="120",  world=26, title="金银岛", en="Treasure Island",
+    dict(gid="120",  world=26, chapter_hint=r"^[IVXLC]+$|^PART\s", hint_sensitive=True,
+         title="金银岛", en="Treasure Island",
          author="Robert Louis Stevenson", audience="child", color="#C9A227",
          license="1883年初版；作者卒于1894，英美均已公版（Gutenberg eBook #120）"),
-    dict(gid="2591", world=27, title="格林童话精选", en="Grimms' Fairy Tales",
+    dict(gid="2591", world=27, stop_at=r"^\*{5,}\s*$", title="格林童话精选", en="Grimms' Fairy Tales",
          author="Brothers Grimm", audience="child", color="#B48E6F",
          license="Edgar Taylor 英译本（1823/1886）等，美国公版（Gutenberg eBook #2591）"),
     # —— 成人线（成人签 + 家长门；经典文学）——
-    dict(gid="1342", world=28, chapter_hint=r"^CHAPTER [IVXLC0-9]+", title="傲慢与偏见", en="Pride and Prejudice",
+    dict(gid="1342", world=28, chapter_hint=r"^CHAPTER [IVXLC0-9]+|^Chapter [IVXLC0-9]+\.\]?$",
+         hint_sensitive=True, stop_at=r"THE\s*\n\s*END\s*\n\s*\]",
+         title="傲慢与偏见", en="Pride and Prejudice",
          author="Jane Austen", audience="adult", color="#A88FB4",
          license="1813年初版；作者卒于1817，英美均已公版（Gutenberg eBook #1342）"),
-    dict(gid="98",   world=29, title="双城记", en="A Tale of Two Cities",
+    dict(gid="98",   world=29, chapter_hint=r"^CHAPTER [IVXLC0-9]+|^Book the ", hint_sensitive=True,
+         title="双城记", en="A Tale of Two Cities",
          author="Charles Dickens", audience="adult", color="#8C9BAB",
          license="1859年初版；作者卒于1870，英美均已公版（Gutenberg eBook #98）"),
     dict(gid="1661", world=30, chapter_hint=r"^[IVXLC]+\.\s+[A-Z]", title="福尔摩斯探案集", en="The Adventures of Sherlock Holmes",
@@ -77,6 +98,43 @@ MANIFEST = [
     dict(gid="84",   world=31, title="弗兰肯斯坦", en="Frankenstein",
          author="Mary Shelley", audience="adult", color="#9AA8B4",
          license="1818年初版；作者卒于1851，英美均已公版（Gutenberg eBook #84）"),
+    # —— 二批书目（world id 36-39 + 44-47；32-35 是内置诗词书（五言/七言律诗
+    # 等），撞号会让诗词包整包被弃；100 起归用户导入，见 LibraryImporter.firstWorldId）——
+    dict(gid="46",   world=44, chapter_hint=r"^STAVE [IVXLC]+:", hint_sensitive=True,
+         title="圣诞颂歌", en="A Christmas Carol",
+         author="Charles Dickens", audience="adult", color="#B48A5A",
+         license="1843年初版；作者卒于1870，英美均已公版（Gutenberg eBook #46）"),
+    dict(gid="1260", world=45, chapter_hint=r"^CHAPTER [IVXLC]+\.?(—.*)?$", hint_sensitive=True,
+         title="简·爱", en="Jane Eyre",
+         author="Charlotte Brontë", audience="adult", color="#8F9BB0",
+         license="1847年初版；作者卒于1855，英美均已公版（Gutenberg eBook #1260）"),
+    dict(gid="768",  world=46, chapter_hint=r"^CHAPTER [IVXLC]+\.?$", hint_sensitive=True,
+         title="呼啸山庄", en="Wuthering Heights",
+         author="Emily Brontë", audience="adult", color="#94A3A0",
+         license="1847年初版；作者卒于1848，英美均已公版（Gutenberg eBook #768）"),
+    dict(gid="64317", world=47, chapter_hint=r"^[IVX]+$", hint_sensitive=True,
+         start_at=r"^[ \t]+I[ \t]*$",
+         title="了不起的盖茨比", en="The Great Gatsby",
+         author="F. Scott Fitzgerald", audience="adult", color="#C9A96A",
+         license="1925年初版，2021年起美国公版；作者卒于1940（Gutenberg eBook #64317）"),
+    dict(gid="74",   world=36, chapter_hint=r"^CHAPTER [IVXLC0-9]+$", hint_sensitive=True,
+         title="汤姆·索亚历险记", en="The Adventures of Tom Sawyer",
+         author="Mark Twain", audience="child", color="#7FA87F",
+         license="1876年初版；作者卒于1910，英美均已公版（Gutenberg eBook #74）"),
+    dict(gid="514",  world=37, chapter_hint=r"^CHAPTER [A-Z-]+$|^PART \d$", hint_sensitive=True,
+         start_at=r"CHAPTER ONE\nPLAYING PILGRIMS",
+         title="小妇人", en="Little Women",
+         author="Louisa May Alcott", audience="child", color="#B08FA0",
+         license="1868-69年初版；作者卒于1888，英美均已公版（Gutenberg eBook #514）"),
+    dict(gid="45",   world=38, chapter_hint=r"^CHAPTER [IVXLC]+\.", hint_sensitive=True,
+         title="绿山墙的安妮", en="Anne of Green Gables",
+         author="L. M. Montgomery", audience="child", color="#8FB49B",
+         license="1908年初版；作者卒于1942，美国公版（Gutenberg eBook #45）"),
+    dict(gid="345",  world=39, chapter_hint=r"^CHAPTER [IVXLC]+$", hint_sensitive=True,
+         stop_at=r"There.s More to Follow",
+         title="德古拉", en="Dracula",
+         author="Bram Stoker", audience="adult", color="#7E8A9E",
+         license="1897年初版；作者卒于1912，英美均已公版（Gutenberg eBook #345）"),
 ]
 
 # 与 ProseChunker.isAbbreviation 同表（不含句点的小写形式）
@@ -96,8 +154,13 @@ CHAPTER_RE = re.compile(
 CN_CHAPTER_RE = re.compile(r"^第[一二三四五六七八九十百千0-9]+[章回节卷篇]")
 
 
-def strip_gutenberg(text: str) -> str:
-    """剥掉 *** START OF … *** 与 *** END OF … *** 之间之外的主任生命令头尾。"""
+def strip_gutenberg(text: str, stop_at: str | None = None,
+                    start_at: str | None = None) -> str:
+    """剥掉 *** START OF … *** 与 *** END OF … *** 之间之外的主任生命令头尾。
+
+    start_at（正则）：从首个命中处开始（跳过扉页题词/献词等前置区）。
+    stop_at（多行正则）：*** END OF 之前常还夹着排版本自带的尾巴
+    （转写者注、印刷商签、整理者写的作者小传）——命中即截断，不是书的内容。"""
     m_start = re.search(r"\*\*\* START OF", text)
     if not m_start:
         return text.strip()
@@ -111,22 +174,51 @@ def strip_gutenberg(text: str) -> str:
     lines = body.split("\n")
     while lines and ":" in lines[0].strip():
         lines.pop(0)
-    return "\n".join(lines).strip()
+    body = "\n".join(lines).strip()
+    if start_at:
+        m_go = re.search(start_at, body, re.MULTILINE)
+        if m_go:
+            body = body[m_go.start():]
+    if stop_at:
+        m_stop = re.search(stop_at, body, re.MULTILINE)
+        if m_stop:
+            body = body[:m_stop.start()]
+    return body.strip()
+
+
+# 关键词章标题行后半不许出现的字符：正文句带引号/逗号/叹问号/分号；
+# 真章标题（CHAPTER I. Down the Rabbit-Hole）不会有
+_KEYWORD_TAIL_BAN = set("\"“”‘’,!?；“”")
+
+
+def _keyword_tail_sane(line: str, keyword_len: int) -> bool:
+    """CHAPTER/Introduction… 开头的行必须长得像标题才认：
+    · 后半无引号/逗号/叹问号（"introduction to the Mole. "How kind of you!"…"
+      这类以 Introduction 起头的正文行在此被拒——曾把整行正文吞成章名）
+    · 句点只允许紧跟编号（CHAPTER I. Title 的 I. ）"""
+    rest = line[keyword_len:]
+    if any(c in _KEYWORD_TAIL_BAN for c in rest):
+        return False
+    for i, c in enumerate(rest):
+        if c == "." and not re.search(r"(?:[IVXLCivxlc]+|\d+)$", rest[:i].strip()):
+            return False
+    return True
 
 
 def is_chapter_heading(line: str) -> bool:
     if not (2 <= len(line) <= 80):
         return False
-    if CHAPTER_RE.match(line):
-        return True
+    m = CHAPTER_RE.match(line)
+    if m:
+        return _keyword_tail_sane(line, m.end())
     if line.startswith("第") and len(line) <= 30 and any(c in line for c in "章回节卷篇"):
         return True
-    # 全大写篇名（THE GOLDEN BIRD / "I. A SCANDAL IN BOHEMIA" 编号式）
+    # 全大写篇名（THE GOLDEN BIRD / "I. A SCANDAL IN BOHEMIA" 编号式）；
+    # 缩写句点不算终止符（MR. BADGER / MR. TOAD 是柳林风声的真章名）
     stripped = re.sub(r"^[IVXLC]+[.、]\s+", "", line)
     alpha = sum(c.isalpha() for c in stripped)
-    if alpha >= 4 and len(stripped) <= 60 and stripped == stripped.upper() \
-            and not has_terminator(stripped):
-        return True
+    if alpha >= 4 and len(stripped) <= 60 and stripped == stripped.upper():
+        return not has_terminator(re.sub(r"\b(?:MR|MRS|DR|ST)\.", "", stripped))
     return False
 
 
@@ -137,12 +229,22 @@ def has_terminator(line: str) -> bool:
     return any(c in TERMINATOR_CHARS for c in line)
 
 
+def has_sentence_terminator(line: str) -> bool:
+    """缩写点（MR./DR./ST.）不算句点——两行式章标题合并判断用。"""
+    return has_terminator(re.sub(r"\b(?:MR|MRS|DR|ST)\.", "", line))
+
+
 def strip_illustration_blocks(text: str, heading_of=None) -> str:
     """[Illustration: …] 块剥离（可跨行，图注里常有出版商签/画题）。
-    块内若混有章标题行（P&P 的「Chapter I.」印在扉页插图框里），保留该行。"""
+    块内若混有章标题行（P&P 的「Chapter I.」印在扉页插图框里），保留该行；
+    保留时剥掉插图框的残留括号（该块以 `]` 收框 → "Chapter I.]"）。"""
     def repl(m):
         if heading_of:
-            kept = [l.strip() for l in m.group(0).split("\n") if heading_of(l.strip())]
+            kept = []
+            for l in m.group(0).split("\n"):
+                l = re.sub(r"^\[+|\]+$", "", l.strip()).strip()
+                if l and heading_of(l):
+                    kept.append(l)
             if kept:
                 return "\n" + "\n".join(kept) + "\n"
         return ""
@@ -160,6 +262,8 @@ def tidy_lines(lines: list[str]) -> list[str]:
         if not l:
             continue
         if l in ("***", "* * *", "*       *       *"):
+            continue
+        if re.fullmatch(r"[\*\s]+", l):   # 场景分隔线（*  *  *  *  * 等）一律跳过
             continue
         if l.upper().rstrip(".") == "THE END":
             continue
@@ -193,9 +297,15 @@ def normalize_for_typing(text: str) -> str:
 
 
 def split_sentences(text: str) -> list[str]:
-    """切句：与 ProseChunker.sentences 同规则。"""
+    """切句：与 ProseChunker.sentences 同规则。
+
+    弯引号深度：对话引语（"…! …?"）没闭合时句内叹问号不断句——
+    "Oh dear! Oh dear! I shall be late!" 中间的 !? 曾把对话拦腰斩成
+    "Oh dear!" / "I shall be late!"" 之类的碎片（引号失衡 1.1 万句的根源）。
+    安全阀：引语在源文件里真未闭合时，缓冲超 900 字符强制断句兜底。"""
     sentences, buffer = [], []
     has_cjk = False
+    quote_depth = 0            # “ +1 / ” -1（钳到 0）；直引号 " 翻转
     chars = text
     i, n = 0, len(chars)
     while i < n:
@@ -203,10 +313,21 @@ def split_sentences(text: str) -> list[str]:
         if "\u4e00" <= ch <= "\u9fff":
             has_cjk = True
         buffer.append(ch)
+        if ch == "“":
+            quote_depth += 1
+        elif ch == "”":
+            quote_depth = max(0, quote_depth - 1)
+        elif ch == '"':
+            quote_depth = 1 - quote_depth
         if ch in TERMINATORS:
             j = i + 1
             while j < n and chars[j] in CLOSING_PUNCTS:
-                buffer.append(chars[j])
+                cj = chars[j]
+                buffer.append(cj)
+                if cj == "”":
+                    quote_depth = max(0, quote_depth - 1)
+                elif cj == '"':
+                    quote_depth = 1 - quote_depth
                 j += 1
             # 找下一个非空白
             nxt = ""
@@ -216,7 +337,9 @@ def split_sentences(text: str) -> list[str]:
                     break
             boundary = True
             if not has_cjk:
-                if not nxt:
+                if quote_depth > 0 and len(buffer) < 900:
+                    boundary = False          # 引语未闭合：句内叹问号不是句界
+                elif not nxt:
                     boundary = True
                 else:
                     word = "".join(buffer).strip().split()[-1] if buffer else ""
@@ -236,11 +359,57 @@ def split_sentences(text: str) -> list[str]:
                 buffer = []
                 i = j
                 continue
+            # 未判界：closing-punct 循环已吞过的收尾引号不能再进主循环
+            # （二次追加会产出 “Hooray!”” 这类双引号）——i 直接跳过已吞字符
+            i = j
+            continue
         i += 1
     sentence = "".join(buffer).strip()
     if sentence:
         sentences.append(sentence)
     return sentences
+
+
+# 软切常量：单个可打片段的上限与最早切点（比 maxPageChars 短——片段是一次
+# 连打的单元，300+ 字符连打对儿童过长）。与 ProseChunker.maxSegmentChars 一致。
+MAX_SEGMENT_CHARS = 320
+MIN_SEGMENT_CUT = 120
+
+
+def _depth_ok(sentence: str, index: int) -> bool:
+    """切点处弯引号须闭合（引号内分号/逗号切开会产出失衡片段）。"""
+    depth = 0
+    for ch in sentence[:index]:
+        if ch == "“":
+            depth += 1
+        elif ch == "”":
+            depth = max(0, depth - 1)
+        elif ch == '"':
+            depth = 1 - depth
+    return depth == 0
+
+
+def split_overlong(sentence: str,
+                   limit: int = MAX_SEGMENT_CHARS,
+                   min_cut: int = MIN_SEGMENT_CUT) -> list[str]:
+    """超长「句」软切成可打片段：在句点之后的 ; : , 切点（优先引号外）取
+    ≤limit 的最后一切点，递归到全部达标。文本字符不增不减，只动边界。"""
+    if len(sentence) <= limit:
+        return [sentence]
+    for sep, balanced in (("; ", True), (": ", True), (", ", True), ("; ", False),
+                          (", ", False)):
+        pos, end = -1, min(limit + 1, len(sentence) - 1)
+        while True:
+            pos = sentence.rfind(sep, min_cut, end)
+            if pos < 0:
+                break
+            if not balanced or _depth_ok(sentence, pos):
+                head, tail = sentence[:pos + 1].strip(), sentence[pos + 1:].strip()
+                if head and tail:
+                    return split_overlong(head, limit, min_cut) \
+                        + split_overlong(tail, limit, min_cut)
+            end = pos - 1
+    return [sentence]
 
 
 def paginate(sentences: list[str]) -> list[list[str]]:
@@ -262,9 +431,11 @@ def paginate(sentences: list[str]) -> list[list[str]]:
 
 
 def build_pack(entry: dict, raw: str) -> dict:
-    body = strip_gutenberg(raw)
+    body = strip_gutenberg(raw, stop_at=entry.get("stop_at"),
+                           start_at=entry.get("start_at"))
     hint = entry.get("chapter_hint")
-    hint_re = re.compile(hint, re.IGNORECASE) if hint else None
+    flags = 0 if entry.get("hint_sensitive") else re.IGNORECASE
+    hint_re = re.compile(hint, flags) if hint else None
 
     def heading_of(line: str) -> bool:
         return bool(hint_re.match(line)) if hint_re else is_chapter_heading(line)
@@ -282,7 +453,7 @@ def build_pack(entry: dict, raw: str) -> dict:
             # 不落进正文第一句
             if i + 1 < len(lines):
                 nxt = lines[i + 1]
-                if (not heading_of(nxt) and not has_terminator(nxt)
+                if (not heading_of(nxt) and not has_sentence_terminator(nxt)
                         and len(nxt) <= 45):
                     title = f"{title} {nxt}"
                     i += 1
@@ -319,10 +490,12 @@ def build_pack(entry: dict, raw: str) -> dict:
         # 纯编号句过滤：只认大写罗马数字/阿拉伯数字（小写集会误删 civil/ill 这类词）
         sents = [x for x in split_sentences(chapter_body)
                  if not re.fullmatch(r"[\dIVXLC]+[\.。]?", x.strip())]
+        # 超长句软切（对话归因合并后 Dickens/Austen 会出现 300+ 字符长句）
+        sents = [piece for s in sents for piece in split_overlong(s)]
         sentence_total += len(sents)
         genre = title if has_chapters else None
-        if genre and len(genre) > 40:
-            genre = genre[:40] + "…"
+        if genre and len(genre) > 72:
+            genre = genre[:72] + "…"
         for page in paginate(sents):
             page_index = len(stages) + 1
             if page_index > MAX_PAGES:

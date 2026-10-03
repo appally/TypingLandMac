@@ -1,5 +1,4 @@
-// 生成宣传页 OG 分享图（1200×630）：深空底 + 行星主视觉 + 标语 + 3D 下载按钮。
-// 与 make-icon.swift 同一品牌几何与口音：亮饱和平涂、白描边、硬偏移阴影（无模糊）。
+// 生成宣传页 OG 分享图（1200×630）：深空底 + 新图标主视觉（母图直出） + 标语 + 3D 下载按钮。
 // 用法：swift Scripts/make-og.swift website/assets/og.png
 import AppKit
 
@@ -89,88 +88,17 @@ for (x, y, r, sparkle, col) in [
     }
 }
 
-// ---------- 行星主视觉（与 make-icon.swift 同一套几何） ----------
-let pc = CGPoint(x: 930, y: 320)
-let pr: CGFloat = 195
-let ringRx: CGFloat = 300
-let ringRy: CGFloat = 96
-let ringAngle: CGFloat = 13
-let ringCenter = CGPoint(x: pc.x, y: pc.y + 52)
-
-fillCircle(pc.x, pc.y + 18, pr, shadowNavy)
-
-func withRing(_ body: () -> Void) {
-    ctx.saveGState()
-    ctx.translateBy(x: ringCenter.x, y: ringCenter.y)
-    ctx.rotate(by: ringAngle * .pi / 180)
-    body()
-    ctx.restoreGState()
-}
-func strokeRing(_ outline: CGFloat, _ inner: CGFloat) {
-    withRing {
-        let ring = NSBezierPath(ovalIn: CGRect(x: -ringRx, y: -ringRy, width: ringRx * 2, height: ringRy * 2))
-        shadowNavy.setStroke(); ring.lineWidth = outline; ring.stroke()
-        NSColor.white.setStroke(); ring.lineWidth = inner; ring.stroke()
-    }
-}
-strokeRing(26, 17)
-
-fillCircle(pc.x, pc.y, pr, NSColor.white)
-fillCircle(pc.x, pc.y, pr - 8, planetBlue)
-
-ctx.saveGState()
-NSBezierPath(ovalIn: CGRect(x: pc.x - (pr - 8), y: pc.y - (pr - 8),
-                            width: (pr - 8) * 2, height: (pr - 8) * 2)).addClip()
-for (rect, rot) in [(CGRect(x: 860, y: 130, width: 140, height: 92), CGFloat(4)),
-                    (CGRect(x: 790, y: 220, width: 96, height: 82), CGFloat(-7)),
-                    (CGRect(x: 996, y: 210, width: 96, height: 86), CGFloat(6)),
-                    (CGRect(x: 876, y: 400, width: 150, height: 82), CGFloat(-3))] {
-    let c = CGPoint(x: rect.midX, y: rect.midY)
-    withTransform(center: c, degrees: rot) {
-        let local = CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height)
-        let edge = NSBezierPath(roundedRect: local.offsetBy(dx: 0, dy: 8), xRadius: rect.width * 0.3, yRadius: rect.width * 0.3)
-        let top = NSBezierPath(roundedRect: local, xRadius: rect.width * 0.3, yRadius: rect.width * 0.3)
-        capEdge.setFill(); edge.fill()
-        capTop.setFill(); top.fill()
-        capStroke.setStroke(); top.lineWidth = 3.4; top.stroke()
-    }
-}
-ctx.restoreGState()
-
-fillCircle(pc.x - 60, pc.y - 20, 22, ink)
-fillCircle(pc.x + 60, pc.y - 20, 22, ink)
-fillCircle(pc.x - 52, pc.y - 28, 7.5, NSColor.white)
-fillCircle(pc.x + 68, pc.y - 28, 7.5, NSColor.white)
-let mouth = NSBezierPath()
-mouth.appendArc(withCenter: CGPoint(x: pc.x, y: pc.y + 18), radius: 40,
-                startAngle: 0, endAngle: 180, clockwise: false)
-mouth.close()
-ink.setFill(); mouth.fill()
-ctx.saveGState()
-mouth.addClip()
-fillCircle(pc.x, pc.y + 52, 23, duo(0xFF8FAB))
-ctx.restoreGState()
-
-withRing {
-    NSBezierPath(rect: CGRect(x: -ringRx - 40, y: 0.4, width: (ringRx + 40) * 2, height: ringRy + 60)).addClip()
-    let ring = NSBezierPath(ovalIn: CGRect(x: -ringRx, y: -ringRy, width: ringRx * 2, height: ringRy * 2))
-    shadowNavy.setStroke(); ring.lineWidth = 26; ring.stroke()
-    NSColor.white.setStroke(); ring.lineWidth = 17; ring.stroke()
-}
-
-// 金星伴星 + 轨迹
-for t in stride(from: CGFloat(0.18), to: 0.31, by: 0.04) {
-    let ang = t * .pi
-    fillCircle(pc.x + (pr + 58) * cos(ang), pc.y + (pr + 58) * sin(ang), 6.5, starGold)
-}
-let sc = CGPoint(x: 1082, y: 522)
-let sr: CGFloat = 54
-drawStar(at: CGPoint(x: sc.x, y: sc.y + 10), radius: sr, rot: -10, color: shadowNavy)
-drawStar(at: CGPoint(x: sc.x, y: sc.y + 7), radius: sr, rot: -10, color: starEdge)
-drawStar(at: sc, radius: sr + 7, rot: -10, color: NSColor.white)
-drawStar(at: sc, radius: sr, rot: -10, color: starGold)
-
 ctx.restoreGState()   // 结束翻转图形层
+
+// ---------- 品牌主视觉：新图标母图直出（与 App 图标逐像素同源） ----------
+let iconMaster = "design/concepts/icon-v2/final/AppIcon-1024.png"
+if let icon = NSImage(contentsOf: URL(fileURLWithPath: iconMaster)) {
+    let side: CGFloat = 430
+    icon.draw(in: NSRect(x: 720, y: 100, width: side, height: side),
+              from: .zero, operation: .sourceOver, fraction: 1.0)
+} else {
+    fatalError("找不到图标母图: \(iconMaster)")
+}
 
 // ---------- 文本与按钮（原生坐标系绘制，y 自底向上） ----------
 let para = NSMutableParagraphStyle(); para.lineSpacing = 10

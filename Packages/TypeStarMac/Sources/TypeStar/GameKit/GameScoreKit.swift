@@ -7,7 +7,7 @@ import TypeStarCore
 //
 //   每键    score += 10 × 连击倍率          （ztype：score += multiplier）
 //   每词    score += 10 × 词长 + 10 × 连击   （speed-builder：10×len + 10×streak）
-//   倍率    连击 ≥20 → ×2，≥50 → ×3，打错归 1（ztype MULTIPLIER_TIERS）
+//   倍率    连击 ≥15 → ×2，≥35 → ×3，打错归 1（ztype 阶梯按局长归一，见下）
 //   技能点  SP = min(50, ceil(1.5 × ceil(score / K)))，K 按游戏分档
 //   纪录    局分超个人纪录 → 纪录刷新 + SP 奖励 +3（Typesy 破纪录 bonus）
 //
@@ -33,14 +33,20 @@ final class GameScoreboard {
     /// 局前个人纪录（SessionPlan 单位下历史最高局分）
     private(set) var previousRecord: Int
 
-    /// 连击倍率：≥50 → ×3，≥20 → ×2，否则 ×1（ztype 阶梯）
+    /// 连击倍率：≥35 → ×3，≥15 → ×2，否则 ×1
     var multiplier: Int { Self.multiplier(forCombo: combo) }
 
-    /// 倍率阶梯唯一出处——记分板 HUD、连击 chip、comboShout 播报都从这里取，
-    /// 防止展示层与计分层的阈值各自漂移
+    /// 倍率阶梯唯一出处——记分板 HUD、连击 chip、comboShout 播报、场景连击条
+    /// 都从这里取，防止展示层与计分层的阈值各自漂移。
+    /// 旧版沿用 ztype 的 20/50，但本项目一局只有 12 词 ≈ 54 键：×3 需要全程
+    /// 零失误，对孩子等于不存在。归一到 15/35——×2 是强孩子当局能摸到的目标，
+    /// ×3 仍是近乎全程零失误的荣耀档（各游戏的表现层火力档应从这里派生）
+    static let comboTier2 = 15
+    static let comboTier3 = 35
+
     static func multiplier(forCombo combo: Int) -> Int {
-        if combo >= 50 { return 3 }
-        if combo >= 20 { return 2 }
+        if combo >= comboTier3 { return 3 }
+        if combo >= comboTier2 { return 2 }
         return 1
     }
 

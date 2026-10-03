@@ -165,6 +165,41 @@ final class StarMemoryScene: TypingGameScene {
         constellationLine.path = nil
     }
 
+    /// 封面姿势：展示期全貌——词牌大字深靛 + 右上三颗已点亮的水晶星座连线。
+    /// 星云收起（静态帧里悬在半空读成一粒怪圆），提示语藏起
+    /// （GameCoverSnapshot 离屏生成）
+    override func applyCoverPose() {
+        hintLabel.isHidden = true
+        orbNode.isHidden = false
+        orbNode.setScale(1.08)
+        let unit = "comet"
+        let fontSize: CGFloat = 33
+        wordLabel.attributedText = NSMutableAttributedString(string: unit, attributes: [
+            .font: GameArt.latinFont(fontSize), .foregroundColor: revealColor,
+        ])
+        let pillW = max(150, CGFloat(max(unit.count, 4)) * (fontSize * 0.66) + 40)
+        orbPill.path = CGPath(roundedRect: CGRect(x: -pillW / 2, y: -46, width: pillW, height: 92),
+                              cornerWidth: 30, cornerHeight: 30, transform: nil)
+        mistNode.isHidden = true
+        // 预点亮三颗水晶星 + 连线：记忆游戏的「收藏星座」侧写，右上不空
+        var lit: [CGPoint] = []
+        for point in constellationPoints.prefix(3) {
+            let star = SKShapeNode(path: Self.starPath(radius: 7))
+            star.fillColor = SKColor(red: 1, green: 0.85, blue: 0.45, alpha: 1)
+            star.strokeColor = .clear
+            star.name = "constellationStar"
+            star.position = point
+            addChild(star)
+            lit.append(point)
+        }
+        if lit.count >= 2 {
+            let line = CGMutablePath()
+            line.move(to: lit[0])
+            for point in lit.dropFirst() { line.addLine(to: point) }
+            constellationLine.path = line
+        }
+    }
+
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew {
             removeAction(forKey: "wrongFlash")

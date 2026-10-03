@@ -155,10 +155,22 @@ enum DiagSnapshot {
         print("[stress] 完成")
     }
 
-    /// 练习场里 GameHostView 的实际视口（1280 宽窗口下 ≈ 692×272）。
+    /// 练习场里 GameHostView 的实际视口：游戏卡与键盘 clamp 到
+    /// GameKind.viewportMaxWidth（980）后，这是超宽窗口下的稳态视口上限，
+    /// 常规窗口下场景比它窄（.resizeFill 收缩，布局钩子同样成立）。
     /// 场景是 .resizeFill：scene.size 会被改成视口尺寸，布局钩子按真实视口重排，
     /// 所以离屏快照必须用真实视口而不是 780×360 设计稿，否则布局和 App 内不一致。
-    private static let viewSize = CGSize(width: 692, height: 272)
+    private static var viewSize: CGSize {
+        CGSize(width: GameKind.viewportMaxWidth, height: GameKind.viewportHeight)
+    }
+
+    /// 拍 1-mid 前的空转秒数（AppDiagnostics.snapHold）：氛围稳态（悬停示警、
+    /// 仪表耗尽）需要场景先走几秒才出现，0 = 不等待（既有行为不变）
+    private static var snapHold: TimeInterval {
+        guard let raw = ProcessInfo.processInfo.environment[AppDiagnostics.snapHold],
+              let value = Double(raw) else { return 0 }
+        return max(0, value)
+    }
 
     private static func snap(scene: TypingGameScene, game: GameKind, units: [String], out: String) {
         // 离屏渲染没有 SKView，.resizeFill 不会把场景改成真实视口——场景会停在
@@ -204,8 +216,9 @@ enum DiagSnapshot {
         pump(0.12)
         writePNG(renderer: renderer, game: game, tag: "0-new", out: out)
 
-        // 1：打到一半
+        // 1：打到一半（先按 snapHold 空转，让爬升/悬停这类氛围稳态走到位）
         let word = units[0]
+        pump(snapHold)
         for ch in word.prefix(word.count / 2) {
             handle(engine.input(ch), engine: engine, scene: scene)
             // 引擎防抖按真实墙钟计时：pump 拉开真实间隔，advance 走场景时间

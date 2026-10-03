@@ -2,8 +2,9 @@ import Foundation
 import SpriteKit
 import TypeStarCore
 
-/// 「接苹果」：当前词挂在树梢的苹果上，打对一键词变绿一分，
-/// 打完整词苹果沿弧线落进篮子；打错苹果抖动变红。
+/// 「接苹果」：当前词挂在树梢的苹果上，打对一键果色从青到红熟一分（ripen），
+/// 打完整词苹果沿弧线落进篮子；打错苹果抖动闪红。约 3% 概率结出金苹果
+/// （一局至多一颗），完词加 50 表现分。
 /// 布景：渐变晨空 + 光晕太阳 + 贴纸云 + 双层山丘 + 结果树。
 final class AppleCatchScene: TypingGameScene {
 
@@ -12,10 +13,62 @@ final class AppleCatchScene: TypingGameScene {
     private var appleNode = SKNode()       // 锚点（resize 定位）
     private var appleFigure = SKNode()     // 摆动/挤压载体
     private var appleBody = SKShapeNode()
+    private var appleDimple = SKShapeNode() // 蒂窝（ripen 同步换色）
+    private var goldenBadge = SKShapeNode() // 金苹果徽记（右上的小金星）
     private var basketNode = SKNode()
     private var basketBody = SKShapeNode()
 
     private var caughtCount = 0
+
+    // MARK: ripen 成熟度与金苹果
+
+    /// 未熟青苹果（ripen 起点）与金苹果的 RGB 分量。插值直接在分量上做——
+    /// SKColor 的分量读取跨平台 API 不同（NSColor/UIColor），不依赖它
+    private static let unripeRGB = (r: CGFloat(0.52), g: CGFloat(0.72), b: CGFloat(0.34))
+
+    /// 当前成熟度 0（青）…1（红）。renderUnit 当帧落定，不挂动画时钟（同步
+    /// 状态机纪律）；打错闪红的回色也以它为准
+    private var ripeness: CGFloat = 1
+    /// 打错红闪结束后的回色（随 ripen 进度 / 金苹果变化，onWrong 引用）
+    private var flashRestore = SKColor(red: 0.90, green: 0.36, blue: 0.32, alpha: 1)
+
+    /// 金苹果：每词 3% 且一局至多一颗——稀有限量才保得住「哇」的成色
+    private var isGolden = false
+    private var goldenShown = false
+    private var goldenCount = 0
+
+    /// 苹果主体色（熟红 = ripen 终点）
+    private var appleRed: SKColor { Self.ripenColor(1) }
+    /// 金苹果果面
+    private var goldFace: SKColor { SKColor(red: 0.98, green: 0.78, blue: 0.22, alpha: 1) }
+
+    /// 成熟度 → 果面颜色（青 → 红线性插值）
+    private static func ripenColor(_ t: CGFloat) -> SKColor {
+        let k = min(max(t, 0), 1)
+        return SKColor(red: unripeRGB.r + (0.90 - unripeRGB.r) * k,
+                       green: unripeRGB.g + (0.36 - unripeRGB.g) * k,
+                       blue: unripeRGB.b + (0.32 - unripeRGB.b) * k, alpha: 1)
+    }
+
+    /// ripen：苹果随打字进度逐键成熟。词卡文字变绿之外，孩子第一眼看的
+    /// 果色也在讲进度——「我打的每个键都让果子更红一点」
+    private func applyRipeness(_ ratio: CGFloat) {
+        let t = min(max(ratio, 0), 1)
+        ripeness = t
+        let face = Self.ripenColor(t)
+        appleBody.fillColor = face
+        appleBody.strokeColor = GameArt.outline(face)
+        appleDimple.fillColor = GameArt.shade(face, 0.8)
+        flashRestore = face
+    }
+
+    /// 金苹果整套换色（果面/描边/蒂窝同源，回色也归它）
+    private func applyGoldenLook() {
+        appleBody.fillColor = goldFace
+        appleBody.strokeColor = GameArt.outline(goldFace)
+        appleDimple.fillColor = GameArt.shade(goldFace, 0.8)
+        flashRestore = goldFace
+    }
 
     private var basketPoint: CGPoint { CGPoint(x: size.width * 0.84, y: size.height * 0.20) }
     private var applePoint: CGPoint { CGPoint(x: size.width * 0.46, y: size.height * 0.60) }
@@ -27,9 +80,6 @@ final class AppleCatchScene: TypingGameScene {
 
     /// +N 词分从苹果起飞（基类默认场景中央，正好落在苹果身上）
     override var wordScoreAnchor: CGPoint { applePoint }
-
-    /// 苹果主体色（打错闪红后要回到这个颜色）
-    private let appleRed = SKColor(red: 0.90, green: 0.36, blue: 0.32, alpha: 1)
 
     override init(size: CGSize) {
         super.init(size: size)
@@ -237,6 +287,7 @@ final class AppleCatchScene: TypingGameScene {
         dimple.fillColor = GameArt.shade(appleRed, 0.8)
         dimple.strokeColor = .clear
         dimple.position = CGPoint(x: 0, y: 33)
+        appleDimple = dimple
         appleFigure.addChild(dimple)
         // 左上高光（受光面）
         let shine = SKShapeNode(ellipseOf: CGSize(width: 18, height: 26))
@@ -287,6 +338,17 @@ final class AppleCatchScene: TypingGameScene {
             blush.position = CGPoint(x: dx, y: 0)
             appleFigure.addChild(blush)
         }
+        // 金苹果徽记：果面右上一颗小金星，isGolden 时才显形（挂 appleFigure
+        // 随摆动/挤压一起动）
+        let badge = SKShapeNode(path: Self.starPath(radius: 10))
+        badge.fillColor = SKColor(red: 1.0, green: 0.90, blue: 0.45, alpha: 1)
+        badge.strokeColor = SKColor(red: 0.95, green: 0.62, blue: 0.18, alpha: 1)
+        badge.lineWidth = 1.5
+        badge.position = CGPoint(x: 26, y: 30)
+        badge.zRotation = 0.2
+        badge.isHidden = true
+        goldenBadge = badge
+        appleFigure.addChild(badge)
         appleNode.addChild(appleFigure)
 
         // 词卡挂在果子上方（奶油底，替代旧黑胶囊）。卡随字加高后 80 会让卡在
@@ -358,8 +420,24 @@ final class AppleCatchScene: TypingGameScene {
     var appleHiddenForTest: Bool { appleNode.isHidden }
     #endif
 
+    /// 封面姿势：苹果挂枝头、篮子挪近在下方张口等——「打对词、果子落篮」。
+    /// 道具类封面不叠词牌（牌会盖住主角），主角即玩法（简洁纪律，下同）
+    override func applyCoverPose() {
+        appleNode.isHidden = false
+        appleNode.setScale(1.2)
+        appleNode.position = CGPoint(x: size.width * 0.42, y: size.height * 0.56)
+        basketNode.position = CGPoint(x: size.width * 0.66, y: basketPoint.y)
+        wordCard.isHidden = true
+        wordLabel.isHidden = true
+    }
+
     override func resetGame() {
         caughtCount = 0
+        goldenCount = 0
+        goldenShown = false
+        isGolden = false
+        goldenBadge.isHidden = true
+        applyRipeness(1)
         appleNode.isHidden = true
     }
 
@@ -367,14 +445,22 @@ final class AppleCatchScene: TypingGameScene {
         if isNew {
             // 取消上一词残留的打错红闪，否则其补丁动作会把新苹果染红一下
             removeAction(forKey: "wrongFlash")
-            appleBody.fillColor = appleRed
+            isGolden = !goldenShown && Double.random(in: 0..<1) < 0.03
+            if isGolden { goldenShown = true }
+            goldenBadge.isHidden = !isGolden
+            if isGolden { applyGoldenLook() } else { applyRipeness(0) }
             appleNode.isHidden = false
             popIn(appleNode, withKey: "pop")
+        } else if !isGolden {
+            // 打对一键熟一分（金苹果不走 ripen，全程金面）
+            applyRipeness(CGFloat(typed) / CGFloat(max(unit.count, 1)))
         }
-        // 字母是主角：字号给足，例句级长词才逐档收缩防溢出卡片
-        let fontSize: CGFloat = unit.count > 16 ? 17 : (unit.count > 12 ? 21 : (unit.count > 7 ? 27 : 32))
+        // 字母是主角：低龄课堂以 ≤7 字短词为主（这正是每 2 秒要读的那行），
+        // 字号给到 38、卡身加高配套；例句级长词才逐档收缩防溢出卡片
+        let fontSize: CGFloat = unit.count > 16 ? 19 : (unit.count > 12 ? 24 : (unit.count > 7 ? 30 : 38))
         GameArt.layoutWordCard(wordCard, label: wordLabel,
-                               unit: unit, typed: typed, fontSize: fontSize, height: 44)
+                               unit: unit, typed: typed, fontSize: fontSize,
+                               height: unit.count > 7 ? 44 : 54)
     }
 
     override func onCorrect() {
@@ -386,17 +472,20 @@ final class AppleCatchScene: TypingGameScene {
 
     override func onWrong() {
         shakeNode(appleNode)
-        // 双闪比单次变红更醒目：跳红→回色→再跳红，孩子扫一眼也能捕捉到
+        // 双闪比单次变红更醒目：跳红→回色→再跳红，孩子扫一眼也能捕捉到。
+        // 回色取 flashRestore（ripen 进度色/金面），不能回熟红——否则半熟
+        // 的苹果挨一次打错就「被催熟」了
         let flash = SKColor(red: 0.95, green: 0.16, blue: 0.14, alpha: 1)
+        let restore = flashRestore
         appleBody.fillColor = flash
         let flashAction = SKAction.sequence([
             .repeat(.sequence([
                 .wait(forDuration: 0.09),
-                .run { [appleBody, self] in appleBody.fillColor = self.appleRed },
+                .run { [appleBody] in appleBody.fillColor = restore },
                 .wait(forDuration: 0.09),
                 .run { [appleBody] in appleBody.fillColor = flash },
             ]), count: 2),
-            .run { [appleBody, self] in appleBody.fillColor = self.appleRed },
+            .run { [appleBody] in appleBody.fillColor = restore },
         ])
         run(flashAction, withKey: "wrongFlash")
     }
@@ -405,20 +494,34 @@ final class AppleCatchScene: TypingGameScene {
         caughtCount += 1
         // 立即隐藏真实苹果，新词的苹果同步弹出（全同步状态机）
         appleNode.isHidden = true
-        dropGhostApple()
+        let ghostGolden = isGolden
+        if ghostGolden {
+            goldenCount += 1
+            isGolden = false
+            // 加成走统一记分（喂局分与技能点），不碰星尘——星尘只能由
+            // 「正确键 × 准确率」在结算层入账（产品红线）
+            scoreBonus(50)
+            SoundEngine.shared.play(.lapComplete)
+            rewardText("金苹果 +50", at: CGPoint(x: applePoint.x, y: applePoint.y + 64),
+                       color: goldFace, fontSize: 22)
+        }
+        dropGhostApple(golden: ghostGolden)
     }
 
     /// 结算层徽标：接到几颗是本局的招牌成绩（篮子上的常驻计数已退役）
     override var sessionBadge: (icon: String, text: String)? {
-        (icon: "basket.fill", text: "接到 \(caughtCount) 个苹果")
+        goldenCount > 0
+            ? (icon: "basket.fill", text: "接到 \(caughtCount) 个苹果 · 金苹果 ×\(goldenCount)")
+            : (icon: "basket.fill", text: "接到 \(caughtCount) 个苹果")
     }
 
     /// 落篮替身：沿弧线飞进篮子，落定回弹 + 星星迸发 + 飘字
-    private func dropGhostApple() {
+    private func dropGhostApple(golden: Bool = false) {
         let ghost = SKNode()
+        let face = golden ? goldFace : appleRed
         let body = SKShapeNode(circleOfRadius: 38)
-        body.fillColor = appleRed
-        body.strokeColor = GameArt.outline(appleRed)
+        body.fillColor = face
+        body.strokeColor = GameArt.outline(face)
         body.lineWidth = 3
         ghost.addChild(body)
         let shine = SKShapeNode(ellipseOf: CGSize(width: 14, height: 20))
@@ -459,7 +562,7 @@ final class AppleCatchScene: TypingGameScene {
                     .group([.scaleX(to: 1.0, duration: 0.12), .scaleY(to: 1.0, duration: 0.12)]),
                 ])
                 self.basketNode.run(squash, withKey: "thud")
-                self.burstStars(at: CGPoint(x: end.x, y: end.y + 34), count: 9)
+                self.burstStars(at: CGPoint(x: end.x, y: end.y + 34), count: golden ? 14 : 9)
                 self.rewardText("+1", at: CGPoint(x: end.x, y: end.y + 62), fontSize: 22)
                 ghost.run(.sequence([.group([.scale(to: 0.55, duration: 0.12),
                                              .fadeAlpha(to: 0, duration: 0.14)]),

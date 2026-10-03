@@ -48,11 +48,18 @@ if [ "$MODE" != "adhoc" ] && [ -d "$PKG/.build/apple/Products/$CONFIG" ]; then
     PRODUCT_DIR="$PKG/.build/apple/Products/$CONFIG"
 fi
 
-# ---------- 图标（源脚本更新后强制重生成） ----------
-if [ ! -f build/AppIcon.icns ] || [ Scripts/make-icon.swift -nt build/AppIcon.icns ]; then
-    echo "==> 生成图标"
+# ---------- 图标（优先 design/ 品牌母图；缺席或过期时回退 make-icon.swift 程序化绘制） ----------
+ICON_MASTER="design/concepts/icon-v2/final/AppIcon-1024.png"
+if [ -f "$ICON_MASTER" ] && { [ ! -f build/AppIcon.icns ] || [ "$ICON_MASTER" -nt build/AppIcon.icns ]; }; then
+    echo "==> 生成图标（品牌母图）"
+    mkdir -p build
+    cp "$ICON_MASTER" build/AppIcon-1024.png
+elif [ ! -f build/AppIcon.icns ] || [ Scripts/make-icon.swift -nt build/AppIcon.icns ]; then
+    echo "==> 生成图标（程序化绘制）"
     mkdir -p build
     swift Scripts/make-icon.swift build/AppIcon-1024.png
+fi
+if [ -f build/AppIcon-1024.png ] && { [ ! -f build/AppIcon.icns ] || [ build/AppIcon-1024.png -nt build/AppIcon.icns ]; }; then
     ICONSET=build/AppIcon.iconset
     rm -rf "$ICONSET"; mkdir -p "$ICONSET"
     for sz in 16 32 128 256 512; do

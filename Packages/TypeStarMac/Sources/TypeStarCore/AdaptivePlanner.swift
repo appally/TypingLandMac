@@ -15,9 +15,19 @@ public struct AdaptiveDrillPlan: Sendable, Equatable {
     public let includedKeys: Set<Character>
     /// 特训课文（词或键位组合）
     public let units: [String]
-    /// 界面副标题（如 "重点 t·h"）
+    /// 特训名义（弱点特训 = 掌握度模型挑的长期弱项；错键特训 = 本局刚错的键）
+    public let label: String
+    /// 界面副标题（如 "弱点特训 · 重点 t·h"）
     public var subtitle: String {
-        "弱点特训 · 重点 " + focusKeys.map(String.init).joined(separator: "·")
+        label + " · 重点 " + focusKeys.map(String.init).joined(separator: "·")
+    }
+
+    public init(focusKeys: [Character], includedKeys: Set<Character>, units: [String],
+                label: String = "弱点特训") {
+        self.focusKeys = focusKeys
+        self.includedKeys = includedKeys
+        self.units = units
+        self.label = label
     }
 }
 
@@ -97,5 +107,62 @@ public enum AdaptivePlanner {
         return AdaptiveDrillPlan(focusKeys: focus,
                                  includedKeys: included,
                                  units: units)
+    }
+
+    /// 本局错键特训：focus = 本局误击的字母键（调用方按误击次数降序传入），
+    /// context = 本局课文里出现过的字母。参训池不超出「孩子刚打过的范围」，
+    /// 与 plan() 同一教学纪律（不引入没学过的键）；词表不够时用 错键×上下文
+    /// 组合补足。结算页「去特训」用这里把刚暴露的弱点变成下一局——
+    /// 诊断不停在只读。focus 无有效字母键返回 nil
+    public static func sessionDrill(focus: [Character],
+                                    context: Set<Character>,
+                                    wordPool: [String],
+                                    unitCount: Int = 15) -> AdaptiveDrillPlan? {
+        let focusKeys = focus.filter { $0.isLetter && $0.isASCII }
+        guard !focusKeys.isEmpty else { return nil }
+        let included = context.union(focusKeys).filter { $0.isLetter && $0.isASCII }
+
+        // 词表候选与排序规则同 plan()：含重点键多的词排前，同分按字母序保确定性
+        let candidates = wordPool.filter { word in
+            guard wordLengthRange.contains(word.count) else { return false }
+            return word.lowercased().allSatisfy { included.contains($0) }
+        }
+        func focusScore(_ word: String) -> Int {
+            word.lowercased().reduce(0) { focusKeys.contains($1) ? $0 + 1 : $0 }
+        }
+        var units = Array(
+            candidates
+                .sorted { a, b in
+                    let fa = focusScore(a), fb = focusScore(b)
+                    if fa != fb { return fa > fb }
+                    return a.lowercased() < b.lowercased()
+                }
+                .prefix(unitCount)
+        )
+
+        // 组合补足：错键 × 上下文键（双向），排序保证确定性
+        if units.count < unitCount {
+            let others = included.filter { !focusKeys.contains($0) }.sorted()
+            var combos: [String] = []
+            for f in focusKeys {
+                for o in others {
+                    combos.append(String(f) + String(o))
+                    combos.append(String(o) + String(f))
+                }
+            }
+            if !combos.isEmpty {
+                var i = 0
+                while units.count < unitCount {
+                    units.append(combos[i % combos.count])
+                    i += 1
+                }
+            }
+        }
+        guard !units.isEmpty else { return nil }
+
+        return AdaptiveDrillPlan(focusKeys: focusKeys,
+                                 includedKeys: Set(included),
+                                 units: units,
+                                 label: "错键特训")
     }
 }

@@ -121,6 +121,13 @@ class TypingGameScene: SKScene {
         renderScoreHud()
     }
 
+    // MARK: 封面姿势（星乐场瓦片专用，GameCoverSnapshot 离屏生成时调用）
+
+    /// init 之后、封面渲染之前摆的「封面定格照」：显出主角、藏掉空词牌、
+    /// 把招牌道具摆到有叙事感的位置。只在封面快照管线里被调用（不 bootstrap、
+    /// 不进游戏循环），不影响真实对局。默认空实现；各场景在同文件里覆盖。
+    func applyCoverPose() {}
+
     // MARK: 词完成得分反馈
 
     /// 词完成得分飘字的起飞点：子类覆盖为角色头顶（默认场景中央偏上）。
@@ -214,7 +221,17 @@ class TypingGameScene: SKScene {
         }
         if board.score != lastHudScore {
             lastHudScore = board.score
-            squashPulse(childNode(withName: "scoreHudPill") ?? SKNode(), amount: 0.12, withKey: "scoreHudPulse")
+            squashPulse(childNode(withName: "scoreHudPill") ?? SKNode(), amount: 0.2, withKey: "scoreHudPulse")
+        }
+        // 倍率的常驻视觉身份：×2/×3 激活期间描边转金加粗。倍率此前只有
+        // 到档那一瞬的 comboShout 飘字，孩子感受不到「我现在处于高倍率」；
+        // 这条 HUD 全游戏共享，所有场景一起受益
+        if let pill = childNode(withName: "scoreHudPill") as? SKShapeNode {
+            let gold = board.multiplier > 1
+            pill.strokeColor = gold
+                ? SKColor(red: 1.0, green: 0.78, blue: 0.22, alpha: 1)
+                : SKColor(red: 0.95, green: 0.72, blue: 0.45, alpha: 0.9)
+            pill.lineWidth = gold ? 2.2 : 1.5
         }
     }
 
@@ -369,14 +386,14 @@ class TypingGameScene: SKScene {
     }
 
     /// 连击喝彩文案（世界观语系钩子）：默认战斗向，安静养成局（花园等）可覆盖成
-    /// 自己的比喻。倍率到档（20/50）的播报必须带 ×2/×3 字样——角标只承担计数，
-    /// 倍率的语义由这里在到档那一刻讲清楚
+    /// 自己的比喻。倍率到档（15/35）的播报必须带 ×2/×3 字样——角标只承担计数，
+    /// 倍率的语义由这里在到档那一刻讲清楚。阈值取自 GameScoreboard 阶梯唯一出处
     func comboShoutText(for streak: Int) -> String {
         switch streak {
-        case 20: return "火力翻倍！×2"
-        case 50: return "火力全开！×3"
+        case GameScoreboard.comboTier2: return "火力翻倍！×2"
+        case GameScoreboard.comboTier3: return "火力全开！×3"
         default:
-            // 每档一句：5/10/15/…/45 各不重复，45 之后停留末句直到 50 触发 ×3
+            // 每档一句：5/10/…各不重复，末句之后停留直到 ×3 档触发播报
             let messages = ["太棒了！", "真厉害！", "超棒！", "状态极佳！", "风驰电掣！",
                             "势不可挡！", "键步如飞！", "星光闪耀！", "无人能敌！"]
             return "×\(streak) " + messages[min(streak / 5 - 1, messages.count - 1)]

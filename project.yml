@@ -32,6 +32,8 @@ targets:
           - "Resources/HandGuide"
           - "Resources/GameArt"
           - "Resources/Mascot"
+          - "Resources/BookCovers"
+          - "Resources/GameCovers"
       - path: Packages/TypeStarMac/Sources/TypeStar/Resources/HandGuide
         buildPhase: resources
       # 游戏背景氛围图（生成素材，GameBackdrop 加载，缺失回退纯色底）
@@ -39,6 +41,14 @@ targets:
         buildPhase: resources
       # 吉祥物八状态动画 SVG（自产素材，DotsMascotView 加载，分发不剔除）
       - path: Packages/TypeStarMac/Sources/TypeStar/Resources/Mascot
+        buildPhase: resources
+      # 文库馆公版初版真封面（BookCoverAssets 加载，缺图回程序化装帧；
+      # 图源与许可见 docs/book-covers.md）
+      - path: Packages/TypeStarMac/Sources/TypeStar/Resources/BookCovers
+        buildPhase: resources
+      # 星乐场瓦片封面（GameCoverSnapshot 离屏生成的场景定格照，GameBackdrop
+      # 优先加载；缺图回退 GameArt 水彩底图）
+      - path: Packages/TypeStarMac/Sources/TypeStar/Resources/GameCovers
         buildPhase: resources
       # 应用图标（make-icon.swift 程序化生成的 1024 单尺寸）与隐私清单进 Resources
       - path: Support/Assets.xcassets

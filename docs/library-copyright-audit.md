@@ -22,13 +22,53 @@
 | 30 | 福尔摩斯探案集 | [ebooks/1661](https://www.gutenberg.org/ebooks/1661) | 1892（12 短篇） | A. Conan Doyle，1930 | 出版早于 1929（本集 12 篇全部 < 1929；注意柯南·道尔后期短篇在美国拖到 2023 年才全部公版，**不要混入**） | — |
 | 31 | 弗兰肯斯坦 | [ebooks/84](https://www.gutenberg.org/ebooks/84) | 1818 | Mary Shelley，1851 | 同上 | 1831 修订版（Gutenberg #84 所用）同样公版 |
 
+## 二批内置 8 本（2026-10-02 核查；world 32-39 用满内置保留段，40 起归用户导入）
+
+对标依据：TypeLit.io 等整本书打字平台书单 100+ 本（本 app 原仅 12 本），
+按「中文读者知名度 × 打字文本价值 × 美国公版确定性 × Gutenberg 排版本干净度」选出。
+
+| 世界 id | 书名 | Gutenberg | 初版 | 作者卒年 | 判定依据 | 版本注意 |
+|---|---|---|---|---|---|---|
+| 32 | 圣诞颂歌 | [ebooks/46](https://www.gutenberg.org/ebooks/46) | 1843 | Charles Dickens，1870 | 出版早于 1929 | 短小（5 Staves），入门首选；季节性（圣诞） |
+| 33 | 简·爱 | [ebooks/1260](https://www.gutenberg.org/ebooks/1260) | 1847 | Charlotte Brontë，1855 | 同上 | 该版扉页含插图版权注（转写者注），管线 start/stop 已剥 |
+| 34 | 呼啸山庄 | [ebooks/768](https://www.gutenberg.org/ebooks/768) | 1847 | Emily Brontë，1848 | 同上 | — |
+| 35 | 了不起的盖茨比 | [ebooks/64317](https://www.gutenberg.org/ebooks/64317) | 1925 | F. Scott Fitzgerald，1940 | 1925 出版 → 2021-01-01 起美国公版（95 年线）；作者卒年 +70 亦已过（2011） | 唯一 20 世纪文本：现代词汇/美式口语，与 19 世纪书互补；Gutenberg 页标记 Public Domain in the USA |
+| 36 | 汤姆·索亚历险记 | [ebooks/74](https://www.gutenberg.org/ebooks/74) | 1876 | Mark Twain，1910 | 出版早于 1929 | 儿童线 |
+| 37 | 小妇人 | [ebooks/514](https://www.gutenberg.org/ebooks/514) | 1868–69 | L. M. Alcott，1888 | 同上 | 儿童线；含 1868 Part 1 + 1869 Part 2（均 < 1929） |
+| 38 | 绿山墙的安妮 | [ebooks/45](https://www.gutenberg.org/ebooks/45) | 1908 | L. M. Montgomery，1942 | 1908 出版（< 1929，美国 95 年线内）；美国公版 | 儿童线 |
+| 39 | 德古拉 | [ebooks/345](https://www.gutenberg.org/ebooks/345) | 1897 | Bram Stoker，1912 | 出版早于 1929 | 尾部 Grosset & Dunlap 出版社广告页（排版本自带），管线 stop_at 已剥 |
+
 ## 复核流程（每次发版前）
 
 1. 打开每本书的 Gutenberg 页面，确认「Copyright」栏仍为 Public Domain in the USA；
 2. 核对源文件头部声明（`Scripts/library_source/<gid>.txt` 前几十行）与本地缓存版本；
 3. 若 Gutenberg 换了源文本（排版本升级），重新跑 `python3 Scripts/import-library.py`
-   并抽查首页首句（管线有守卫，标题页/插图块会被剥掉）；
+   并抽查首页首句与全书末句（管线有守卫，标题页/插图块/转写者注会被剥掉）；
 4. 新增书目：先在此表登记证据链，再跑管线生成 `builtin_library_<world>.json`。
+
+## 管线修复记录
+
+### 2026-10-02 深度质检（12 本 → 20 本）
+
+对首发 12 本做逐句审计并重写切分规则（`Scripts/import-library.py` 与
+`ProseChunker.swift` 逐条对齐），修复：
+
+1. **收尾引号二次追加**（双侧共有）：句点后未判界时 `i` 只前进 1，落在
+   closing-punct 循环刚吞掉的收尾引号上 → `“Hooray!””` 这类双引号进了打字面；
+2. **章标题误判吞正文**：`CHAPTER_RE` 把 "introduction to the Mole. …" 这类以
+   Introduction 起头的正文行当章标题 → 柳林/双城/弗兰肯各丢一整行正文；
+   关键词行现在要求「后半长得像标题」（无引号/逗号，句点只许紧跟编号）；
+3. **尾垃圾**：傲慢与偏见（转写者/印刷商签）、格林童话（整理者写的作者小传）、
+   德古拉（出版社广告页）——MANIFEST 新增 `stop_at` 逐本截断；
+4. **章结构**：金银岛 34 章只认出 28（光杆罗马数字行 + 书名页混入）、柳林
+   `MR. BADGER`/`MR. TOAD` 缩写点没被认出、汤姆·索亚/德古拉/小妇人/盖茨比
+   各自的目录行与正文标题同形——全部改用逐本精确 `chapter_hint`；
+5. **切句质量**：弯引号深度规则（对话引语未闭合时句内 `!?` 不断句，
+   引号失衡 ~11,000 → ~5,300）、超长句 >320 字符在分号/冒号/逗号切点软切
+   （文本字符不增不减，只动边界）。
+
+验证：20 本书逐词与 git HEAD 对比，净差全部落在「已删除垃圾/找回正文」范围内；
+末句逐本核对到各书真实结尾；`swift test` 全绿。
 
 ## 明确不收的书（反面清单）
 

@@ -35,8 +35,10 @@ public enum LibraryImporter {
     /// 单本页数上限：stage id 按 `worldId × 10000 + 页序` 编址，容量充足
     /// （整本长篇小说约 1300 页也能完整导入）
     public static let maxPages = 9000
-    /// 文库包 world id 段：40 起（内置文库书用 20-27，主线/词书在其余段）
-    static let firstWorldId = 40
+    /// 文库包 world id 段：100 起（内置文库书用 20-31/36-47；32-35 被内置诗词书
+    /// 占用，诗词包按文件名序最后合并，撞号会整包被弃 → 书房诗词馆整个消失）。
+    /// 预留到 99 给后续内置批次，用户导入永不与内置书追尾
+    static let firstWorldId = 100
 
     /// 文库包目录（与 ProgressStore 同根；CurriculumStore 启动时整体合并）
     public static func defaultDirectory() -> URL {

@@ -249,9 +249,10 @@ final class SwordScene: TypingGameScene {
         frontShade.zPosition = 1.6
         addChild(frontShade)
 
-        // 樱花：缓缓飘落的氛围粒子
+        // 樱花：缓缓飘落的氛围粒子（命名以便封面姿势提前摆入画）
         for _ in 0..<7 {
             let petal = SKShapeNode(ellipseOf: CGSize(width: 9, height: 6))
+            petal.name = "petal"
             petal.fillColor = SKColor(red: 0.93, green: 0.68, blue: 0.76, alpha: 1)
             petal.strokeColor = .clear
             petal.alpha = 0.55
@@ -524,6 +525,20 @@ final class SwordScene: TypingGameScene {
     #if DEBUG
     var enemyHiddenForTest: Bool { enemyNode.isHidden }
     #endif
+
+    /// 封面姿势：双方向中线收拢放大成对峙——「出刀前的一瞬」。
+    /// 词牌、灯笼、樱花全部让位（简洁）：一条对峙线就是全部叙事
+    /// （GameCoverSnapshot 离屏生成）
+    override func applyCoverPose() {
+        enemyNode.isHidden = false
+        enemyNode.setScale(1.15)
+        enemyNode.position = CGPoint(x: size.width * 0.68, y: floorTop)
+        heroNode.setScale(1.15)
+        heroNode.position = CGPoint(x: size.width * 0.26, y: floorTop)
+        enemyCardContainer.isHidden = true
+        lanternGroup.isHidden = true
+        for petal in children where petal.name == "petal" { petal.isHidden = true }
+    }
 
 
     override func resetGame() {

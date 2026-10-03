@@ -132,6 +132,12 @@ struct KeyboardView: View {
                                          sides: handGuide.sides)
                     }
                 }
+                // 末行键帽的唇边底座（+2.5pt）与接触影画在行堆叠底界之外，
+                // 直接 .clipped() 会整条裁平——空格行恰好是最后一行，空格键
+                // 的立体唇边消失、像贴在卡面上的贴纸（走查反馈）。留 5pt 让
+                // 唇边与影子画完；手型剪影仍在卡内截断（截断线低 5pt，
+                // 还在键盘卡 14pt 的下内边距里）
+                .padding(.bottom, 5)
                 .clipped()
                 .frame(width: geo.size.width, alignment: .top)   // 行内键帽固定宽，整体随提案居中
                 .background(
@@ -197,7 +203,6 @@ struct KeyboardView: View {
 /// 错误砖红都是物件色。此前印刷用随外观翻转的 DS 令牌，星空下墨色翻成米白——
 /// 浅字压白瓷面几乎不可读（可读性事故根因）。这里统一取纸面表数值恒定印刷，
 /// 键帽在两种外观下是同一批实物。
-/// （模块内可见：HandsOverlayView 在剪影之上重描期望键帽时复用同一套色）
 enum KeycapInk {
     static let text = Color(hex: "#2B2A26")        // 字母主字
     static let muted = Color(hex: "#767268")       // 功能键标签（shift/delete…）

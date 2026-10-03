@@ -87,58 +87,36 @@ struct HandsOverlayView: View {
     let sides: [HandSide]
 
     var body: some View {
-        ZStack {
-            Group {
-                if let asset = HandGuideAsset.asset(for: sides) {
-                    // 首选：手型 SVG 素材（本地开发启用；分发构建由 build-app.sh
-                    // 剔除 Resources/HandGuide → 落到下方自绘回退）
-                    let affine = svgToLayoutAffine
-                    HandAssetCanvas(asset: asset,
-                                    containerWidth: containerWidth,
-                                    groupIDs: assetRenderGroups(asset),
-                                    affine: affine)
-                        .frame(width: containerWidth,
-                               height: max(0, affine.sy * asset.viewBox.height + affine.ty),
-                               alignment: .top)
-                } else {
-                    // 回退：自绘贝塞尔剪影（素材缺失/被剔除时功能不受影响）
-                    ZStack {
-                        ForEach(Array(sides.enumerated()), id: \.offset) { _, side in
-                            handView(side)
-                        }
+        // 手型是铺在键帽之上的引导层（素材 paint 的设计约定：线条与实底全部
+        // 半透明，键帽字符在手型之下必须始终可读）。期望键的叶绿高亮由
+        // KeyboardView 自己的键帽承担，从手型下面透出来——指尖压在键帽上
+        // 才是自然的按压语义；曾把期望键帽在手型之上重描一遍，不透明键面
+        // 把指尖截断在键缘，看着像手指钻进了键底下（走查反馈）。
+        Group {
+            if let asset = HandGuideAsset.asset(for: sides) {
+                // 首选：手型 SVG 素材（本地开发启用；分发构建由 build-app.sh
+                // 剔除 Resources/HandGuide → 落到下方自绘回退）
+                let affine = svgToLayoutAffine
+                HandAssetCanvas(asset: asset,
+                                containerWidth: containerWidth,
+                                groupIDs: assetRenderGroups(asset),
+                                affine: affine)
+                    .frame(width: containerWidth,
+                           height: max(0, affine.sy * asset.viewBox.height + affine.ty),
+                           alignment: .top)
+            } else {
+                // 回退：自绘贝塞尔剪影（素材缺失/被剔除时功能不受影响）
+                ZStack {
+                    ForEach(Array(sides.enumerated()), id: \.offset) { _, side in
+                        handView(side)
                     }
                 }
-            }
-            // 期望键在剪影之上重描一遍：伸展键（g/h/t/y…）恰在手指路径下方，
-            // 半透明手掌会把叶绿高亮压得发暗——孩子最需要看清的那颗键必须
-            // 从手型里"透"出来（色板与 KeyboardView 键帽同源，两层说得一致）
-            if let target, let ch = target.key.character.first,
-               !target.key.character.isEmpty,
-               let frame = keyFrame(for: ch) {
-                expectedCap(ch: ch, frame: frame)
             }
         }
         .allowsHitTesting(false)
         // 目标键变化 → 整块剪影形变 + 活动指颜色过渡，共用同一弹簧
         .animation(.spring(response: 0.3, dampingFraction: 0.8),
                    value: target.map { "\($0.key.id)#\($0.needsShift)" } ?? "-")
-    }
-
-    /// 剪影之上的期望键帽重描：与 KeyCapView 同一层渐变面 + 同字号印刷
-    private func expectedCap(ch: Character, frame: CGRect) -> some View {
-        let corner = min(10, max(7, unit * 0.18))
-        return ZStack {
-            RoundedRectangle(cornerRadius: corner)
-                .fill(LinearGradient(colors: [KeycapInk.accent.lightened(0.10), KeycapInk.accent],
-                                     startPoint: .top, endPoint: .bottom))
-            Text(String(ch))
-                .font(.system(size: unit * 0.42, weight: .semibold))
-                .foregroundStyle(Color.white)
-        }
-        .frame(width: frame.width, height: frame.height)
-        .overlay(RoundedRectangle(cornerRadius: corner)
-            .strokeBorder(KeycapInk.accentDeep, lineWidth: 1))
-        .position(x: frame.midX, y: frame.midY)
     }
 
     // MARK: 素材坐标系 → 本项目键位坐标系的仿射

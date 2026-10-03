@@ -277,6 +277,26 @@ final class GrowGardenScene: TypingGameScene {
         relayoutFlowerBed()
     }
 
+    /// 封面姿势：盆里一株开花的苗 + 畦上三朵开好的花——「打词浇灌、收获花园」。
+    /// 木牌、词卡与长花坛框全部让位（空框不入画）；苗顶加花头才读作「开花」
+    /// （GameCoverSnapshot 离屏生成；不进 plantedFlowers，避免污染局内状态）
+    override func applyCoverPose() {
+        stemNode.isHidden = false
+        growStem(to: 1.0, animated: false)
+        let bloom = makeFlowerHead()
+        bloom.position = CGPoint(x: 0, y: maxStemHeight - 2)
+        stemNode.addChild(bloom)
+        signNode.isHidden = true
+        childNode(withName: "bedBorder")?.isHidden = true
+        for point in bedPoints.prefix(3) {
+            let flower = makeFlower()
+            flower.position = point
+            flower.zPosition = 0.5
+            flower.setScale(1.1)
+            addChild(flower)
+        }
+    }
+
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew {
             removeAction(forKey: "wrongFlash")

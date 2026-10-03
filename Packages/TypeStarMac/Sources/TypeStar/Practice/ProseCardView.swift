@@ -4,7 +4,9 @@ import TypeStarCore
 // MARK: - 长文打字卡（文库馆专属焦点区）
 // 与 TypingCardView 同一套深色纪律与字符格语言，版式换成多行散文：
 // 当前句按等宽格硬折行（打字机式，最多 3 行，装不下自动降字号），
-// 上一句淡排引在卡上方、下一句起淡排收在卡内——句子在页里，页在书里。
+// 下一句起淡排收在卡内——句子在页里，页在书里。已打完的上一句不再
+// 外挂在卡上方（走查反馈：黑卡顶上浮一行浅色旧句，看着像排版出了错），
+// 「前面有话」的页感交由卡内往后句的淡排承担。
 // 高度 = 三行预算钉底（句子切换时视线锚不动摇）+ 纵向余量封顶内扩展：
 // 大窗口的下方空白由卡面吃掉、换成一页里往后多排几句，不还给居中留白。
 
@@ -33,13 +35,10 @@ struct ProseCardView: View {
     var body: some View {
         // 引擎非 Observable：显式读版本号注册依赖，保证每键必刷
         let _ = vm.version
-        VStack(alignment: .leading, spacing: 8) {
-            contextRow
-            proseCard
-        }
-        .padding(.vertical, 3)
-        .frame(maxWidth: .infinity, alignment: .top)
-        .onChange(of: vm.flashWrong) { _, wrong in
+        proseCard
+            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .top)
+            .onChange(of: vm.flashWrong) { _, wrong in
             guard wrong, !reduceMotion else { return }
             Task { @MainActor in
                 for offset: CGFloat in [3, -2.5, 2, -1.5, 0] {
@@ -189,23 +188,7 @@ struct ProseCardView: View {
         }
     }
 
-    // MARK: 上下文行
-
-    /// 上一句（已打完）：淡排引在卡上方——散文的连续感来自「前面有话」
-    @ViewBuilder
-    private var contextRow: some View {
-        let engine = vm.engine
-        if engine.unitIndex > 0, engine.unitIndex <= engine.units.count {
-            Text(engine.units[engine.unitIndex - 1])
-                .font(.system(size: 13, design: .monospaced))
-                .foregroundStyle(Duo.dim.opacity(0.65))
-                .lineLimit(1)
-                .truncationMode(.head)
-                .padding(.horizontal, 6)
-        } else {
-            EmptyView()
-        }
-    }
+    // MARK: 卡内往后句
 
     /// 卡面拉高后（纵向余量）在当前句下方淡排的「往后句」：页往下多排几行，
     /// 余量换内容而不是换留白。第一句稍亮（承接旧版卡下那行预告），

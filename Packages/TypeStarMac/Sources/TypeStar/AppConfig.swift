@@ -113,6 +113,12 @@ enum AppDiagnostics {
     static let diagAudience = "TYPESTAR_DIAG_AUDIENCE"
     static let snap = "TYPESTAR_SNAP"
     static let snapOut = "TYPESTAR_SNAP_OUT"
+    /// 配合 snap：拍 1-mid 前先让场景空转 N 秒再拍——词云升空的「到顶悬停
+    /// 示警」「气泡耗尽」是爬升数秒后的稳态，默认键节拍（0.11s/键）到不了
+    static let snapHold = "TYPESTAR_SNAP_HOLD"
+    /// 星乐场瓦片封面生成：=输出目录，离屏渲染 14 个场景的封面定格照
+    /// （Scripts/make-game-covers.sh 的内核，仅 DEBUG）
+    static let coverSnap = "TYPESTAR_COVERSNAP"
     static let snapResult = "TYPESTAR_SNAP_RESULT"
     static let snapMascot = "TYPESTAR_SNAP_MASCOT"
     /// CosmosKit 六原语套件机位（第 1 周验收 + 回归基准）

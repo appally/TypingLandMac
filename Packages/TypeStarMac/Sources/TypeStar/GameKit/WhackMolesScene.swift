@@ -363,6 +363,20 @@ final class WhackMolesScene: TypingGameScene {
         moleNode.removeAction(forKey: "sinkCycle")
     }
 
+    /// 封面姿势：中央洞地鼠放大探头 + 锤子悬在半挥位——「看准就敲」的
+    /// 下一拍凝固在封面上；词牌让位给主角（GameCoverSnapshot 离屏生成）
+    override func applyCoverPose() {
+        currentHoleIndex = 1
+        moleNode.position = holePoints[currentHoleIndex]
+        moleNode.isHidden = false
+        moleNode.alpha = 1
+        moleNode.setScale(1.15)
+        hammerNode.isHidden = false
+        hammerNode.position = CGPoint(x: moleNode.position.x + 22, y: moleNode.position.y + 118)
+        hammerNode.zRotation = 0.9
+        wordCardContainer.isHidden = true
+    }
+
     override func renderUnit(_ unit: String, typed: Int, isNew: Bool) {
         if isNew {
             // 缩回表演由替身完成（见 onUnitCompleted），真身没有残留动画需要取消
