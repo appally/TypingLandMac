@@ -636,8 +636,8 @@ final class SoundEngine {
                 samples[idx] += note.amp * env * sample
             }
         }
-        // 防削波
-        let peak = samples.reduce(0) { max($0, abs($1)) } ?? 1   // abs 峰：负半波超限同样会削波
+        // 防削波（reduce 带初值 0 恒有结果、peak ≥ 0，无可选可解）
+        let peak = samples.reduce(0) { max($0, abs($1)) }   // abs 峰：负半波超限同样会削波
         if peak > 0.95 {
             let gain = 0.95 / peak
             for i in samples.indices { samples[i] *= gain }
