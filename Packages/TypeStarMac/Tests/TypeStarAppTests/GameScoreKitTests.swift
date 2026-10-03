@@ -10,20 +10,35 @@ final class GameScoreKitTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "TypeStar.GameRecord.\(kind.rawValue)")
     }
 
-    override func tearDown() {
+    /// 宿主 App 运行（xcodebuild test）时 AppModel 会注入档案账本闭包，record(for:)
+    /// 优先读档案（本机真实高分），测试清 UserDefaults 不再生效；本类钉纯逻辑，
+    /// 必须摘除注入回到 UserDefaults 路径（swift test 无宿主、注入本就是 nil）
+    private func resetInjections() {
+        GameScoreboard.recordProvider = nil
+        GameScoreboard.recordSaver = nil
+        GameScoreboard.settlementSink = nil
         GameScoreboard.scoreScopeProvider = nil
+    }
+
+    override func setUp() {
+        super.setUp()
+        resetInjections()
+    }
+
+    override func tearDown() {
+        resetInjections()
         for kind in GameKind.allCases { cleanRecords(kind: kind) }
         super.tearDown()
     }
 
-    // MARK: 倍率阶梯（ztype：≥20 → ×2，≥50 → ×3）
+    // MARK: 倍率阶梯（ztype 阶梯按局长归一：≥15 → ×2，≥35 → ×3）
 
     func test倍率阶梯() {
         XCTAssertEqual(GameScoreboard.multiplier(forCombo: 0), 1)
-        XCTAssertEqual(GameScoreboard.multiplier(forCombo: 19), 1)
-        XCTAssertEqual(GameScoreboard.multiplier(forCombo: 20), 2)
-        XCTAssertEqual(GameScoreboard.multiplier(forCombo: 49), 2)
-        XCTAssertEqual(GameScoreboard.multiplier(forCombo: 50), 3)
+        XCTAssertEqual(GameScoreboard.multiplier(forCombo: 14), 1)
+        XCTAssertEqual(GameScoreboard.multiplier(forCombo: GameScoreboard.comboTier2), 2)
+        XCTAssertEqual(GameScoreboard.multiplier(forCombo: GameScoreboard.comboTier3 - 1), 2)
+        XCTAssertEqual(GameScoreboard.multiplier(forCombo: GameScoreboard.comboTier3), 3)
         XCTAssertEqual(GameScoreboard.multiplier(forCombo: 500), 3)
     }
 
@@ -31,16 +46,16 @@ final class GameScoreKitTests: XCTestCase {
 
     func test按键计分与连击倍率() {
         let board = GameScoreboard(kind: .appleCatch)
-        // 前 19 键 ×1：每次 +10
-        for _ in 0..<19 { board.registerKey() }
-        XCTAssertEqual(board.score, 190)
-        XCTAssertEqual(board.combo, 19)
-        // 第 20 键起 ×2
+        // 前 14 键 ×1：每次 +10
+        for _ in 0..<14 { board.registerKey() }
+        XCTAssertEqual(board.score, 140)
+        XCTAssertEqual(board.combo, 14)
+        // 第 15 键起 ×2
         board.registerKey()
-        XCTAssertEqual(board.score, 190 + 20)
-        // 第 50 键起 ×3
-        for _ in 0..<30 { board.registerKey() }
-        XCTAssertEqual(board.combo, 50)
+        XCTAssertEqual(board.score, 140 + 20)
+        // 第 35 键起 ×3
+        for _ in 0..<20 { board.registerKey() }
+        XCTAssertEqual(board.combo, 35)
         let before = board.score
         board.registerKey()
         XCTAssertEqual(board.score, before + 30)
