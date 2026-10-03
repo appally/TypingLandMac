@@ -14,3 +14,6 @@ Packages/TypeStarMac/LocalAssets/HandGuide/
 
 # 竞品 APK 参考件（31MB 第三方二进制），不入库
 apk/
+
+# 文库源文件缓存（docs/library-copyright-audit.md 约定不进 git，仅本地复核用）
+Scripts/library_source/

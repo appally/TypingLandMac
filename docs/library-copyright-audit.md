@@ -22,17 +22,18 @@
 | 30 | 福尔摩斯探案集 | [ebooks/1661](https://www.gutenberg.org/ebooks/1661) | 1892（12 短篇） | A. Conan Doyle，1930 | 出版早于 1929（本集 12 篇全部 < 1929；注意柯南·道尔后期短篇在美国拖到 2023 年才全部公版，**不要混入**） | — |
 | 31 | 弗兰肯斯坦 | [ebooks/84](https://www.gutenberg.org/ebooks/84) | 1818 | Mary Shelley，1851 | 同上 | 1831 修订版（Gutenberg #84 所用）同样公版 |
 
-## 二批内置 8 本（2026-10-02 核查；world 32-39 用满内置保留段，40 起归用户导入）
+## 二批内置 8 本（2026-10-02 核查；world 36-39 + 44-47——32-35 曾是规划位，
+## 被本机早期用户导入的书占用后，内置前四本挪到 44-47，40 起归用户导入）
 
 对标依据：TypeLit.io 等整本书打字平台书单 100+ 本（本 app 原仅 12 本），
 按「中文读者知名度 × 打字文本价值 × 美国公版确定性 × Gutenberg 排版本干净度」选出。
 
 | 世界 id | 书名 | Gutenberg | 初版 | 作者卒年 | 判定依据 | 版本注意 |
 |---|---|---|---|---|---|---|
-| 32 | 圣诞颂歌 | [ebooks/46](https://www.gutenberg.org/ebooks/46) | 1843 | Charles Dickens，1870 | 出版早于 1929 | 短小（5 Staves），入门首选；季节性（圣诞） |
-| 33 | 简·爱 | [ebooks/1260](https://www.gutenberg.org/ebooks/1260) | 1847 | Charlotte Brontë，1855 | 同上 | 该版扉页含插图版权注（转写者注），管线 start/stop 已剥 |
-| 34 | 呼啸山庄 | [ebooks/768](https://www.gutenberg.org/ebooks/768) | 1847 | Emily Brontë，1848 | 同上 | — |
-| 35 | 了不起的盖茨比 | [ebooks/64317](https://www.gutenberg.org/ebooks/64317) | 1925 | F. Scott Fitzgerald，1940 | 1925 出版 → 2021-01-01 起美国公版（95 年线）；作者卒年 +70 亦已过（2011） | 唯一 20 世纪文本：现代词汇/美式口语，与 19 世纪书互补；Gutenberg 页标记 Public Domain in the USA |
+| 44 | 圣诞颂歌 | [ebooks/46](https://www.gutenberg.org/ebooks/46) | 1843 | Charles Dickens，1870 | 出版早于 1929 | 短小（5 Staves），入门首选；季节性（圣诞） |
+| 45 | 简·爱 | [ebooks/1260](https://www.gutenberg.org/ebooks/1260) | 1847 | Charlotte Brontë，1855 | 同上 | 该版扉页含插图版权注（转写者注），管线 start/stop 已剥 |
+| 46 | 呼啸山庄 | [ebooks/768](https://www.gutenberg.org/ebooks/768) | 1847 | Emily Brontë，1848 | 同上 | — |
+| 47 | 了不起的盖茨比 | [ebooks/64317](https://www.gutenberg.org/ebooks/64317) | 1925 | F. Scott Fitzgerald，1940 | 1925 出版 → 2021-01-01 起美国公版（95 年线）；作者卒年 +70 亦已过（2011） | 唯一 20 世纪文本：现代词汇/美式口语，与 19 世纪书互补；Gutenberg 页标记 Public Domain in the USA |
 | 36 | 汤姆·索亚历险记 | [ebooks/74](https://www.gutenberg.org/ebooks/74) | 1876 | Mark Twain，1910 | 出版早于 1929 | 儿童线 |
 | 37 | 小妇人 | [ebooks/514](https://www.gutenberg.org/ebooks/514) | 1868–69 | L. M. Alcott，1888 | 同上 | 儿童线；含 1868 Part 1 + 1869 Part 2（均 < 1929） |
 | 38 | 绿山墙的安妮 | [ebooks/45](https://www.gutenberg.org/ebooks/45) | 1908 | L. M. Montgomery，1942 | 1908 出版（< 1929，美国 95 年线内）；美国公版 | 儿童线 |
@@ -45,6 +46,13 @@
 3. 若 Gutenberg 换了源文本（排版本升级），重新跑 `python3 Scripts/import-library.py`
    并抽查首页首句与全书末句（管线有守卫，标题页/插图块/转写者注会被剥掉）；
 4. 新增书目：先在此表登记证据链，再跑管线生成 `builtin_library_<world>.json`。
+
+### 发版复核记录
+
+- **2026-10-03（v1.0.0 提交前）**：20/20 本逐本访问 Gutenberg 页面复核，
+  「Copyright」栏全部仍为 Public Domain in the USA（首批 12 本：11/12/16/55/113/289/
+  120/2591/1342/98/1661/84；二批 8 本：46/1260/768/64317/74/514/45/345），
+  书名与版本无变化，无需重跑导入管线。
 
 ## 管线修复记录
 
