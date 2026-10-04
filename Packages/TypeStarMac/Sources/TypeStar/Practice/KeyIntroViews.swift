@@ -10,6 +10,9 @@ struct KeyIntroArea: View {
     let flashWrong: Bool
     let introCompleted: Bool
 
+    @State private var celebrated = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         // 引擎非 Observable：显式读版本号注册依赖，保证每键必刷——
         // 否则介绍卡冻结在第一个键（键盘亮到 H，卡片还停在 G）
@@ -18,6 +21,9 @@ struct KeyIntroArea: View {
         VStack(spacing: 16) {
             if introCompleted {
                 completedIntroCard
+                    // 完成卡此前是静态硬切——庆祝时刻补上入场仪式
+                    .transition(reduceMotion ? .opacity
+                                : .scale(scale: 0.92).combined(with: .opacity))
             } else if let ch, let info = Self.instruction(for: ch, layout: vm.layout) {
                 HStack(alignment: .center, spacing: 30) {
                     bigKeycap(ch, info: info)
@@ -60,6 +66,10 @@ struct KeyIntroArea: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 22)
         .padding(.horizontal, 26)
+        .animation(reduceMotion ? Motion.flash : Motion.celebrate, value: introCompleted)
+        .onChange(of: introCompleted) { _, done in
+            if !done { celebrated = false }   // 下一单元的庆祝重新起跳
+        }
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(DS.surface)
@@ -109,6 +119,13 @@ struct KeyIntroArea: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 44))
                 .foregroundStyle(Duo.green)
+                .scaleEffect(celebrated ? 1 : 0.4)
+                .onAppear {
+                    guard !celebrated else { return }
+                    withAnimation(reduceMotion ? nil : Motion.celebrate.delay(0.08)) {
+                        celebrated = true
+                    }
+                }
             Text("认识了 \(names)！")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Duo.text)

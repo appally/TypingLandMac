@@ -161,10 +161,7 @@ struct StatsView: View {
                               value: Double, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(0.5)
-                    .foregroundStyle(DS.muted)
+                ZenSectionLabel(text: title)
                 Spacer()
                 Text(caption)
                     .font(.system(size: 11, weight: .medium))
@@ -241,7 +238,7 @@ struct StatsView: View {
                                  : "\(calendar.component(.day, from: days[i]))")
                                 .font(.system(size: 9, weight: isToday ? .semibold : .medium))
                                 .monospacedDigit()
-                                .foregroundStyle(isToday ? DS.accent : DS.faint)
+                                .foregroundStyle(isToday ? DS.accent : DS.muted)
                         }
                         .frame(maxWidth: .infinity)
                         .help("\(Self.dayFormatter.string(from: days[i])) · "
@@ -482,7 +479,7 @@ struct StatsView: View {
                                     .monospacedDigit()
                                     .foregroundStyle(accuracyColor(acc))
                                 Text(speed.map { "\(Int($0.rounded())) 字/分" } ?? " ")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10))
                                     .monospacedDigit()
                                     .foregroundStyle(speedColor(cpm: speed))
                             }
@@ -490,7 +487,7 @@ struct StatsView: View {
                             .padding(.vertical, 8)
                             .background(
                                 RoundedRectangle(cornerRadius: 10)
-                                    .fill(acc.map { accuracyColor($0).opacity(0.07) }
+                                    .fill(acc.map { accuracySoft($0) }
                                           ?? DS.divider)
                             )
                         }
@@ -549,6 +546,14 @@ struct StatsView: View {
         if acc >= 0.95 { return Duo.green }
         if acc >= 0.88 { return DS.warning }   // 警示语义归陶土，金只属于奖励
         return Duo.red
+    }
+
+    /// 软底与 accuracyColor 同阈值，但走 Soft 令牌——手写 color.opacity(0.07)
+    /// 在星空深底上会发灰消失，Soft 令牌两种外观各有专档
+    private func accuracySoft(_ acc: Double) -> Color {
+        if acc >= 0.95 { return DS.accentSoft }
+        if acc >= 0.88 { return DS.warningSoft }
+        return DS.dangerSoft
     }
 
     /// 手指均速着色：与掌握度同一把尺（目标 60 CPM → 置信度 = 1000ms ÷ 均速毫秒）
@@ -686,6 +691,31 @@ struct StatsView: View {
                 }
                 .padding(18)
                 .courseCard()
+            } else {
+                // 生词本空态：不是整卡消失（省略式），而是一句邀请——
+                // 生词来自打错的词，先去练一局才有"在记的词"
+                VStack(alignment: .leading, spacing: 12) {
+                    ZenSectionLabel(text: "生词本")
+                    HStack(spacing: 10) {
+                        Image(systemName: "tray")
+                            .font(.system(size: 15))
+                            .foregroundStyle(DS.faint)
+                        Text("打错的词会自动收进这里，攒出复习节奏——先去练一局吧。")
+                            .font(.system(size: DS.FontSize.footnote))
+                            .foregroundStyle(DS.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: DS.Radius.inner)
+                            .fill(DS.canvas)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: DS.Radius.inner)
+                                    .strokeBorder(DS.line, lineWidth: 1))
+                    )
+                }
+                .padding(18)
+                .courseCard()
             }
         }
     }
@@ -715,11 +745,11 @@ struct StatsView: View {
                                 .font(.system(size: 18, weight: .medium))
                                 .foregroundStyle(has ? Duo.yellowEdge : DS.faint)
                                 .frame(width: 40, height: 40)
-                                .background(RoundedRectangle(cornerRadius: 11)
+                                .background(RoundedRectangle(cornerRadius: DS.Radius.inner)
                                     .fill(has ? DS.goldSoft.opacity(0.6) : DS.divider))
                             Text(badge.name)
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(has ? DS.ink : DS.faint)
+                                .foregroundStyle(has ? DS.ink : DS.muted)
                         }
                         .padding(.vertical, 8)
                         .frame(maxWidth: .infinity)

@@ -164,10 +164,7 @@ struct WorldMapView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) {
                         Circle().fill(palette.color).frame(width: 6, height: 6)
-                        Text("接下来 · 单元 \(world.id) \(world.name)")
-                            .font(.system(size: 11, weight: .medium))
-                            .tracking(0.8)
-                            .foregroundStyle(DS.muted)
+                        ZenSectionLabel(text: "接下来 · 单元 \(world.id) \(world.name)")
                     }
                     Text("第 \(stage.index) 关 · \(stage.title)")
                         .font(.system(size: 18, weight: .semibold))
@@ -176,6 +173,7 @@ struct WorldMapView: View {
                          ? "打字时跟着下方键盘亮起的键位敲，从 F 和 J 开始"
                          : "目标：准确率 ≥ \(Int(goals.accuracy * 100))% · 速度 ≥ \(goals.cpm1) 字/分")
                         .font(.system(size: 12))
+                        .monospacedDigit()
                         .foregroundStyle(DS.muted)
                 }
                 Spacer()
@@ -271,8 +269,8 @@ struct WorldMapView: View {
                 }
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Duo.green.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Duo.green.opacity(0.18), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 14).fill(DS.accentSoft))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(DS.accent.opacity(0.18), lineWidth: 1))
         }
     }
 
@@ -672,6 +670,7 @@ private struct StageRowView: View {
                 RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(DS.accent, lineWidth: 2)
                     .padding(2)
+                    .transition(.opacity)
             }
         }
         .contentShape(Rectangle())
@@ -679,7 +678,8 @@ private struct StageRowView: View {
             hovered = hovering
             if hovering { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
         }
-        .animation(.easeOut(duration: 0.12), value: hovered)
+        .animation(Motion.hover, value: hovered)
+        .animation(Motion.hover, value: isKeyboardFocused)
         .modifier(EntryReveal(delay: entryDelay, distance: 6))
         .accessibilityLabel("\(stage.title)，第 \(stage.index) 关，\(stars) 颗星\(unlocked ? "" : "，未解锁")")
         .help(unlocked ? "第 \(stage.index) 关 · \(stage.title)"
@@ -709,7 +709,7 @@ private struct StageRowView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Duo.green)
                 .frame(width: diameter, height: diameter)
-                .background(Circle().fill(Duo.green.opacity(0.14)))
+                .background(Circle().fill(DS.accentSoft))
         } else if isCurrent {
             Text("\(stage.index)")
                 .font(.system(size: 12, weight: .semibold))
@@ -756,6 +756,8 @@ struct ProgressBackground: View {
                 appeared = true
             }
         }
+        // ratio 后续更新（过关归来重定位）平滑过渡——此前只在入场时动，数值瞬跳
+        .animation(reduceMotion ? nil : Motion.smooth, value: ratio)
     }
 }
 

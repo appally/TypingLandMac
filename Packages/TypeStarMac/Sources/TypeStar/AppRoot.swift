@@ -175,8 +175,12 @@ extension AppRoot {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Duo.dim)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("关闭提示")
+                .help("关闭提示")
             }
         }
         .padding(.horizontal, 14)
@@ -199,7 +203,7 @@ struct CurriculumErrorView: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 48))
+                .font(.system(size: 44))
                 .foregroundStyle(Duo.yellow)
             Text("课程数据加载失败")
                 .font(.system(size: 22, weight: .semibold))

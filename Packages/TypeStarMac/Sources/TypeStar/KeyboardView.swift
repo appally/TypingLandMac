@@ -258,19 +258,24 @@ extension Color {
 
 /// 读取父视图给出的宽度（键盘卡片内宽），驱动键帽响应式缩放。
 /// GeometryReader 本体会贪婪抢占高度，这里藏在 background 里只测量不参与布局。
-/// 期望键的呼吸脉动：只对当前目标键启动 repeatForever 动画，其余键零开销
+/// 期望键的呼吸脉动：只对当前目标键启动 repeatForever 动画，其余键零开销。
+/// 全 App 唯一的无限循环动画：减弱动效时静止——期望键的绿色实底仍是主信号
 private struct ExpectedPulse: ViewModifier {
     let active: Bool
     @State private var up = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(active ? (up ? 1.03 : 1.0) : 1.0)
+            .scaleEffect(active && !reduceMotion ? (up ? 1.03 : 1.0) : 1.0)
             .onAppear {
-                if active { start() }
+                if active, !reduceMotion { start() }
             }
             .onChange(of: active) { _, isOn in
-                if isOn { start() } else { up = false }
+                if isOn, !reduceMotion { start() } else { up = false }
+            }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced { up = false }
             }
     }
 

@@ -42,7 +42,7 @@ struct PlanetNodeView: View {
         let base = Color(hex: theme.base)
         let land = Color(hex: theme.land)
         let landEdge = Color(hex: theme.landEdge)
-        let ink = Color(hex: "#14203B")
+        let ink = Cosmos.goldInk
 
         // ① 底部柔光：从深空底上把行星托起来
         ctx.fill(circle(CGPoint(x: 20, y: 21), 15), with: .color(base.opacity(0.20)))

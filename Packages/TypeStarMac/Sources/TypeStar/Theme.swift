@@ -103,7 +103,10 @@ struct DSTheme: Equatable {
         canvas: Color(hex: "#F7F5F1"), surface: .white,
         line: Color(hex: "#E8E5DD"), divider: Color(hex: "#F0EEE7"),
         hover: Color(hex: "#F2F0E9"),
-        ink: Color(hex: "#2B2A26"), muted: Color(hex: "#767268"), faint: Color(hex: "#A9A498"),
+        // muted/faint 的纸面值对比度实测:ink 13.2 / muted 4.67(canvas)·5.08(白卡) /
+        // faint 3.09·3.36。muted 是 10–12pt 中文小字的主力色,必须保住 AA 4.5;
+        // faint 只到图形级 3.0——所以 faint 禁止承载文字(见 DS.faint 注释)
+        ink: Color(hex: "#2B2A26"), muted: Color(hex: "#726E64"), faint: Color(hex: "#918C7D"),
         accent: Color(hex: "#33774A"), accentDeep: Color(hex: "#2A603D"),
         accentSoft: Color(hex: "#EAF1EA"),
         danger: Color(hex: "#AE4A40"), dangerSoft: Color(hex: "#F7E9E6"),
@@ -139,6 +142,52 @@ struct DSTheme: Equatable {
     static var active: DSTheme = .paper
 }
 
+// MARK: - 版式网格（字号 / 圆角 / 间距的唯一档位来源）
+// 颜色归 DS，几何归这里。新代码先从下表选档；孤儿档位（10.5/11.5/12.5/19…）
+// 一律就近归格，不允许新增半点号。
+
+extension DS {
+    /// 字号档位：10/11/12/13/14/15/17/20/22/30。
+    /// 9 仅限纯图形微标（图表日期、chevron）；证书 / 分享卡 / 结算 hero 数字是
+    /// 印刷品式工件层，允许 25/27/31/78 的例外（自成一套，不与界面并排出现）
+    enum FontSize {
+        static let micro: CGFloat = 10       // 徽章 / 图表日期（中文正文下限是 caption）
+        static let caption: CGFloat = 11     // 次要说明
+        static let footnote: CGFloat = 12    // 区块标签 / 辅助行
+        static let body: CGFloat = 13        // 正文 / 列表行
+        static let callout: CGFloat = 14     // 强调正文 / 按钮大档
+        static let title3: CGFloat = 15      // 页头标题
+        static let title: CGFloat = 17       // 卡片标题
+        static let headline: CGFloat = 20    // 页面大标题 / 空态标题
+        static let metric: CGFloat = 22      // 数值格大数字（ZenMetric 与 DuoStatTile 同档）
+        static let hero: CGFloat = 30        // 统计英雄数字
+    }
+
+    /// 圆角层级：内嵌卡·横幅 12 / 小卡·输入框 10 / 标准卡 14（英雄卡 16）/
+    /// 按钮 8（小 7）。书脊装帧、钤印、键帽高光等物件细节不在表内
+    enum Radius {
+        static let inner: CGFloat = 12
+        static let chip: CGFloat = 10
+        static let card: CGFloat = 14
+        static let cardStrong: CGFloat = 16
+        static let button: CGFloat = 8
+        static let buttonSmall: CGFloat = 7
+    }
+
+    /// 间距网格：4/6/8/10/12/14/16/20/24/32。页面级左右界格 = Chrome.contentGutter(32)
+    enum Space {
+        static let xs: CGFloat = 4
+        static let s: CGFloat = 6
+        static let m: CGFloat = 8
+        static let l: CGFloat = 10
+        static let xl: CGFloat = 12
+        static let xxl: CGFloat = 16
+        static let block: CGFloat = 20
+        static let section: CGFloat = 24
+        static let page: CGFloat = 32
+    }
+}
+
 /// 设计令牌（唯一权威来源，其余枚举全是别名）。
 /// v1.2 起令牌是主题表的计算属性——星空模式切换 = 换 active 表 + AppRoot 重建。
 enum DS {
@@ -152,6 +201,8 @@ enum DS {
     // 墨色（正文 / 标题 / 选中态 / 深色时刻的底）
     static var ink: Color { DSTheme.active.ink }
     static var muted: Color { DSTheme.active.muted }
+    /// 装饰专用极淡层：未得星、锁定图标、分隔点等**图形**。
+    /// 纸面档对比度仅 3.1:1（图形级），不达 AA 正文——任何文字一律用 muted 起步
     static var faint: Color { DSTheme.active.faint }
     /// 实色填充上的标签色（星空模式填充提亮 → 标签换墨黑，见 DSTheme.onFill）
     static var onFill: Color { DSTheme.active.onFill }
@@ -372,6 +423,9 @@ enum Motion {
     static let celebrate = Animation.spring(response: 0.3, dampingFraction: 0.5)
     static let flash = Animation.easeOut(duration: 0.15)
     static let smooth = Animation.spring(response: 0.3, dampingFraction: 0.85)
+    /// 悬停态专用（hover 高亮/描边/提亮）：五个文件各自写过 easeOut(0.12)，
+    /// 事实上的第 6 档——收编命名，禁止再手写
+    static let hover = Animation.easeOut(duration: 0.12)
 }
 
 // MARK: - 按钮（实体键帽语言：渐变受光面 + 唇边侧壁 + 接触影，按下 = 敲键）
@@ -549,6 +603,24 @@ struct DuoIconButtonStyle: ButtonStyle {
     }
 }
 
+/// 陶土软底按钮（破坏性动作）：dangerSoft 面 + danger 字，按沉同 Duo 语言。
+/// 练习场退出弹窗与通用确认弹窗（ZenConfirmDialog）共用
+struct SoftDangerButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(DS.danger)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.button)
+                    .fill(configuration.isPressed ? DS.dangerSoft.darkened(0.06) : DS.dangerSoft)
+            )
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
+    }
+}
+
 // MARK: - 卡片（单一材质：纸面 + 1px 发丝线，零阴影——层次靠留白不靠投影）
 
 /// 课程页视觉令牌（历史名保留：值全部指向 DS）
@@ -568,11 +640,11 @@ struct CourseCardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(
-                RoundedRectangle(cornerRadius: strong ? 16 : 14)
+                RoundedRectangle(cornerRadius: strong ? DS.Radius.cardStrong : DS.Radius.card)
                     .fill(DS.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: strong ? 16 : 14)
+                RoundedRectangle(cornerRadius: strong ? DS.Radius.cardStrong : DS.Radius.card)
                     .strokeBorder(DS.line, lineWidth: 1)
             )
     }
@@ -587,13 +659,14 @@ extension View {
 
 // MARK: - Zen 版式（v5）：区块标签 / 数值格，替代"卡片套卡片"的重排版
 
-/// 区块小标签：小号加字距的墨灰文字——分节的最高语法（不再垫色块）
+/// 区块小标签：小号加字距的墨灰文字——分节的最高语法（不再垫色块）。
+/// 全 App 唯一的区块标签配方（此前五套并存，已归一）
 struct ZenSectionLabel: View {
     let text: String
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: DS.FontSize.footnote, weight: .semibold))
             .tracking(1.2)
             .foregroundStyle(DS.muted)
     }
@@ -607,13 +680,13 @@ struct ZenMetric: View {
     var body: some View {
         VStack(spacing: 5) {
             Text(value)
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: DS.FontSize.metric, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(DS.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: DS.FontSize.caption, weight: .medium))
                 .foregroundStyle(DS.muted)
                 .lineLimit(1)
         }
@@ -670,7 +743,7 @@ struct CourseCTALabel: View {
                 .scaleEffect(hovered ? 1.07 : 1)
         }
         .onHover { hovered = $0 }
-        .animation(.spring(response: 0.28, dampingFraction: 0.6), value: hovered)
+        .animation(Motion.pop, value: hovered)
     }
 }
 
@@ -714,7 +787,7 @@ struct DuoProgress: View {
             }
         }
         .frame(height: height)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: value)
+        .animation(Motion.smooth, value: value)
     }
 }
 
@@ -726,7 +799,7 @@ struct DuoStatTile: View {
     let color: Color
     var wall: Color = Star.cardWall
     /// 数字字号：练习中的实时数字给大档，其余默认
-    var valueSize: CGFloat = 22
+    var valueSize: CGFloat = DS.FontSize.metric
     /// 数值变化时 numericText 滚动过渡（只给实时刷新的瓦片开）
     var animatesValue = false
 
@@ -739,7 +812,7 @@ struct DuoStatTile: View {
                     .frame(width: 24, height: 24)
                     .background(RoundedRectangle(cornerRadius: 7).fill(color.opacity(0.10)))
                 Text(label)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: DS.FontSize.caption, weight: .medium))
                     .foregroundStyle(DS.muted)
             }
             Text(value)
@@ -811,7 +884,7 @@ struct DuoSegmentedPicker<Option: Hashable>: View {
         .padding(3)
         .background(Capsule().fill(DS.canvas))
         .overlay(Capsule().strokeBorder(DS.line, lineWidth: 1))
-        .animation(.spring(response: 0.22, dampingFraction: 0.8), value: selection)
+        .animation(Motion.press, value: selection)
     }
 }
 
@@ -885,5 +958,30 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// 可点行悬停反馈：悬停垫浅底 + 手型光标 + 0.12s 过渡。
+/// 设置页/家长区等 `.plain` 按钮行的统一悬停语言（此前整页无可点反馈）
+extension View {
+    func rowHover(cornerRadius: CGFloat = DS.Radius.chip) -> some View {
+        modifier(RowHover(cornerRadius: cornerRadius))
+    }
+}
+
+private struct RowHover: ViewModifier {
+    let cornerRadius: CGFloat
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(hovered ? DS.hover : .clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .onHover { hovered = $0 }
+            .cursor(.pointingHand)
+            .animation(Motion.hover, value: hovered)
     }
 }

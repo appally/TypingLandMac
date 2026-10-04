@@ -6,7 +6,7 @@ import SwiftUI
 struct StardustChip: View {
     let count: Int
 
-    private let ink = Color(hex: "#14203B")
+    private let ink = Cosmos.goldInk
 
     var body: some View {
         HStack(spacing: 5) {

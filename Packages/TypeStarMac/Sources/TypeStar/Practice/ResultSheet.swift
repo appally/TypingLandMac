@@ -183,7 +183,7 @@ struct ResultSheet: View {
                     Image(systemName: gameBadge.icon)
                         .font(.system(size: 11, weight: .bold))
                     Text(gameBadge.text)
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: DS.FontSize.body, weight: .semibold))
                         .monospacedDigit()
                 }
                 .foregroundStyle(Cosmos.moonlight)
@@ -286,7 +286,7 @@ struct ResultSheet: View {
                         Image(systemName: "target")
                             .font(.system(size: 11, weight: .bold))
                         Text("本局 \(drillLabel) 易错 · 去特训")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: DS.FontSize.body, weight: .semibold))
                     }
                     .foregroundStyle(Cosmos.moonlight)
                 }
@@ -599,12 +599,12 @@ struct ResultVerseCard: View {
                     .foregroundStyle(PoemInk.ink)
                 HStack(spacing: 8) {
                     Text(colophon)
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: DS.FontSize.caption, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(PoemInk.ink.opacity(0.62))
                     if let rhythm {
                         Text(rhythm)
-                            .font(.system(size: 10.5, weight: .bold))
+                            .font(.system(size: DS.FontSize.caption, weight: .bold))
                             .foregroundStyle(PoemInk.sealRed.opacity(0.75))
                     }
                 }
@@ -649,13 +649,13 @@ struct PoemMomentCard: View {
                     .foregroundStyle(PoemInk.ink)
                     .lineLimit(1)
                 ZStack {
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: 3.5)
                         .fill(PoemInk.sealRed)
                     Text("背")
-                        .font(.system(size: 10, weight: .semibold, design: .serif))
+                        .font(.system(size: 11, weight: .semibold, design: .serif))
                         .foregroundStyle(.white)
                 }
-                .frame(width: 18, height: 18)
+                .frame(width: 20, height: 20)
             }
             VStack(spacing: 5) {
                 ForEach(lines, id: \.self) { line in

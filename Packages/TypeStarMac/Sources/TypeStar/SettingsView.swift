@@ -122,27 +122,30 @@ struct SettingsView: View {
                     case .learning: learningSection
                     case .general: generalSection
                     case .data: dataSection
-                        .confirmationDialog("移除词书「\(pendingRemovePack?.name ?? "")」？",
-                                            isPresented: Binding(get: { pendingRemovePack != nil },
-                                                                 set: { if !$0 { pendingRemovePack = nil } }),
-                                            titleVisibility: .visible) {
-                            Button("移除（词书文件将被删除）", role: .destructive) {
-                                if let pack = pendingRemovePack { removePack(pack) }
-                                pendingRemovePack = nil
-                            }
-                        } message: {
-                            Text("练习进度与生词本记录会保留；需要时可重新导入同一文件。")
-                        }
                     case .about: aboutSection
                     }
                 }
                 .padding(.horizontal, 28)
                 .padding(.bottom, 24)
                 .frame(maxWidth: 480, alignment: .leading)
-                .animation(.easeOut(duration: 0.15), value: tab)
+                .animation(Motion.smooth, value: tab)
             }
         }
         .background(CourseStyle.canvas)
+        // 破坏性确认统一走 Zen 纸墨弹窗（此前系统 confirmationDialog 银灰样式脱节）
+        .overlay {
+            ZenConfirmDialog(
+                copy: {
+                    ZenConfirmDialog.Copy(
+                        title: "移除词书「\(pendingRemovePack?.name ?? "")」？",
+                        message: "练习进度与生词本记录会保留；需要时可重新导入同一文件。",
+                        confirmTitle: "移除（词书文件将被删除）")
+                },
+                onConfirm: { if let pack = pendingRemovePack { removePack(pack) } },
+                onCancel: {},
+                isPresented: Binding(get: { pendingRemovePack != nil },
+                                     set: { if !$0 { pendingRemovePack = nil } }))
+        }
         .sheet(isPresented: $showingAudienceGate) {
             ParentGateSheet(purpose: "将当前档案设为「大人的档案」（关闭分享成绩的家长确认）") {
                 appModel.setAudience(.adult)
@@ -268,7 +271,7 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .cursor(.pointingHand)
+        .rowHover()
     }
 
     /// 兴趣档案编辑器：字段是英语短语——它们要被孩子打出来。
@@ -437,7 +440,7 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .cursor(.pointingHand)
+        .rowHover()
         .disabled(!soundOn)
         .opacity(soundOn ? 1 : 0.4)
     }
@@ -483,6 +486,7 @@ struct SettingsView: View {
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .buttonStyle(.plain)
+                .rowHover()
                 .foregroundStyle(Duo.blue)
                 .cursor(.pointingHand)
                 .help("打开系统设置")
@@ -516,7 +520,7 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .cursor(.pointingHand)
+        .rowHover()
     }
 
     private var layoutPicker: some View {
@@ -556,12 +560,11 @@ struct SettingsView: View {
 
     // MARK: - 设置行共享件（System Settings 语法：一卡多行 + 发丝线分隔）
 
-    /// 区块小标签：大写灰字，分节的最高语法（不再垫卡头）。
+    /// 区块小标签：分节的最高语法（不再垫卡头）。统一走 ZenSectionLabel
+    /// （此前与 Stats/Bookshelf/ExitConfirm/WorldMap 各写一套，五套并存）。
     /// Group 多子视图的隐式布局会把裸 Text 居中，这里显式占满行宽压到左沿
     private func sectionLabel(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Duo.dim)
+        ZenSectionLabel(text: text)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -638,7 +641,7 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .cursor(.pointingHand)
+        .rowHover()
     }
 
     /// 单选行（学习目标 / 键盘布局共用）：对勾 + 名称 + 右侧灰注
@@ -667,7 +670,7 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .cursor(.pointingHand)
+        .rowHover()
     }
 
     // MARK: - 数据（词库 + 存档备份：低频的家长操作）
@@ -675,7 +678,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var dataSection: some View {
         // 词库管理（词书馆的数据源：App Support 下的词包文件）
-        Text("词库".uppercased())
+        Text("词库")
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(Duo.dim)
         VStack(alignment: .leading, spacing: 8) {
@@ -709,6 +712,7 @@ struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .rowHover()
 
                 if showingAllPacks {
                     ScrollView {
@@ -742,7 +746,7 @@ struct SettingsView: View {
                 }
             }
             Text("词书数据只保存在本机（第三方版权内容，仅限私人学习），不随应用分发。")
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: DS.FontSize.caption, weight: .medium))
                 .foregroundStyle(Duo.dim)
         }
         .padding(14)
@@ -750,7 +754,7 @@ struct SettingsView: View {
         .courseCard()
 
         // 文库馆（整本书打字）：导入 .txt/.md 整本切页，免费功能
-        Text("文库".uppercased())
+        Text("文库")
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(Duo.dim)
         VStack(alignment: .leading, spacing: 8) {
@@ -772,7 +776,7 @@ struct SettingsView: View {
             }
             if libraryPacks.isEmpty {
                 Text("把整本 .txt/.md 拖进来，自动切句分页成一本书，出现在书房「文库馆」，逐页连打。")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: DS.FontSize.caption, weight: .medium))
                     .foregroundStyle(Duo.dim)
             } else {
                 ForEach(libraryPacks, id: \.url) { pack in
@@ -780,7 +784,7 @@ struct SettingsView: View {
                 }
             }
             Text("导入的整本书只保存在本机，请自行确认文本可自由使用（如 Project Gutenberg 公版书）。")
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: DS.FontSize.caption, weight: .medium))
                 .foregroundStyle(Duo.dim)
         }
         .padding(14)
@@ -789,7 +793,7 @@ struct SettingsView: View {
 
         // 练习记录导出（CSV）：面向家长的明细数据（Excel 可打开），
         // 原沉在成长页底部——孩子日常不会用，挪进数据 Tab 与存档备份同类
-        Text("记录".uppercased())
+        Text("记录")
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(Duo.dim)
         VStack(alignment: .leading, spacing: 8) {
@@ -810,7 +814,7 @@ struct SettingsView: View {
                 }
             }
             Text("把当前玩家的完整练习历史导出为 CSV（Excel 可打开）。")
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: DS.FontSize.caption, weight: .medium))
                 .foregroundStyle(Duo.dim)
         }
         .padding(14)
@@ -818,7 +822,7 @@ struct SettingsView: View {
         .courseCard()
 
         // 存档备份：数据自主权的底线能力（换机/防丢，全部玩家一起打包）
-        Text("存档".uppercased())
+        Text("存档")
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(Duo.dim)
         VStack(alignment: .leading, spacing: 8) {
@@ -847,7 +851,7 @@ struct SettingsView: View {
                     .lineLimit(2)
             }
             Text("导出所有玩家的完整进度为 .json 备份文件；导入时与现有进度合并（同名档案取并集）。")
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: DS.FontSize.caption, weight: .medium))
                 .foregroundStyle(Duo.dim)
         }
         .padding(14)
@@ -886,6 +890,7 @@ struct SettingsView: View {
                         .foregroundStyle(Duo.blue)
                 }
                 .buttonStyle(.plain)
+                .rowHover()
                 .sheet(isPresented: $showingPrivacyGate) {
                     if let url = Self.privacyPolicyURL {
                         ParentGateSheet(purpose: "打开浏览器查看隐私政策（将离开应用）") {
@@ -926,7 +931,7 @@ struct SettingsView: View {
                 .disabled(store.purchasing)
                 if let error = store.lastError, !error.isEmpty {
                     Text(error)
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Duo.red)
                         .lineLimit(2)
                 }
@@ -980,8 +985,8 @@ struct SettingsView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Duo.text)
             Text(hint)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(DS.faint)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(DS.muted)
         }
     }
 
@@ -1066,7 +1071,7 @@ struct SettingsView: View {
                     .foregroundStyle(Duo.green)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(Duo.green.opacity(0.12)))
+                    .background(Capsule().fill(DS.accentSoft))
             } else {
                 Button {
                     // 删除类操作先确认：一键删文件（家长的导入成果）太容易误触

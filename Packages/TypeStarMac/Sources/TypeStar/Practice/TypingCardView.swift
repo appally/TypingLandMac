@@ -253,8 +253,8 @@ struct TypingCardView: View {
                             // aiViolet 是 AI 产物的专属色板（Cosmos 预留位启用）
                             if meta.isPersonal == true {
                                 Text("我的句子")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(Cosmos.aiViolet)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Cosmos.aiViolet.lightened(0.30))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
                                     .background(Capsule().fill(Cosmos.aiViolet.opacity(0.10)))
@@ -284,12 +284,14 @@ struct TypingCardView: View {
                             HStack(spacing: 8) {
                                 if let tier {
                                     Text(tier.displayName)
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(Duo.green)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        // 打字卡恒为 night 深底：accent 叶绿(2.8:1)不可读，
+                                        // 用 Cosmos.leaf 浅叶绿(6.7:1)——夜卡上的绿色物件色
+                                        .foregroundStyle(Cosmos.leaf)
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 2)
-                                        .background(Capsule().fill(Duo.green.opacity(0.10)))
-                                        .overlay(Capsule().strokeBorder(Duo.green.opacity(0.25), lineWidth: 1))
+                                        .background(Capsule().fill(Cosmos.leaf.opacity(0.12)))
+                                        .overlay(Capsule().strokeBorder(Cosmos.leaf.opacity(0.30), lineWidth: 1))
                                 }
                                 if !synonyms.isEmpty {
                                     Text("近义 " + synonyms.joined(separator: " · "))
@@ -355,7 +357,7 @@ struct TypingCardView: View {
             HStack(spacing: 6) {
                 Text("词速")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Duo.dim.opacity(0.7))
+                    .foregroundStyle(Duo.dim)
                 ForEach(Array(timings.suffix(14).enumerated()), id: \.offset) { _, t in
                     Circle()
                         .fill(wordDotColor(t))

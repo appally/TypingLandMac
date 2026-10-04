@@ -124,11 +124,13 @@ struct BookPaywallSheet: View {
                 HStack(spacing: 6) {
                     if prominent {
                         Text("最划算")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
+                            // 促销章不走 gold（奖励专属语义）：warning 暖琥珀压 onFill，
+                            // 纸面白字 5.3:1 / 星空墨字 7.6:1 双档达标
                             .foregroundStyle(DS.onFill)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Capsule().fill(DS.gold))
+                            .background(Capsule().fill(DS.warning))
                     }
                     Text(title)
                         .font(.system(size: 15, weight: .semibold))

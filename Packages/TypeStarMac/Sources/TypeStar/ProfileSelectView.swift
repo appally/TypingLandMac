@@ -143,16 +143,19 @@ struct ProfileSelectView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { performAdd() }
             }
         }
-        .confirmationDialog("删除玩家档案",
-                            isPresented: Binding(get: { pendingDelete != nil },
-                                                 set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible) {
-            Button("删除「\(pendingDelete?.name ?? "")」的全部进度", role: .destructive) {
-                if let profile = pendingDelete { appModel.delete(profile.id) }
-                pendingDelete = nil
-            }
-        } message: {
-            Text("将永久删除 \(pendingDelete?.name ?? "") 的等级、星级、徽章和练习历史，无法恢复。")
+        .overlay {
+            // 破坏性确认统一走 Zen 纸墨弹窗（此前系统 confirmationDialog 银灰样式脱节）
+            ZenConfirmDialog(
+                copy: {
+                    ZenConfirmDialog.Copy(
+                        title: "删除玩家档案",
+                        message: "将永久删除 \(pendingDelete?.name ?? "") 的等级、星级、徽章和练习历史，无法恢复。",
+                        confirmTitle: "删除「\(pendingDelete?.name ?? "")」的全部进度")
+                },
+                onConfirm: { if let profile = pendingDelete { appModel.delete(profile.id) } },
+                onCancel: {},
+                isPresented: Binding(get: { pendingDelete != nil },
+                                     set: { if !$0 { pendingDelete = nil } }))
         }
         .onAppear {
             newName = ""
@@ -301,7 +304,7 @@ struct ProfileSelectView: View {
                 RoundedRectangle(cornerRadius: 16)
                     .strokeBorder(hovered ? DS.muted.opacity(0.45) : DS.line, lineWidth: 1)
             )
-            .animation(.easeOut(duration: 0.12), value: hovered)
+            .animation(Motion.hover, value: hovered)
             .onHover { hovered = $0 }
             .cursor(.pointingHand)
         }
@@ -391,7 +394,7 @@ struct ProfileSelectView: View {
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Duo.text)
                     Text(spec.subtitle)
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundStyle(Duo.dim)
                 }
                 Spacer()
@@ -442,7 +445,7 @@ struct ProfileSelectView: View {
                 .frame(maxWidth: .infinity)
                 .background(
                     RoundedRectangle(cornerRadius: 7)
-                        .fill(selected ? Duo.green.opacity(0.12) : Duo.snow)
+                        .fill(selected ? DS.accentSoft : Duo.snow)
                 )
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(
                     selected ? Duo.green.opacity(0.4) : CourseStyle.hairline,
@@ -510,7 +513,7 @@ struct ProfileSelectView: View {
                            @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
         let nameFilled = !text.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty
         return VStack(spacing: 18) {
-            Text(title).font(.system(size: 19, weight: .semibold))
+            Text(title).font(.system(size: DS.FontSize.headline, weight: .semibold))
                 .foregroundStyle(Duo.text)
             TextField(placeholder, text: text)
                 .textFieldStyle(.roundedBorder)

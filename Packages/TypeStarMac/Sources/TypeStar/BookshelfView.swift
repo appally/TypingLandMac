@@ -505,13 +505,13 @@ struct BookshelfView: View {
     private var emptyState: some View {
         VStack(spacing: 14) {
             Image(systemName: "books.vertical")
-                .font(.system(size: 52, weight: .bold))
+                .font(.system(size: 44, weight: .bold))
                 .foregroundStyle(Duo.lockedIcon)
             Text("书房还没有书")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: DS.FontSize.headline, weight: .semibold))
                 .foregroundStyle(Duo.text)
             Text("在「设置 → 词库」导入词包 .json 文件，新词书立即出现在书架。\n词包可通过官网提供的配套工具生成（四级 / 考研 / 雅思等 50+ 本）。")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: DS.FontSize.body, weight: .medium))
                 .foregroundStyle(Duo.dim)
                 .multilineTextAlignment(.center)
         }
@@ -584,7 +584,7 @@ struct BookCardCaption: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("\(wordCount) \(kind.unitNoun) · \(total) \(kind.stageNoun)")
-                .font(.system(size: 11.5))
+                .font(.system(size: DS.FontSize.caption))
                 .monospacedDigit()
                 .foregroundStyle(DS.muted)
             Capsule()
@@ -1224,10 +1224,10 @@ struct BookCoverArt: View {
                     .lineLimit(9)
                     .minimumScaleFactor(0.6)
                 Text("诗")
-                    .font(.system(size: 9.5, weight: .semibold, design: .serif))
+                    .font(.system(size: 11, weight: .semibold, design: .serif))
                     .foregroundStyle(.white)
-                    .frame(width: 15, height: 15)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(PoemInk.sealRed))
+                    .frame(width: 17, height: 17)
+                    .background(RoundedRectangle(cornerRadius: 3.5).fill(PoemInk.sealRed))
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 5)
@@ -1386,8 +1386,12 @@ struct BookDetailView: View {
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .foregroundStyle(Duo.dim)
+                                    .frame(width: 18, height: 18)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("清空搜索")
+                            .help("清空搜索")
                         }
                     }
                     .padding(.horizontal, 12)

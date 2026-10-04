@@ -27,7 +27,7 @@ shoot() { # shoot <名字> <env...>
     "$APP_COPY" >/tmp/typestar-diag.log 2>&1 &
   APP_PID=$!
   # 等自截出现（最多 12 秒）
-  for i in $(seq 1 60); do
+  for i in $(seq 1 100); do
     [ -f /tmp/typestar_self.png ] && break
     sleep 0.2
   done
@@ -73,7 +73,7 @@ snapmode() { # snapmode <名字> <ENVVAR> <期望文件>
   rm -f "$want"
   env "$envvar=1" "$APP_COPY" >/tmp/typestar-diag.log 2>&1 &
   APP_PID=$!
-  for i in $(seq 1 60); do
+  for i in $(seq 1 100); do
     [ -f "$want" ] && break
     sleep 0.2
   done

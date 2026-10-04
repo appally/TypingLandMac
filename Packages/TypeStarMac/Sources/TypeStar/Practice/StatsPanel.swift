@@ -43,8 +43,9 @@ struct StatsPanel: View {
                         .frame(height: 4)
                         .animation(Motion.smooth, value: s.overallCPM)
                         Text("目标 \(goals.cpmMax) 字/分")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(DS.faint)
+                            .font(.system(size: 11, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(DS.muted)
                     }
                     Rectangle().fill(CourseStyle.divider).frame(height: 1)
                     statRow("准确率", started ? accuracyText(s.accuracy) : "—")

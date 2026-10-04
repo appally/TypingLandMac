@@ -127,10 +127,7 @@ struct ExitConfirmDialog: View {
     private var progressBlock: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text("本局进度")
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(0.5)
-                    .foregroundStyle(DS.muted)
+                ZenSectionLabel(text: "本局进度")
                 Spacer()
                 Text("\(Int((progress * 100).rounded()))%")
                     .font(.system(size: 12, weight: .semibold))
@@ -173,22 +170,5 @@ private struct KeyCap: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 4).fill(DS.onFill.opacity(0.16)))
-    }
-}
-
-/// 陶土软底按钮（破坏性次动作）：dangerSoft 面 + danger 字，按沉同 Duo 语言
-private struct SoftDangerButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(DS.danger)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(configuration.isPressed ? DS.dangerSoft.darkened(0.06) : DS.dangerSoft)
-            )
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.spring(response: 0.18, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }

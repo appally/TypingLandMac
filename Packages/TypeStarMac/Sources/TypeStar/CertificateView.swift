@@ -60,6 +60,7 @@ struct CertificateView: View {
                     .foregroundStyle(Cosmos.gold)
                 Text("独立完成全部 \(worldCount) 个世界 · \(stageCount) 关的打字课程，")
                     .font(.system(size: 13))
+                    .monospacedDigit()
                     .foregroundStyle(Cosmos.moonlight)
                 Text("从主键行到标点与拼音，学会了十指盲打。")
                     .font(.system(size: 13))

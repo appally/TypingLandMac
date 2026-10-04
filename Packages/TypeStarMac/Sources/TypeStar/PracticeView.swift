@@ -560,8 +560,12 @@ struct PracticeView: View {
                             Image(systemName: "xmark")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Duo.dim)
+                                .frame(width: 20, height: 20)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("关闭休息提醒")
+                        .help("关闭休息提醒")
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
@@ -666,7 +670,7 @@ struct PracticeView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(DS.ink)
                 Text("中文输入法会拦截按键，导致打了没反应；切回英文后这条提示会自动消失")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: DS.FontSize.footnote))
                     .foregroundStyle(DS.muted)
             }
             Spacer(minLength: 12)

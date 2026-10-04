@@ -71,7 +71,7 @@ struct ChromeBackButton: View {
         .buttonStyle(.plain)
         .cursor(.pointingHand)
         .onHover { hovered = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovered)
+        .animation(Motion.hover, value: hovered)
         .help(helpText ?? "返回\(label)\(escHint ? " (Esc)" : "")")
         .modifier(BackEscapeShortcut(active: escHint, action: action))
     }
@@ -150,6 +150,7 @@ struct PageHeader<Trailing: View>: View {
                     .foregroundStyle(DS.faint)
                 Text(subtitle)
                     .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
                     .foregroundStyle(DS.muted)
             }
             .lineLimit(1)

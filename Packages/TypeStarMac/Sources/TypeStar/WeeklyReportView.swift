@@ -186,6 +186,7 @@ struct WeeklyReportView: View {
                                  ? "已达到 \(grade) 年级线（\(assess.target) WPM）✓"
                                  : "距 \(grade) 年级线（\(assess.target) WPM）还差 \(String(format: "%.1f", Double(assess.target) - weeks.thisWeek.avgCPM / 5)) WPM")
                                 .font(.system(size: 12, weight: .semibold))
+                                .monospacedDigit()
                                 .foregroundStyle(assess.met ? Duo.green : DS.ink)
                             Spacer()
                             Text("本周平均 \(String(format: "%.1f", weeks.thisWeek.avgCPM / 5)) WPM")
@@ -236,7 +237,7 @@ struct WeeklyReportView: View {
     private var privacyNote: some View {
         Text("周报由本机练习记录生成，不出设备、不上传。")
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(DS.faint)
+            .foregroundStyle(DS.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -72,6 +72,7 @@ struct MainView: View {
     @State private var tab: Tab = Tab.migrated(rawValue: AppPreferences.string(forKey: AppPreferences.lastTab)) ?? .map
     @State private var soundOn = SoundEngine.shared.isEnabled
     @State private var showSettings = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 家长专区（聚合周报/设置/购买/数据的家长入口）及其设置的落点分组
     @State private var showParentZone = false
     @State private var parentZoneSettingsTab: SettingsTab = .general
@@ -93,6 +94,10 @@ struct MainView: View {
                     case .stats: StatsView(onPush: push)
                     }
                 }
+                // 模块切换淡入淡出（此前是整页瞬切，全 App 面积最大的一次硬切）；
+                // 减弱动效时直接落定
+                .transition(.opacity)
+                .animation(reduceMotion ? nil : Motion.smooth, value: tab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // 页头全部自绘（Chrome 体系）：压掉 NavigationStack 在 macOS 上
                 // 给推入页挂到窗口工具栏的系统圆形返回按钮——否则练习局顶上会
@@ -272,7 +277,7 @@ struct MainView: View {
                 // 词包在浏览中被移除等极端情况：可读的空态兜底，不崩、不留黑屏
                 VStack(spacing: 12) {
                     Image(systemName: "book.closed")
-                        .font(.system(size: 40, weight: .semibold))
+                        .font(.system(size: 44, weight: .semibold))
                         .foregroundStyle(Duo.lockedIcon)
                     Text("这本书暂时打不开")
                         .font(.system(size: 16, weight: .semibold))
@@ -398,7 +403,7 @@ struct MainView: View {
                 }
                 .buttonStyle(.plain)
                 .cursor(.pointingHand)
-                .background(Capsule().fill(p.id == profile.id ? Duo.green.opacity(0.12) : .clear))
+                .background(Capsule().fill(p.id == profile.id ? DS.accentSoft : .clear))
             }
             Divider().padding(.vertical, 4)
             Button {
@@ -542,7 +547,7 @@ struct MainView: View {
             .buttonStyle(.plain)
             .cursor(.pointingHand)
             .onHover { hovered = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovered)
+            .animation(Motion.hover, value: hovered)
             .help(isOn ? "关闭音效" : "开启音效")
         }
     }
@@ -608,13 +613,13 @@ private struct TabPill: View {
             .background(
                 Capsule().fill(selected ? DS.ink : (hovered ? DS.hover : .clear))
             )
-            .animation(.spring(response: 0.16, dampingFraction: 0.75), value: tab)
+            .animation(Motion.press, value: tab)
         }
         .buttonStyle(.plain)
         .keyboardShortcut(shortcut.key, modifiers: .command)
         .cursor(.pointingHand)
         .onHover { hovered = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovered)
+        .animation(Motion.hover, value: hovered)
         .help("\(target.label) (⌘\(shortcut.num))")
     }
 }

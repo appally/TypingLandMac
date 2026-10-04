@@ -208,7 +208,7 @@ struct FreePracticeSection: View {
             if !keyPoolNonEmpty {
                 Text("词库暂不可用")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(DS.faint)
+                    .foregroundStyle(DS.muted)
             }
         case .weak:
             if let plan = weakPlan {
@@ -218,7 +218,7 @@ struct FreePracticeSection: View {
             } else {
                 Text("先完成几次练习解锁")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(DS.faint)
+                    .foregroundStyle(DS.muted)
             }
         case .benchmark:
             EmptyView()
