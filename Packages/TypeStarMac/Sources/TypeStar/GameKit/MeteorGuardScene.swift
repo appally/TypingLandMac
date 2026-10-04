@@ -1072,7 +1072,7 @@ final class MeteorGuardScene: TypingGameScene {
     private func showHint() {
         childNode(withName: "howHint")?.removeFromParent()
         let hint = SKLabelNode(text: "打对的键会把陨石轰退；打错它会猛冲过来！")
-        hint.fontName = "HiraginoSans-W6"
+        hint.fontName = GameArt.cjkRoundedFontName
         hint.fontSize = 14
         hint.fontColor = SKColor(white: 1, alpha: 0.62)
         hint.position = CGPoint(x: size.width / 2, y: 16)

@@ -51,6 +51,9 @@ final class WhackMolesScene: TypingGameScene {
     private var backdrop: SKSpriteNode?
 
     override func didChangeSize(_ oldSize: CGSize) {
+        // 渐变天空在 init 里按 780×360 设计稿铺死：视口更宽时右侧露出
+        // 一条底色竖带（离屏快照实测接缝正好落在 x=780），resize 必须重铺
+        GameArt.relayoutSky(in: self)
         if let backdrop { GameBackdrop.layoutCover(backdrop, in: size) }
         layoutScenery()
         moleNode.position = holePoints[currentHoleIndex]

@@ -46,6 +46,14 @@ final class StarFlapScene: TypingGameScene {
     private var gates: [(node: SKNode, gapY: CGFloat, counted: Bool)] = []
     /// 视差云（speed = 相对风门滚动的比例）。两门之间世界不再静止
     private var clouds: [(node: SKNode, speed: CGFloat)] = []
+    /// 云地板/顶棚的装饰云（替身）：随世界滚动 + 出左缘从右缘回场。
+    /// 云条本身均匀无特征，近景的滚动错觉全靠这几朵云——此前星门在滚、
+    /// 脚下云纹丝不动，「飞行」在最近的表面层断档
+    private var floorPuffs: [SKNode] = []
+    private var ceilingPuffs: [SKNode] = []
+    /// 装饰云滚动速度（占风门滚动比例）：地板是最近的表面，滚得最快
+    private let floorPuffSpeed: CGFloat = 0.85
+    private let ceilingPuffSpeed: CGFloat = 0.45
     /// 本局是否已弹过首门教学提示（每局一次，重启重弹）
     private var gateHintShown = false
     /// 下一道风门出现倒计时（秒）
@@ -131,6 +139,19 @@ final class StarFlapScene: TypingGameScene {
         tail.strokeColor = .clear
         tail.position = CGPoint(x: -17, y: 0)
         birdNode.addChild(tail)
+        // 表情层：腮红 + 额头高光。纯金黄身体飞过白云时糊成一团暖色，
+        // 一粒白高光找回体积感，腮红给孩子「活的」亲切感（云朵同款 glint 工艺）
+        let blush = SKShapeNode(circleOfRadius: 2.2)
+        blush.fillColor = SKColor(red: 0.99, green: 0.55, blue: 0.42, alpha: 0.65)
+        blush.strokeColor = .clear
+        blush.position = CGPoint(x: 6, y: -0.5)
+        birdNode.addChild(blush)
+        let glint = SKShapeNode(ellipseOf: CGSize(width: 7, height: 3.5))
+        glint.fillColor = SKColor(white: 1, alpha: 0.85)
+        glint.strokeColor = .clear
+        glint.position = CGPoint(x: -3, y: 10)
+        glint.zRotation = -0.5
+        birdNode.addChild(glint)
 
         birdNode.position = CGPoint(x: birdX, y: size.height * 0.5)
         birdNode.zPosition = 5
@@ -183,13 +204,17 @@ final class StarFlapScene: TypingGameScene {
     private func buildCloudFloor() {
         childNode(withName: "cloudFloor")?.removeFromParent()
         childNode(withName: "cloudCeiling")?.removeFromParent()
+        floorPuffs.removeAll()
+        ceilingPuffs.removeAll()
         guard size.width > 1 else { return }
 
         let floorClouds = SKNode()
         floorClouds.name = "cloudFloor"
         floorClouds.zPosition = 4
         let band = SKShapeNode(rectOf: CGSize(width: size.width + 120, height: 66), cornerRadius: 33)
-        band.fillColor = SKColor(white: 1, alpha: 0.95)
+        // 暖白云条：纯白 0.95 在水彩天空下读作「一条硬白杠」，收进词卡的
+        // 奶油色系（同 cardFill 色相）让整屏暖色词汇统一
+        band.fillColor = SKColor(red: 1.0, green: 0.985, blue: 0.95, alpha: 0.96)
         band.strokeColor = SKColor(red: 0.72, green: 0.80, blue: 0.88, alpha: 1)
         band.lineWidth = 2.5
         band.position = CGPoint(x: size.width / 2, y: 6)
@@ -198,6 +223,7 @@ final class StarFlapScene: TypingGameScene {
             let puff = GameArt.cloudNode(scale: 0.8)
             puff.position = CGPoint(x: size.width * (0.14 + 0.24 * CGFloat(i)), y: 36)
             floorClouds.addChild(puff)
+            floorPuffs.append(puff)
         }
         addChild(floorClouds)
 
@@ -210,6 +236,7 @@ final class StarFlapScene: TypingGameScene {
             puff.position = CGPoint(x: size.width * fraction + CGFloat.random(in: -20...20),
                                     y: size.height - 16)
             ceilingClouds.addChild(puff)
+            ceilingPuffs.append(puff)
         }
         addChild(ceilingClouds)
     }
@@ -235,12 +262,43 @@ final class StarFlapScene: TypingGameScene {
         }
         let node = SKNode()
         node.name = "gate"
-        // 环心带：半透明胶囊 + 呼吸脉动，孩子在里面飞过就「穿门」。
-        // 静止的空白胶囊读作占位框，呼吸感让它像一道「活」的门
+        // 环心带：一道发光的「星门」——底层径向光晕、暖色胶囊、内核再亮一档
+        // （叠出门洞的纵深）、双层描边（细实线定形 + 宽淡线发光），呼吸脉动照旧。
+        // 旧版只是一张 0.28 透明度的胶囊，压在深色岩壁上成了灰蓝的「空占位框」，
+        // 门户感全靠想象；发光体的空气感必须靠衰减光晕，纯色圆做不到
+        let glow = GameArt.glowSprite(diameter: 150,
+                                      color: SKColor(red: 1.0, green: 0.87, blue: 0.48, alpha: 0.5))
+        glow.size = CGSize(width: 150, height: 190)  // 拉成椭圆包住门洞
+        glow.alpha = 0.8
+        node.addChild(glow)
         let band = SKShapeNode(rectOf: CGSize(width: 64, height: 110), cornerRadius: 32)
-        band.fillColor = SKColor(red: 1.0, green: 0.95, blue: 0.75, alpha: 0.28)
-        band.strokeColor = SKColor(red: 1.0, green: 0.78, blue: 0.30, alpha: 0.9)
+        band.fillColor = SKColor(red: 1.0, green: 0.96, blue: 0.80, alpha: 0.30)
+        band.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.34, alpha: 0.95)
         band.lineWidth = 3
+        // 内核：小一号胶囊叠出「中心更亮」，门洞不再是一张平纸
+        let core = SKShapeNode(rectOf: CGSize(width: 44, height: 88), cornerRadius: 22)
+        core.fillColor = SKColor(red: 1.0, green: 0.97, blue: 0.86, alpha: 0.34)
+        core.strokeColor = .clear
+        band.addChild(core)
+        // 外圈光边：宽而淡的同色描边包住细实线，边缘也在「发光」
+        let halo = SKShapeNode(rectOf: CGSize(width: 64, height: 110), cornerRadius: 32)
+        halo.fillColor = .clear
+        halo.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.38, alpha: 0.28)
+        halo.lineWidth = 8
+        band.addChild(halo)
+        // 门心三粒错峰闪烁的小星：门是「活」的，不是画上去的框
+        for (dx, dy, delay) in [(-10.0, 20.0, 0.0), (9.0, -4.0, 0.5), (-5.0, -26.0, 1.0)] {
+            let spark = SKShapeNode(path: TypingGameScene.starPath(radius: 4.5))
+            spark.fillColor = SKColor(white: 1, alpha: 0.95)
+            spark.strokeColor = .clear
+            spark.position = CGPoint(x: dx, y: dy)
+            spark.run(.repeatForever(.sequence([
+                .wait(forDuration: delay),
+                .fadeAlpha(to: 0.15, duration: 0.7),
+                .fadeAlpha(to: 0.95, duration: 0.7),
+            ])))
+            band.addChild(spark)
+        }
         band.alpha = 0.75
         band.run(.repeatForever(.sequence([
             .fadeAlpha(to: 1, duration: 0.85),
@@ -264,11 +322,9 @@ final class StarFlapScene: TypingGameScene {
         // 挂在门的背屏侧：低半屏的门提示在上，高半屏的在下，都不出屏
         if !gateHintShown {
             gateHintShown = true
-            let hint = SKLabelNode(text: "穿过星门 +20")
-            hint.fontName = GameArt.roundedFontName
-            hint.fontSize = 14
-            hint.fontColor = SKColor(red: 0.95, green: 0.62, blue: 0.25, alpha: 1)
-            hint.verticalAlignmentMode = .center
+            let hint = TypingGameScene.floatingLabel("穿过星门 +20", fontSize: 14,
+                                                     color: SKColor(red: 0.88, green: 0.52, blue: 0.12, alpha: 1),
+                                                     strokeWidth: -2.5)
             hint.position = CGPoint(x: 0, y: gapY < size.height * 0.5 ? 100 : -100)
             node.addChild(hint)
             hint.run(.sequence([.wait(forDuration: 2.4),
@@ -347,6 +403,7 @@ final class StarFlapScene: TypingGameScene {
                     rewardText("+20", at: CGPoint(x: gates[i].node.position.x + 48,
                                                   y: gates[i].node.position.y), fontSize: 18)
                     burstStars(at: gates[i].node.position, count: 8, spread: 34)
+                    portalRipple(at: gates[i].node.position)
                     gates[i].node.run(.sequence([
                         .group([.scale(to: 1.25, duration: 0.12), .fadeAlpha(to: 0.35, duration: 0.2)]),
                         .removeFromParent(),
@@ -360,6 +417,19 @@ final class StarFlapScene: TypingGameScene {
         for cloud in clouds {
             cloud.node.position.x -= scroll * cloud.speed
             if cloud.node.position.x < -90 { cloud.node.position.x = size.width + 90 }
+        }
+
+        // 云地板/顶棚装饰云跟进：同速平移车距不变，wrap 只是位置回绕。
+        // 地板最近滚得最快，顶棚远一档——三层视差(门1.0/云0.3-0.55/地板0.85)
+        let floorPeriod = size.width + 120
+        for puff in floorPuffs {
+            puff.position.x -= scroll * floorPuffSpeed
+            if puff.position.x < -110 { puff.position.x += floorPeriod }
+        }
+        let ceilingPeriod = size.width + 180
+        for puff in ceilingPuffs {
+            puff.position.x -= scroll * ceilingPuffSpeed
+            if puff.position.x < -90 { puff.position.x += ceilingPeriod }
         }
 
         nextGateIn -= dt
@@ -385,6 +455,24 @@ final class StarFlapScene: TypingGameScene {
                 .removeFromParent(),
             ]))
         }
+    }
+
+    /// 穿门余韵：一道金环从门心荡开。门本体 scale+fade 退场太快，「通过」的
+    /// 空间感还没成形就没了——金环接棒把门洞放大消散，穿过的一下更「空灵」
+    private func portalRipple(at point: CGPoint) {
+        let ring = SKShapeNode(circleOfRadius: 26)
+        ring.fillColor = .clear
+        ring.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.40, alpha: 0.9)
+        ring.lineWidth = 3.5
+        ring.position = point
+        ring.zPosition = 3
+        addChild(ring)
+        let expand = SKAction.scale(to: 2.3, duration: 0.38)
+        expand.timingMode = .easeOut
+        ring.run(.sequence([
+            .group([expand, .fadeAlpha(to: 0, duration: 0.38)]),
+            .removeFromParent(),
+        ]))
     }
 
     // MARK: 表现钩子
@@ -432,14 +520,28 @@ final class StarFlapScene: TypingGameScene {
     }
 
     /// 封面专用静态星门（spawnGate 的确定性版）：固定高度、无教学提示、
-    /// 不进 gates 队列——封面没有游戏循环，只取门的形
+    /// 不进 gates 队列——封面没有游戏循环，只取门的形。造型与 spawnGate
+    /// 同构（光晕 + 内核 + 光边），封面和实战看到的是同一道门
     private func makeCoverGate(gapY: CGFloat, x: CGFloat) -> SKNode {
         let node = SKNode()
         node.name = "gate"
+        let glow = GameArt.glowSprite(diameter: 150,
+                                      color: SKColor(red: 1.0, green: 0.87, blue: 0.48, alpha: 0.5))
+        glow.size = CGSize(width: 150, height: 190)  // 拉成椭圆包住门洞
+        node.addChild(glow)
         let band = SKShapeNode(rectOf: CGSize(width: 64, height: 110), cornerRadius: 32)
-        band.fillColor = SKColor(red: 1.0, green: 0.95, blue: 0.75, alpha: 0.28)
-        band.strokeColor = SKColor(red: 1.0, green: 0.78, blue: 0.30, alpha: 0.9)
+        band.fillColor = SKColor(red: 1.0, green: 0.96, blue: 0.80, alpha: 0.30)
+        band.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.34, alpha: 0.95)
         band.lineWidth = 3
+        let core = SKShapeNode(rectOf: CGSize(width: 44, height: 88), cornerRadius: 22)
+        core.fillColor = SKColor(red: 1.0, green: 0.97, blue: 0.86, alpha: 0.34)
+        core.strokeColor = .clear
+        band.addChild(core)
+        let halo = SKShapeNode(rectOf: CGSize(width: 64, height: 110), cornerRadius: 32)
+        halo.fillColor = .clear
+        halo.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.38, alpha: 0.28)
+        halo.lineWidth = 8
+        band.addChild(halo)
         band.alpha = 0.9
         node.addChild(band)
         for dy: CGFloat in [-77.0, 77.0] {

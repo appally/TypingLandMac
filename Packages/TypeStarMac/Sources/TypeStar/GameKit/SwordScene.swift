@@ -241,7 +241,7 @@ final class SwordScene: TypingGameScene {
         tasselScroll.position = CGPoint(x: 0, y: -68)
         scrollGroup.addChild(tasselScroll)
         let kanji = SKLabelNode(text: "刀")
-        kanji.fontName = "HiraginoSans-W6"
+        kanji.fontName = GameArt.cjkFont(40).fontName
         kanji.fontSize = 40
         kanji.fontColor = SKColor(red: 0.25, green: 0.20, blue: 0.12, alpha: 1)
         kanji.verticalAlignmentMode = .center

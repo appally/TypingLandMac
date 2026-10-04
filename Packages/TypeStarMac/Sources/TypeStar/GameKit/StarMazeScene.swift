@@ -64,6 +64,10 @@ final class StarMazeScene: TypingGameScene {
     private var cellSpacing: CGFloat = 0
     /// 威胁弧段：怪→仓鼠之间的轨道段预警染色（危险的范围与方向画在跑道上）
     private var alertArc = SKShapeNode()
+    /// 跑道三层：轨基（下移深色，出厚度）/ 主轨 / 顶缘亮线（光从上来的高光）。
+    /// 单根等宽描边是「示意图」，三层才读得出「一条可以跑的道」
+    private var trackBase = SKShapeNode()
+    private var trackShine = SKShapeNode()
     /// 星豆计数胶囊（左上角资源位，makeScorePill 仅存用途之一）
     private var pelletChip: (pill: SKShapeNode, text: SKLabelNode)?
     /// 怪瞳孔（看向仓鼠）与其静息位：威胁方向读得出来
@@ -83,6 +87,7 @@ final class StarMazeScene: TypingGameScene {
         backgroundColor = SKColor(red: 0.14, green: 0.12, blue: 0.24, alpha: 1)
         backdrop = GameBackdrop.sprite(named: "nightSky", opacity: 0.45)
         if let backdrop { addChild(backdrop) }
+        buildAtmosphere()
         buildScenery()
         buildActors()
         rebuildCells()
@@ -92,11 +97,89 @@ final class StarMazeScene: TypingGameScene {
 
     override func didChangeSize(_ oldSize: CGSize) {
         if let backdrop { GameBackdrop.layoutCover(backdrop, in: size) }
+        rebuildStarfield()
+        layoutAtmosphere()
         rebuildCells()
         layoutScenery()
         placeAll(animated: false)
         refreshPellets()
         refreshGhostThreat()
+    }
+
+    // MARK: 氛围层
+
+    /// 夜空的「活着」三件套：星云光斑给颜色深浅、程序化星空给闪烁、
+    /// 低频流星给偶发的惊喜。nightSky 水彩只提供纹理，压到 0.45 后
+    /// 画面发闷——三层氛围叠上去夜空才有纵深（全部垫在内容之下、纯装饰）
+    private func buildAtmosphere() {
+        let nebulaA = GameArt.glowSprite(diameter: 430,
+                                         color: SKColor(red: 0.36, green: 0.44, blue: 0.98, alpha: 1))
+        nebulaA.name = "nebulaA"
+        nebulaA.alpha = 0.10
+        nebulaA.zPosition = -18
+        addChild(nebulaA)
+        let nebulaB = GameArt.glowSprite(diameter: 520,
+                                         color: SKColor(red: 0.56, green: 0.36, blue: 0.94, alpha: 1))
+        nebulaB.name = "nebulaB"
+        nebulaB.alpha = 0.09
+        nebulaB.zPosition = -18
+        addChild(nebulaB)
+        rebuildStarfield()
+        buildMeteor()
+        layoutAtmosphere()
+    }
+
+    /// 程序化星空：种子固定，同尺寸下布局稳定（resize 重建，边缘不缺星）
+    private func rebuildStarfield() {
+        childNode(withName: "starfield")?.removeFromParent()
+        GameArt.starField(in: size, count: 48, parent: self, seed: 11, sparkles: 7)
+        childNode(withName: "starfield")?.zPosition = -17
+    }
+
+    /// 流星：亮头 + 拖尾光痕，从右上向左下划过（repeatForever 挂装饰层，
+    /// 与状态机无关；resize 后按新视口重算轨迹）
+    private func buildMeteor() {
+        let meteor = SKNode()
+        meteor.name = "meteor"
+        let trail = SKShapeNode(rectOf: CGSize(width: 30, height: 2.2), cornerRadius: 1.1)
+        trail.fillColor = SKColor(red: 0.85, green: 0.92, blue: 1.0, alpha: 0.7)
+        trail.strokeColor = .clear
+        trail.position = CGPoint(x: -17, y: 0)   // 亮头在原点，拖尾向运动反方向延伸
+        meteor.addChild(trail)
+        let head = SKShapeNode(circleOfRadius: 1.6)
+        head.fillColor = SKColor(white: 1, alpha: 0.95)
+        head.strokeColor = .clear
+        meteor.addChild(head)
+        meteor.zPosition = -16
+        addChild(meteor)
+        runMeteorLoop()
+    }
+
+    private func runMeteorLoop() {
+        guard let meteor = childNode(withName: "meteor") else { return }
+        meteor.removeAction(forKey: "meteorLoop")
+        let dx = -size.width * 0.42
+        let dy = -size.height * 0.5
+        meteor.zRotation = atan2(dy, dx)
+        let start = CGPoint(x: size.width * 0.88, y: size.height * 0.98)
+        meteor.position = start
+        // 头尾两段淡入淡出夹住匀速段：凭空出现/消失的流星会穿帮
+        let cycle = SKAction.sequence([
+            .run { [weak meteor] in meteor?.alpha = 0 },
+            .group([
+                .move(by: CGVector(dx: dx, dy: dy), duration: 1.5),
+                .sequence([.fadeAlpha(to: 0.85, duration: 0.25),
+                           .wait(forDuration: 0.7),
+                           .fadeAlpha(to: 0, duration: 0.55)]),
+            ]),
+        ])
+        meteor.run(.repeatForever(.sequence([.wait(forDuration: 5.5), cycle])), withKey: "meteorLoop")
+    }
+
+    private func layoutAtmosphere() {
+        childNode(withName: "nebulaA")?.position = CGPoint(x: size.width * 0.22, y: size.height * 0.10)
+        childNode(withName: "nebulaB")?.position = CGPoint(x: size.width * 0.82, y: size.height * 0.88)
+        runMeteorLoop()
     }
 
     // MARK: 场景
@@ -109,6 +192,8 @@ final class StarMazeScene: TypingGameScene {
         let corner: CGFloat = min(w, h) / 2
         let track = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
         mazeNode.path = track
+        trackBase.path = track
+        trackShine.path = track
         trackRect = rect
         trackCorner = corner
 
@@ -120,22 +205,34 @@ final class StarMazeScene: TypingGameScene {
         }
 
         // 星豆撒在格点上：亮豆 + 底下常驻的暗色凹槽——吃掉后凹槽留痕，
-        // 「这一圈还剩多少」一眼可读，不必数屏上的星豆
+        // 「这一圈还剩多少」一眼可读，不必数屏上的星豆。大星豆带金色光晕
+        // 与慢速自转，「发光的大 = 更值钱」的孩子语法要一眼成立
         for node in pelletNodes { node.removeFromParent() }
         pelletNodes.removeAll()
         for (i, cell) in cells.enumerated() {
             let pellet = SKNode()
-            let socket = SKShapeNode(circleOfRadius: 2.6)
-            socket.fillColor = SKColor(red: 0.30, green: 0.28, blue: 0.48, alpha: 0.55)
+            let socket = SKShapeNode(circleOfRadius: 3)
+            // 凹槽是吃掉后的痕迹：比轨道深两档的「空穴」，亮轨上才读得出
+            socket.fillColor = SKColor(red: 0.20, green: 0.18, blue: 0.40, alpha: 0.85)
             socket.strokeColor = .clear
             pellet.addChild(socket)
             let big = i % 9 == 0
-            let dot = SKShapeNode(path: Self.starPath(radius: big ? 10 : 5.5))
+            if big {
+                let halo = GameArt.glowSprite(diameter: 40,
+                                              color: SKColor(red: 1, green: 0.82, blue: 0.30, alpha: 1))
+                halo.name = "pelletHalo"
+                halo.alpha = 0.42
+                pellet.addChild(halo)
+            }
+            let dot = SKShapeNode(path: Self.starPath(radius: big ? 11 : 6))
             dot.fillColor = big ? SKColor(red: 1, green: 0.82, blue: 0.3, alpha: 1)
                                 : SKColor(red: 1, green: 0.93, blue: 0.6, alpha: 0.9)
             dot.strokeColor = .clear
             dot.name = "pelletDot"
             pellet.addChild(dot)
+            if big {
+                dot.run(.repeatForever(.rotate(byAngle: .pi * 2, duration: 7)), withKey: "spin")
+            }
             pellet.position = cell
             pellet.zPosition = 0.5
             addChild(pellet)
@@ -192,13 +289,37 @@ final class StarMazeScene: TypingGameScene {
     }
 
     private func buildScenery() {
+        // 轨基：比主轨宽、整体下沉——跑道「骑」在一道深色路基上的厚度感
+        trackBase = SKShapeNode(path: CGPath(rect: .zero, transform: nil))
+        trackBase.fillColor = .clear
+        trackBase.strokeColor = SKColor(red: 0.29, green: 0.31, blue: 0.60, alpha: 1)
+        trackBase.lineWidth = 14
+        trackBase.lineCap = .round
+        trackBase.zPosition = -0.02
+        trackBase.position = CGPoint(x: 0, y: -3)
+        trackBase.name = "trackBase"
+        addChild(trackBase)
+
         mazeNode = SKShapeNode(path: CGPath(rect: .zero, transform: nil))
         mazeNode.fillColor = .clear
         mazeNode.strokeColor = SKColor(red: 0.45, green: 0.48, blue: 0.85, alpha: 0.9)
         mazeNode.lineWidth = 10
         mazeNode.lineCap = .round
+        mazeNode.glowWidth = 1.2
         mazeNode.name = "mazeTrack"
         addChild(mazeNode)
+
+        // 顶缘亮线：贴着主轨上缘的一丝高光——「光从上方来」是整幅画面
+        // 统一的光照假设，轨道有了受光面才从线条变成体
+        trackShine = SKShapeNode(path: CGPath(rect: .zero, transform: nil))
+        trackShine.fillColor = .clear
+        trackShine.strokeColor = SKColor(red: 0.67, green: 0.70, blue: 0.98, alpha: 0.55)
+        trackShine.lineWidth = 2.6
+        trackShine.lineCap = .round
+        trackShine.zPosition = 0.02
+        trackShine.position = CGPoint(x: 0, y: 2.6)
+        trackShine.name = "trackShine"
+        addChild(trackShine)
 
         // 威胁弧段：预警时把怪→仓鼠的轨道段染热色（路径在 refreshGhostThreat 重建）
         alertArc = SKShapeNode(path: CGMutablePath())
@@ -212,30 +333,50 @@ final class StarMazeScene: TypingGameScene {
         alertArc.name = "alertArc"
         addChild(alertArc)
 
-        // 星豆计数进局内 HUD：招牌收集物不再只在结算层出现（左上角资源位）
-        pelletChip = makeScorePill(label: "⭐", fill: GameArt.cardFill,
+        // 星豆计数进局内 HUD：招牌收集物不再只在结算层出现（左上角资源位）。
+        // 图标用自绘矢量星（与场上豆子同形），emoji 星的彩色质感与全场景
+        // 的贴纸矢量风不同族
+        pelletChip = makeScorePill(label: "", fill: GameArt.cardFill,
                                    border: SKColor(red: 0.95, green: 0.72, blue: 0.45, alpha: 0.9),
                                    textColor: SKColor(red: 0.44, green: 0.47, blue: 0.64, alpha: 1))
         if let chip = pelletChip {
+            let starIcon = SKShapeNode(path: Self.starPath(radius: 7.5))
+            starIcon.fillColor = SKColor(red: 1, green: 0.82, blue: 0.30, alpha: 1)
+            starIcon.strokeColor = SKColor(red: 0.85, green: 0.62, blue: 0.15, alpha: 1)
+            starIcon.lineWidth = 1.2
+            starIcon.zPosition = 21.05
+            starIcon.name = "pelletIcon"
+            starIcon.position = CGPoint(x: -28, y: 0)
+            chip.pill.addChild(starIcon)
             addChild(chip.pill)
             addChild(chip.text)
         }
 
-        // 词卡放跑道正中央（字母是主角）；卡随字加高
+        // 词卡放跑道正中央（字母是主角）；卡随字加高。贴纸投影托住卡的
+        // 厚度——投影跟卡同路径（layoutWordPill 里同步），暗底上压出
+        // 「卡浮在跑道上空」的一层影
         wordPill = SKShapeNode(rectOf: CGSize(width: 200, height: 46), cornerRadius: 20)
         wordPill.fillColor = GameArt.cardFill
         wordPill.strokeColor = GameArt.cardBorder
         wordPill.lineWidth = 2.5
         wordPill.name = "mazeWordPill"
+        let pillShadow = SKShapeNode(rectOf: CGSize(width: 10, height: 10), cornerRadius: 5)
+        pillShadow.name = "wordPillShadow"
+        pillShadow.fillColor = SKColor(white: 0.02, alpha: 0.35)
+        pillShadow.strokeColor = .clear
+        pillShadow.zPosition = -0.1
+        pillShadow.position = CGPoint(x: 0, y: -3.5)
+        wordPill.addChild(pillShadow)
         addChild(wordPill)
         wordLabel.name = "mazeWordLabel"
         wordLabel.verticalAlignmentMode = .center   // 默认 baseline 会让字在胶囊里偏上
         addChild(wordLabel)
 
         // 连击火焰条：跑道正中央的词卡下面一条细弧——「离下一档火力多远」
-        // 常驻可读（倍率播报只在到档瞬间响一次，进度要有个家）
-        comboBarBg = SKShapeNode(rectOf: CGSize(width: 120, height: 5), cornerRadius: 2.5)
-        comboBarBg.fillColor = SKColor(red: 1, green: 1, blue: 1, alpha: 0.14)
+        // 常驻可读（倍率播报只在到档瞬间响一次，进度要有个家）。
+        // 暗底上 0.14 白只剩一道划痕，提到 0.20 并加宽，让「空槽」本身可读
+        comboBarBg = SKShapeNode(rectOf: CGSize(width: 140, height: 6), cornerRadius: 3)
+        comboBarBg.fillColor = SKColor(white: 1, alpha: 0.20)
         comboBarBg.strokeColor = .clear
         comboBarBg.name = "comboBarBg"
         comboBarBg.zPosition = 2
@@ -243,6 +384,7 @@ final class StarMazeScene: TypingGameScene {
         comboBarFill = SKShapeNode()
         comboBarFill.fillColor = SKColor(red: 0.98, green: 0.62, blue: 0.20, alpha: 0.9)
         comboBarFill.strokeColor = .clear
+        comboBarFill.glowWidth = 1.2
         comboBarFill.name = "comboBarFill"
         comboBarFill.zPosition = 2.1
         addChild(comboBarFill)
@@ -258,15 +400,16 @@ final class StarMazeScene: TypingGameScene {
         childNode(withName: "mazeWordPill")?.position = CGPoint(x: size.width / 2, y: size.height * 0.34)
         childNode(withName: "mazeWordLabel")?.position = CGPoint(x: size.width / 2, y: size.height * 0.34)
         // 连击条贴在词卡正下方；键帽提示再往下一档（仅连错后出现）
-        let comboY = size.height * 0.34 - 30
+        let comboY = size.height * 0.34 - 31
         comboBarBg.position = CGPoint(x: size.width / 2, y: comboY)
         comboBarFill.position = CGPoint(x: size.width / 2, y: comboY)
-        keyHint?.position = CGPoint(x: size.width / 2, y: comboY - 22)
-        // 星豆胶囊：左上角资源位，与顶部中央记分胶囊同高
+        keyHint?.position = CGPoint(x: size.width / 2, y: comboY - 23)
+        // 星豆胶囊：左上角资源位，与顶部中央记分胶囊同高；文字让位给
+        // 左侧的矢量星标（buildScenery 里挂进胶囊）右移一字
         if let chip = pelletChip {
             let p = CGPoint(x: 58, y: size.height - 34)
             chip.pill.position = p
-            chip.text.position = p
+            chip.text.position = CGPoint(x: p.x + 10, y: p.y)
         }
     }
 
@@ -274,49 +417,56 @@ final class StarMazeScene: TypingGameScene {
         // 仓鼠：锚点管定位/朝向翻转/被抓旋转，五官都挂表演层（静息呼吸不与状态打架）
         hamsterNode.name = "hamster"
         hamsterNode.zPosition = 1   // 压过星豆（0.5），豆子不能再画在仓鼠身上
+        // 暖光晕垫在身后：暗夜背景 + 紫轨上，主角要有一圈「被照亮」的
+        // 轮廓光才压得住场面（挂 hamsterNode 内 z=-1，翻转/旋转跟着走）
+        let hamsterHalo = GameArt.glowSprite(diameter: 64,
+                                             color: SKColor(red: 1.0, green: 0.85, blue: 0.5, alpha: 1))
+        hamsterHalo.alpha = 0.30
+        hamsterHalo.zPosition = -1
+        hamsterNode.addChild(hamsterHalo)
         let fur = SKColor(red: 0.98, green: 0.80, blue: 0.45, alpha: 1)
-        let body = SKShapeNode(circleOfRadius: 15)
+        let body = SKShapeNode(circleOfRadius: 18)
         body.fillColor = fur
         body.strokeColor = GameArt.outline(fur)
-        body.lineWidth = 2.5
+        body.lineWidth = 3
         hamsterFigure.addChild(body)
-        for dx in [-9.0, 9.0] {
-            let ear = SKShapeNode(circleOfRadius: 5)
+        for dx in [-10.5, 10.5] {
+            let ear = SKShapeNode(circleOfRadius: 6)
             ear.fillColor = fur
             ear.strokeColor = GameArt.outline(fur)
-            ear.lineWidth = 2
-            ear.position = CGPoint(x: dx, y: 14)
+            ear.lineWidth = 2.4
+            ear.position = CGPoint(x: dx, y: 16.5)
             hamsterFigure.addChild(ear)
-            let inner = SKShapeNode(circleOfRadius: 2.2)
+            let inner = SKShapeNode(circleOfRadius: 2.6)
             inner.fillColor = SKColor(red: 0.95, green: 0.70, blue: 0.65, alpha: 1)
             inner.strokeColor = .clear
-            inner.position = CGPoint(x: dx, y: 14)
+            inner.position = CGPoint(x: dx, y: 16.5)
             hamsterFigure.addChild(inner)
         }
         // 两只圆眼 + 高光 + 腮红 + 小门牙（正面朝向，翻转时脸跟着走）
-        for dx in [-6.0, 6.0] {
-            let eye = SKShapeNode(circleOfRadius: 3.4)
+        for dx in [-7.0, 7.0] {
+            let eye = SKShapeNode(circleOfRadius: 4)
             eye.fillColor = SKColor(white: 0.2, alpha: 1)
             eye.strokeColor = .clear
-            eye.position = CGPoint(x: dx, y: 3)
+            eye.position = CGPoint(x: dx, y: 3.5)
             hamsterFigure.addChild(eye)
-            let glint = SKShapeNode(circleOfRadius: 1.1)
+            let glint = SKShapeNode(circleOfRadius: 1.3)
             glint.fillColor = .white
             glint.strokeColor = .clear
-            glint.position = CGPoint(x: dx + 1.1, y: 4.2)
+            glint.position = CGPoint(x: dx + 1.3, y: 5)
             hamsterFigure.addChild(glint)
         }
-        for dx in [-11.0, 11.0] {
-            let blush = SKShapeNode(ellipseOf: CGSize(width: 6, height: 3.6))
+        for dx in [-13.0, 13.0] {
+            let blush = SKShapeNode(ellipseOf: CGSize(width: 7, height: 4.2))
             blush.fillColor = SKColor(red: 0.98, green: 0.60, blue: 0.55, alpha: 0.6)
             blush.strokeColor = .clear
-            blush.position = CGPoint(x: dx, y: -3)
+            blush.position = CGPoint(x: dx, y: -3.5)
             hamsterFigure.addChild(blush)
         }
-        let nose = SKShapeNode(circleOfRadius: 1.6)
+        let nose = SKShapeNode(circleOfRadius: 1.9)
         nose.fillColor = SKColor(red: 0.85, green: 0.55, blue: 0.45, alpha: 1)
         nose.strokeColor = .clear
-        nose.position = CGPoint(x: 0, y: -1)
+        nose.position = CGPoint(x: 0, y: -1.2)
         hamsterFigure.addChild(nose)
         hamsterNode.addChild(hamsterFigure)
         addChild(hamsterNode)
@@ -331,13 +481,18 @@ final class StarMazeScene: TypingGameScene {
         // 星云怪：经典"裙摆"幽灵剪影（圆顶 + 波浪下摆），比光板圆有辨识度
         ghostNode.name = "ghost"
         ghostNode.zPosition = 1
+        let ghostHalo = GameArt.glowSprite(diameter: 58,
+                                           color: SKColor(red: 0.62, green: 0.55, blue: 1.0, alpha: 1))
+        ghostHalo.alpha = 0.30
+        ghostHalo.zPosition = -1
+        ghostNode.addChild(ghostHalo)
         let blob = SKShapeNode(path: {
             let p = CGMutablePath()
-            p.addArc(center: .zero, radius: 14, startAngle: 0, endAngle: .pi, clockwise: false)
-            p.addLine(to: CGPoint(x: -14, y: -10))
-            let scallops: [(CGFloat, CGFloat)] = [(-14.0, 0), (-7.0, 0), (0, 0), (7.0, 0)]
+            p.addArc(center: .zero, radius: 16, startAngle: 0, endAngle: .pi, clockwise: false)
+            p.addLine(to: CGPoint(x: -16, y: -11.5))
+            let scallops: [(CGFloat, CGFloat)] = [(-16.0, 0), (-8.0, 0), (0, 0), (8.0, 0)]
             for (cx, _) in scallops {
-                p.addArc(center: CGPoint(x: cx + 3.5, y: -10.5), radius: 3.5,
+                p.addArc(center: CGPoint(x: cx + 4, y: -12), radius: 4,
                          startAngle: .pi, endAngle: 0, clockwise: true)
             }
             p.closeSubpath()
@@ -345,20 +500,20 @@ final class StarMazeScene: TypingGameScene {
         }())
         blob.fillColor = Self.ghostCalmColor
         blob.strokeColor = Self.ghostOutline
-        blob.lineWidth = 2.2
-        blob.glowWidth = 1.5
+        blob.lineWidth = 2.4
+        blob.glowWidth = 2
         ghostBlob = blob
         ghostFigure.addChild(blob)
-        for dx in [-6.0, 6.0] {
-            let gEye = SKShapeNode(circleOfRadius: 3)
+        for dx in [-6.5, 6.5] {
+            let gEye = SKShapeNode(circleOfRadius: 3.4)
             gEye.fillColor = .white
             gEye.strokeColor = .clear
             gEye.position = CGPoint(x: dx, y: 3)
             ghostFigure.addChild(gEye)
-            let pupil = SKShapeNode(circleOfRadius: 1.4)
+            let pupil = SKShapeNode(circleOfRadius: 1.6)
             pupil.fillColor = SKColor(white: 0.15, alpha: 1)
             pupil.strokeColor = .clear
-            pupil.position = CGPoint(x: dx + 1, y: 3)
+            pupil.position = CGPoint(x: dx + 1.1, y: 3)
             ghostFigure.addChild(pupil)
             ghostPupils.append(pupil)
             ghostPupilBase.append(pupil.position)
@@ -417,16 +572,18 @@ final class StarMazeScene: TypingGameScene {
     }
 
     private func refreshPellets() {
-        // 只藏亮豆、留凹槽：吃过的格子有痕迹，一圈进度一眼可读
+        // 只藏亮豆/光晕、留凹槽：吃过的格子有痕迹，一圈进度一眼可读
         for (i, node) in pelletNodes.enumerated() {
-            node.childNode(withName: "pelletDot")?.isHidden = eaten.contains(i)
+            let isEaten = eaten.contains(i)
+            node.childNode(withName: "pelletDot")?.isHidden = isEaten
+            node.childNode(withName: "pelletHalo")?.isHidden = isEaten
         }
     }
 
-    /// 星豆计数胶囊刷新 + 入账脉冲
+    /// 星豆计数胶囊刷新 + 入账脉冲（图标是常驻矢量星，这里只刷数字）
     private func renderPelletChip() {
         guard let chip = pelletChip else { return }
-        chip.text.text = "⭐ \(pelletCount)"
+        chip.text.text = "\(pelletCount)"
         squashPulse(chip.pill, amount: 0.12, withKey: "pelletChipPulse")
     }
 
@@ -449,9 +606,9 @@ final class StarMazeScene: TypingGameScene {
             comboBarFill.path = nil
             return
         }
-        let w = 120 * progress
-        comboBarFill.path = CGPath(roundedRect: CGRect(x: -60, y: -2.5, width: w, height: 5),
-                                   cornerWidth: 2.5, cornerHeight: 2.5, transform: nil)
+        let w = 140 * progress
+        comboBarFill.path = CGPath(roundedRect: CGRect(x: -70, y: -3, width: w, height: 6),
+                                   cornerWidth: 3, cornerHeight: 3, transform: nil)
         comboBarFill.fillColor = hot
             ? SKColor(red: 1.0, green: 0.45, blue: 0.15, alpha: 0.95)
             : SKColor(red: 0.98, green: 0.62, blue: 0.20, alpha: 0.9)
@@ -478,7 +635,7 @@ final class StarMazeScene: TypingGameScene {
         letter.name = "keyHintLetter"
         group.addChild(letter)
         let caption = SKLabelNode(text: "下一个键")
-        caption.fontName = "HiraginoSans-W6"   // 与 GameArt.cjkFont 同族（CJK 无圆体可用）
+        caption.fontName = GameArt.cjkFont(11).fontName   // 圆体-简，全游戏中文同一族
         caption.fontSize = 11
         caption.fontColor = SKColor(red: 0.62, green: 0.60, blue: 0.78, alpha: 1)
         caption.verticalAlignmentMode = .center
@@ -542,6 +699,10 @@ final class StarMazeScene: TypingGameScene {
             }
             // 换词 = 反吃窗口按词序自动开合，威胁表现当帧跟上
             refreshGhostThreat()
+            // 换词入场：词卡轻压弹回 + 文字小弹，把「新的一词」从静止画面里
+            // 标出来（rest scale 均为 1，脉冲可安全叠加）
+            squashPulse(wordPill, amount: 0.08, withKey: "wordPillPulse")
+            popIn(wordLabel, from: 0.82, withKey: "wordLabelPop")
         }
         // 字母是主角：字号给足，例句级长词才收缩防溢出词卡
         let fontSize: CGFloat = unit.count > 14 ? 19 : (unit.count > 8 ? 24 : 30)
@@ -551,9 +712,7 @@ final class StarMazeScene: TypingGameScene {
             hopLetter(in: unit, at: typed - 1, fontSize: fontSize)
         }
         lastTypedCount = typed
-        let pillW = max(130, CGFloat(unit.count) * (fontSize * 0.64) + 28)
-        wordPill.path = CGPath(roundedRect: CGRect(x: -pillW / 2, y: -23, width: pillW, height: 46),
-                               cornerWidth: 20, cornerHeight: 20, transform: nil)
+        layoutWordPill(width: max(130, CGFloat(unit.count) * (fontSize * 0.64) + 28))
         if wordIsGold {
             wordPill.strokeColor = SKColor(red: 0.95, green: 0.72, blue: 0.25, alpha: 1)
             wordPill.lineWidth = 3
@@ -564,6 +723,14 @@ final class StarMazeScene: TypingGameScene {
             wordPill.glowWidth = 0
         }
         wordLabel.attributedText = styled(unit: unit, typed: typed, fontSize: fontSize)
+    }
+
+    /// 词卡布局：主卡与投影子节点同路径（投影挂在卡内 y-3.5，随卡同步变化）
+    private func layoutWordPill(width pillW: CGFloat) {
+        let path = CGPath(roundedRect: CGRect(x: -pillW / 2, y: -23, width: pillW, height: 46),
+                          cornerWidth: 20, cornerHeight: 20, transform: nil)
+        wordPill.path = path
+        (wordPill.childNode(withName: "wordPillShadow") as? SKShapeNode)?.path = path
     }
 
     /// 是否处于一局的终局段（最后两词）
@@ -616,9 +783,7 @@ final class StarMazeScene: TypingGameScene {
         keyHint?.isHidden = true
         let unit = "maze"
         let fontSize: CGFloat = 30
-        let pillW = max(130, CGFloat(unit.count) * (fontSize * 0.64) + 28)
-        wordPill.path = CGPath(roundedRect: CGRect(x: -pillW / 2, y: -23, width: pillW, height: 46),
-                               cornerWidth: 20, cornerHeight: 20, transform: nil)
+        layoutWordPill(width: max(130, CGFloat(unit.count) * (fontSize * 0.64) + 28))
         wordLabel.attributedText = styled(unit: unit, typed: 2, fontSize: fontSize)
     }
 
@@ -844,7 +1009,7 @@ final class StarMazeScene: TypingGameScene {
     /// refreshPellets 当帧隐藏，不能等动画）。击键音符由 ViewModel 统一播，
     /// 这里不再叠 pop 音，避免两音同帧打架
     private func pelletPop(at p: CGPoint, big: Bool) {
-        let dot = SKShapeNode(path: Self.starPath(radius: big ? 10 : 5.5))
+        let dot = SKShapeNode(path: Self.starPath(radius: big ? 11 : 6))
         dot.fillColor = big ? SKColor(red: 1, green: 0.82, blue: 0.3, alpha: 1)
                             : SKColor(red: 1, green: 0.93, blue: 0.6, alpha: 0.9)
         dot.strokeColor = .clear

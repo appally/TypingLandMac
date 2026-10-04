@@ -145,11 +145,9 @@ class TypingGameScene: SKScene {
     /// 得分飘字飞行：原地弹出 → 加速飞向得分胶囊、尾段淡出。HUD 的脉冲恰在
     /// 入账当帧触发，视线飞到时落点正好在跳数
     func flyScoreText(_ string: String, from: CGPoint, to: CGPoint) {
-        let label = SKLabelNode(text: string)
-        label.fontName = GameArt.roundedFontName
-        label.fontSize = 15
-        label.fontColor = SKColor(red: 1.0, green: 0.55, blue: 0.10, alpha: 1)
-        label.verticalAlignmentMode = .center
+        let label = Self.floatingLabel(string, fontSize: 15,
+                                       color: SKColor(red: 0.93, green: 0.47, blue: 0.08, alpha: 1),
+                                       strokeWidth: -2.4)
         label.zPosition = 30
         label.position = from
         label.setScale(0.5)
@@ -178,6 +176,15 @@ class TypingGameScene: SKScene {
         guard scoreboard != nil else { return }
         // 辅助信息降调：字母（词卡）才是画面主体，记分胶囊小一号、细一圈、
         // 颜色退灰——扫一眼能找到，但不与词面抢视线
+        // 贴纸投影垫在胶囊下：浅底场景里 HUD 与词卡同一套「浮起来」的厚度
+        let shadow = SKShapeNode(rectOf: CGSize(width: 104, height: 22), cornerRadius: 11)
+        shadow.fillColor = SKColor(white: 0.05, alpha: 0.20)
+        shadow.strokeColor = .clear
+        shadow.zPosition = 20.9
+        shadow.name = "scoreHudShadow"
+        shadow.isHidden = true
+        addChild(shadow)
+
         let pill = SKShapeNode(rectOf: CGSize(width: 104, height: 22), cornerRadius: 11)
         pill.fillColor = GameArt.cardFill
         pill.strokeColor = SKColor(red: 0.95, green: 0.72, blue: 0.45, alpha: 0.9)
@@ -188,9 +195,9 @@ class TypingGameScene: SKScene {
         addChild(pill)
 
         let text = SKLabelNode(text: "得分 0")
-        text.fontName = GameArt.roundedFontName
+        text.fontName = GameArt.cjkRoundedFontName
         text.fontSize = 12
-        text.fontColor = SKColor(red: 0.44, green: 0.47, blue: 0.64, alpha: 1)
+        text.fontColor = SKColor(red: 0.40, green: 0.44, blue: 0.60, alpha: 1)
         text.verticalAlignmentMode = .center
         text.horizontalAlignmentMode = .center
         text.zPosition = 21.1
@@ -203,6 +210,7 @@ class TypingGameScene: SKScene {
 
     private func layoutScoreHud() {
         let center = scoreHudCenter
+        childNode(withName: "scoreHudShadow")?.position = CGPoint(x: center.x, y: center.y - 2)
         childNode(withName: "scoreHudPill")?.position = center
         childNode(withName: "scoreHudText")?.position = center
     }
@@ -214,6 +222,7 @@ class TypingGameScene: SKScene {
         guard let board = scoreboard else { return }
         layoutScoreHud()
         let hasScore = board.score > 0
+        childNode(withName: "scoreHudShadow")?.isHidden = !hasScore
         childNode(withName: "scoreHudPill")?.isHidden = !hasScore
         if let text = childNode(withName: "scoreHudText") as? SKLabelNode {
             text.isHidden = !hasScore
@@ -303,11 +312,14 @@ class TypingGameScene: SKScene {
         Self.styledText(unit: unit, typed: typed, fontSize: fontSize)
     }
 
-    /// 浅底配色的静态版（GameArt 布词卡用；实例版 styled 转发到这里）
+    /// 浅底配色的静态版（GameArt 布词卡用；实例版 styled 转发到这里）。
+    /// 三档字色的层级：已打叶绿(最深) > 下一字符亮橙 > 待打雾蓝灰。
+    /// 待打灰曾是 0.58 系——在奶油底上只剩 2.4:1，词是孩子的阅读锚点，
+    /// 压到 0.38 系蓝灰(≈4.9:1)才够读，且仍与绿/橙保持「未完成」的退后感
     static func styledText(unit: String, typed: Int, fontSize: CGFloat) -> NSAttributedString {
         let base = [NSAttributedString.Key.font: GameArt.latinFont(fontSize)]
         let str = NSMutableAttributedString(string: unit, attributes: base)
-        str.addAttribute(.foregroundColor, value: SKColor(red: 0.58, green: 0.63, blue: 0.70, alpha: 1),
+        str.addAttribute(.foregroundColor, value: SKColor(red: 0.38, green: 0.44, blue: 0.54, alpha: 1),
                          range: NSRange(location: 0, length: unit.count))
         if typed > 0 {
             str.addAttribute(.foregroundColor, value: SKColor(red: 0.10, green: 0.62, blue: 0.35, alpha: 1),
@@ -318,6 +330,23 @@ class TypingGameScene: SKScene {
                              range: NSRange(location: typed, length: 1))
         }
         return str
+    }
+
+    /// 贴纸字工厂：暖色字 + 奶油描边（与通关横幅同一套工艺）。
+    /// 飘字/喝彩/提示这类短促文字常从白云和奶油词卡前飞过——纯橙字压在
+    /// 白底上对比度不足 2:1，一圈奶油描边把它「托」出来，白云上也读得清
+    static func floatingLabel(_ string: String, fontSize: CGFloat, color: SKColor,
+                              stroke: SKColor = SKColor(red: 1.0, green: 0.97, blue: 0.90, alpha: 1),
+                              strokeWidth: CGFloat = -3.0) -> SKLabelNode {
+        let label = SKLabelNode()
+        label.verticalAlignmentMode = .center
+        label.attributedText = NSAttributedString(string: string, attributes: [
+            .font: GameArt.cjkFont(fontSize),
+            .foregroundColor: color,
+            .strokeWidth: strokeWidth,
+            .strokeColor: stroke,
+        ])
+        return label
     }
 
     /// 摇晃节点（打错反馈）。四段位移净和必须为 0，否则节点每次打错永久漂移
@@ -363,16 +392,12 @@ class TypingGameScene: SKScene {
         node.run(seq, withKey: key)
     }
 
-    /// 奖励飘字（"+1"「漂亮！」）：上浮 + 先弹后淡。字体用全局圆体（回退即
-    /// HelveticaNeue-Bold），与记分板/词卡同一套字，不再飘字一个字体家族
+    /// 奖励飘字（"+1"「漂亮！」）：上浮 + 先弹后淡。含中文走圆体-简
+    /// （cjkRoundedFontName），与记分板/词卡同一套圆体气质，不再飘字一个字体家族
     func rewardText(_ string: String, at point: CGPoint,
-                    color: SKColor = SKColor(red: 1.0, green: 0.55, blue: 0.10, alpha: 1),
+                    color: SKColor = SKColor(red: 0.96, green: 0.52, blue: 0.08, alpha: 1),
                     fontSize: CGFloat = 18) {
-        let label = SKLabelNode(text: string)
-        label.fontName = GameArt.roundedFontName
-        label.fontSize = fontSize
-        label.fontColor = color
-        label.verticalAlignmentMode = .center
+        let label = Self.floatingLabel(string, fontSize: fontSize, color: color)
         label.zPosition = 30
         label.position = point
         addChild(label)
@@ -405,11 +430,9 @@ class TypingGameScene: SKScene {
     func comboShout(streak: Int, at point: CGPoint) {
         guard streak > 0, streak % 5 == 0 else { return }
         let text = comboShoutText(for: streak)
-        let label = SKLabelNode(text: text)
-        label.fontName = GameArt.roundedFontName
-        label.fontSize = 18
-        label.fontColor = SKColor(red: 0.98, green: 0.45, blue: 0.30, alpha: 1)
-        label.verticalAlignmentMode = .center
+        let label = Self.floatingLabel(text, fontSize: 18,
+                                       color: SKColor(red: 0.94, green: 0.40, blue: 0.24, alpha: 1),
+                                       strokeWidth: -3.5)
         label.zPosition = 31
         label.position = CGPoint(x: point.x, y: point.y + 52)
         label.setScale(0.4)
@@ -513,7 +536,7 @@ class TypingGameScene: SKScene {
         pill.lineWidth = 1.5
         pill.zPosition = 21
         let text = SKLabelNode(text: "\(label) 0")
-        text.fontName = GameArt.roundedFontName
+        text.fontName = GameArt.cjkRoundedFontName
         text.fontSize = 12
         text.fontColor = textColor
         text.verticalAlignmentMode = .center
