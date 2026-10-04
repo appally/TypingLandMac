@@ -1,11 +1,12 @@
 #!/bin/bash
 # 游戏场景无头截图诊断：启动练习场（自动打字）→ 定时抓窗口图 → 退出。
 # 用法：bash Scripts/capture-game.sh <gameId> <输出前缀> [拍照时刻列表（一个参数）]
-#   gameId: appleCatch | whackMoles | sword | balloons | plain
+#   gameId: appleCatch | whackMoles | sword | balloons | plain（其余 GameKind 同理）
 # 说明：
 #   - 用改名副本启动，避免与正在运行的正式 App（LaunchServices 同名注册）抢窗口
-#   - 轮询窗口标题确认已推入练习页（主界面标题是 "键盘星球"，练习页是课时名），
-#     偶发推入失败（上一实例未死透时新进程被合并）自动重试一次
+#   - v5 起练习页不再改窗口标题（原生标题栏已隐藏），旧的标题轮询永远等不到
+#     推入信号——改为「窗口出现 + 固定 settle」：PUSH 钩子 ~1.5s 内推入，
+#     4s 足够场景渲染；推入是否成功看产物帧或 /tmp/typestar-diag.log
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,26 +50,18 @@ launch_diag
 APP_PID=$!
 trap 'kill -9 $CAFF_PID $APP_PID 2>/dev/null || true' EXIT
 
-# 等窗口出现并推入练习页（最长 ~6s；标题仍为主界面名则重试一次）
-TITLE=""
-for attempt in 1 2; do
-  for _ in $(seq 1 30); do
-    READOUT=$(build/diag/wintitle "$APP_PID" | head -1)
-    WINID=${READOUT%% *}
-    TITLE=${READOUT#* }
-    if [ -n "$TITLE" ] && [ "$TITLE" != "键盘星球" ]; then break 2; fi
-    sleep 0.2
-  done
-  echo "   … 推入失败（标题: ${TITLE:-无}），重试第 $attempt 次" >&2
-  kill -9 "$APP_PID" 2>/dev/null || true
-  sleep 1
-  launch_diag
-  APP_PID=$!
+# 等窗口出现（最长 ~6s），再固定 settle 等推入与场景渲染落定
+WINDOW_TITLE=""
+for _ in $(seq 1 30); do
+  WINDOW_TITLE=$(build/diag/wintitle "$APP_PID" | head -1)
+  [ -n "$WINDOW_TITLE" ] && break
+  sleep 0.2
 done
-if [ -z "${TITLE:-}" ] || [ "$TITLE" = "键盘星球" ]; then
-  echo "!! 两次都未能推入练习场" >&2
+if [ -z "$WINDOW_TITLE" ]; then
+  echo "!! 应用窗口未出现，日志见 /tmp/typestar-diag.log" >&2
   exit 1
 fi
+sleep 4
 
 LAST=0
 for t in $TIMES; do
@@ -78,4 +71,4 @@ for t in $TIMES; do
   build/diag/shoot "$APP_PID" "$DIR/shots/${PREFIX}-${t}s.png" >/dev/null
   LAST=$t
 done
-echo "==> ${TITLE}：$DIR/shots/${PREFIX}-*.png"
+echo "==> ${WINDOW_TITLE}：$DIR/shots/${PREFIX}-*.png"

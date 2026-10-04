@@ -154,16 +154,27 @@ final class AppModel {
             profiles[idx].stageStars = [:]
         }
 
-        // 指法画像：基准/上排多数达标，r、e 转移偏慢（弱点特训与热力图有内容可画）
+        // 指法画像：基准/上排多数达标，r 待加强、e/l 接近（弱点特训与键帽热力点有机位可画；
+        // 时间须跨过掌握线——60 CPM 目标下 ≥1.18s 才离开 mastered，太快的"慢键"不显示热力点）
         var bigrams: [String: BigramHit] = [:]
         let samples = ["as": 168, "sd": 175, "df": 182, "fj": 171, "jk": 188, "kl": 195,
                        "dk": 202, "sl": 210, "th": 158, "he": 165, "in": 172, "er": 231,
                        "an": 178, "re": 246, "ou": 214, "on": 189]
         for (bigram, ms) in samples {
-            let weak = bigram == "er" || bigram == "re"
-            bigrams[bigram] = BigramHit(hitCount: weak ? 26 : 48,
-                                        missCount: weak ? 4 : 1,
-                                        timeToType: Double(ms))
+            var hitCount = 48, missCount = 1, timeToType = Double(ms)
+            switch bigram {
+            // er 结尾 → r 键：唯一以 r 结尾的样本，直接决定 r 的均值 → 待加强
+            case "er": hitCount = 40; missCount = 10; timeToType = 2100
+            // re 结尾 → e 键：he 的快样本（48×165ms）会稀释均值，命中数必须碾压
+            //   (165×48 + 1700×90)/138 ≈ 1.13s → 置信度 ~0.71 → 接近档
+            case "re": hitCount = 90; missCount = 14; timeToType = 1700
+            // sl 结尾 → l 键：与 kl 加权后 ~1.3s → 接近档
+            case "sl": hitCount = 80; missCount = 12; timeToType = 2000
+            default: break
+            }
+            bigrams[bigram] = BigramHit(hitCount: hitCount,
+                                        missCount: missCount,
+                                        timeToType: timeToType)
         }
         func record(_ daysAgo: Int, mode: PracticeMode, stageId: Int?, title: String?,
                     accuracy: Double, duration: TimeInterval) -> SessionRecord {

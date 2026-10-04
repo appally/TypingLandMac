@@ -30,6 +30,10 @@ final class SwordScene: TypingGameScene {
 
     private var defeatedCount = 0
 
+    // 刀姿态角（绝对角度基准）：挥刀用 toAngle 落回静止值，连打中断不漂移
+    private static let swordRestAngle: CGFloat = -2.25
+    private static let swordLiftAngle: CGFloat = -0.30
+
     // MARK: 布局
 
     /// 地板顶面（地板节点占 y 0~68）
@@ -69,14 +73,38 @@ final class SwordScene: TypingGameScene {
     /// 水彩氛围底图（GameBackdrop，zPosition -10 垫底）
     private var backdrop: SKSpriteNode?
 
+    /// 布景装饰登记（buildDojo 产物：墙/梁/柱/窗/灯/轴/地板/樱花）。这些形状
+    /// 全部按构建时的画幅画死，resizeFill 改变场景尺寸后必须整组重建——
+    /// 英雄/敌人/词卡/HUD 是锚点定位，不在其列
+    private var decor: [SKNode] = []
+
     override func didChangeSize(_ oldSize: CGSize) {
         if let backdrop { GameBackdrop.layoutCover(backdrop, in: size) }
+        rebuildDojo()
         layoutScene()
+    }
+
+    /// 布景重建：清空登记的装饰后按当前尺寸重画（didChangeSize 每次触发）
+    private func rebuildDojo() {
+        for node in decor { node.removeFromParent() }
+        decor.removeAll()
+        buildDojo()
+    }
+
+    /// buildDojo 专用挂载：进场景的同时登记进 decor，重建时随组移除
+    private func addDecor(_ node: SKNode) {
+        decor.append(node)
+        addChild(node)
     }
 
     /// 依赖场景宽度的锚点统一在这里摆（场景尺寸固定 780×360，这里只兜底布局变化）
     private func layoutScene() {
-        windowGroup.position = CGPoint(x: size.width * 0.70, y: 200)
+        // 圆窗按画幅收放：设计稿 360 高时窗径 92、窗心 y=200；矮视口（实际
+        // 运行 272 高）等比缩小并下压——窗顶不出画、窗底不落地
+        let windowScale = min(1, size.height * 0.3 / 92)
+        windowGroup.setScale(windowScale)
+        windowGroup.position = CGPoint(x: size.width * 0.70,
+                                       y: min(200, size.height - 92 * windowScale - 12))
         lanternGroup.position = CGPoint(x: size.width * 0.19, y: size.height - 9)
         scrollGroup.position = CGPoint(x: size.width * 0.44, y: size.height * 0.74)
         pillarL.position = CGPoint(x: 9, y: size.height / 2)
@@ -85,16 +113,27 @@ final class SwordScene: TypingGameScene {
         enemyNode.position = CGPoint(x: enemyHomeX, y: floorTop)
     }
 
+    /// 得分胶囊让位：顶部中轴偏左是挂轴（0.44w），胶囊按全局默认锚（0.5w）
+    /// 摆放时左半边压在轴纸上——右移到挂轴与圆窗之间的空档
+    override var scoreHudCenter: CGPoint {
+        CGPoint(x: size.width * 0.5 + 40, y: size.height - 34)
+    }
+
     // MARK: 布景
 
     private func buildDojo() {
+        // 组节点每次重建换新实例：复用旧实例会把上一轮的子节点再叠一层
+        windowGroup = SKNode()
+        lanternGroup = SKNode()
+        scrollGroup = SKNode()
+
         // 纸色墙面：显式矩形，不依赖 scene.backgroundColor（SKRenderer 不画它）
         let wall = SKShapeNode(rectOf: CGSize(width: size.width, height: size.height))
         wall.fillColor = SKColor(red: 0.94, green: 0.90, blue: 0.82, alpha: 1)
         wall.strokeColor = .clear
         wall.position = CGPoint(x: size.width / 2, y: size.height / 2)
         wall.zPosition = -10
-        addChild(wall)
+        addDecor(wall)
 
         // 圆窗：黄昏富士山（敌人决斗位的背景；山和太阳都画在圆内接范围，免裁剪）
         let ring = SKShapeNode(circleOfRadius: 92)
@@ -116,31 +155,25 @@ final class SwordScene: TypingGameScene {
         windowGroup.addChild(triangle(CGPoint(x: -16, y: -9), CGPoint(x: 16, y: -9), CGPoint(x: 0, y: 8),
                                       SKColor(red: 0.97, green: 0.96, blue: 0.94, alpha: 1)))
         windowGroup.zPosition = 0.5
-        addChild(windowGroup)
+        addDecor(windowGroup)
 
-        // 梁柱：顶梁 + 两侧柱 + 墙裙横木
+        // 梁柱：顶梁 + 两侧柱。宽度/高度取当前画幅（重建时随 resize 流动）
         let beam = SKShapeNode(rectOf: CGSize(width: size.width + 4, height: 16))
         beam.fillColor = SKColor(red: 0.45, green: 0.34, blue: 0.24, alpha: 1)
         beam.strokeColor = .clear
         beam.position = CGPoint(x: size.width / 2, y: size.height - 7)
         beam.zPosition = 1
-        addChild(beam)
+        addDecor(beam)
         pillarL = SKShapeNode(rectOf: CGSize(width: 18, height: size.height))
         pillarL.fillColor = SKColor(red: 0.52, green: 0.40, blue: 0.29, alpha: 1)
         pillarL.strokeColor = .clear
         pillarL.zPosition = 1
-        addChild(pillarL)
+        addDecor(pillarL)
         pillarR = SKShapeNode(rectOf: CGSize(width: 18, height: size.height))
         pillarR.fillColor = SKColor(red: 0.52, green: 0.40, blue: 0.29, alpha: 1)
         pillarR.strokeColor = .clear
         pillarR.zPosition = 1
-        addChild(pillarR)
-        let dado = SKShapeNode(rectOf: CGSize(width: size.width - 52, height: 5))
-        dado.fillColor = SKColor(red: 0.52, green: 0.40, blue: 0.29, alpha: 0.45)
-        dado.strokeColor = .clear
-        dado.position = CGPoint(x: size.width / 2, y: 240)
-        dado.zPosition = 0.4   // 压在墙纸之下、圆窗（0.5）之后，别横穿窗面
-        addChild(dado)
+        addDecor(pillarR)
 
         // 纸灯笼（挂在顶梁上，轻轻摇）
         let cord = SKShapeNode(rectOf: CGSize(width: 2.5, height: 26))
@@ -174,7 +207,7 @@ final class SwordScene: TypingGameScene {
         tassel.position = CGPoint(x: 0, y: -83)
         lanternGroup.addChild(tassel)
         lanternGroup.zPosition = 1.2
-        addChild(lanternGroup)
+        addDecor(lanternGroup)
         let sway = SKAction.sequence([
             SKAction.rotate(toAngle: 0.05, duration: 1.8),
             SKAction.rotate(toAngle: -0.05, duration: 1.8),
@@ -215,7 +248,7 @@ final class SwordScene: TypingGameScene {
         kanji.zPosition = 1
         scrollGroup.addChild(kanji)
         scrollGroup.zPosition = 1.2
-        addChild(scrollGroup)
+        addDecor(scrollGroup)
 
         // 木地板：面板 + 顶缘高光 + 板缝 + 前沿阴影
         let wood = SKColor(red: 0.72, green: 0.58, blue: 0.42, alpha: 1)
@@ -225,13 +258,13 @@ final class SwordScene: TypingGameScene {
         base.strokeColor = .clear
         base.position = CGPoint(x: size.width / 2, y: 34)
         base.zPosition = 1.5
-        addChild(base)
+        addDecor(base)
         let topEdge = SKShapeNode(rectOf: CGSize(width: floorW - 8, height: 5), cornerRadius: 2.5)
         topEdge.fillColor = SKColor(red: 0.81, green: 0.68, blue: 0.52, alpha: 1)
         topEdge.strokeColor = .clear
         topEdge.position = CGPoint(x: size.width / 2, y: 64.5)
         topEdge.zPosition = 1.6
-        addChild(topEdge)
+        addDecor(topEdge)
         var x: CGFloat = 44
         while x < size.width - 16 {
             let seam = SKShapeNode(rectOf: CGSize(width: 2, height: 56))
@@ -239,7 +272,7 @@ final class SwordScene: TypingGameScene {
             seam.strokeColor = .clear
             seam.position = CGPoint(x: x, y: 32)
             seam.zPosition = 1.6
-            addChild(seam)
+            addDecor(seam)
             x += 88
         }
         let frontShade = SKShapeNode(rectOf: CGSize(width: floorW - 8, height: 14))
@@ -247,7 +280,7 @@ final class SwordScene: TypingGameScene {
         frontShade.strokeColor = .clear
         frontShade.position = CGPoint(x: size.width / 2, y: 7)
         frontShade.zPosition = 1.6
-        addChild(frontShade)
+        addDecor(frontShade)
 
         // 樱花：缓缓飘落的氛围粒子（命名以便封面姿势提前摆入画）
         for _ in 0..<7 {
@@ -261,7 +294,7 @@ final class SwordScene: TypingGameScene {
             let startX = CGFloat.random(in: 20...max(20, size.width - 20))
             let start = CGPoint(x: startX, y: size.height + 40)
             petal.position = start
-            addChild(petal)
+            addDecor(petal)
             let cycle = SKAction.sequence([
                 .wait(forDuration: TimeInterval.random(in: 0...6)),
                 .moveBy(x: CGFloat.random(in: -50...30),
@@ -327,9 +360,9 @@ final class SwordScene: TypingGameScene {
         obi.position = CGPoint(x: 0, y: 26)
         heroFigure.addChild(obi)
 
-        // 刀（部件画成竖直向上，静止姿态靠整体旋转 -2.25 指向前下方）
+        // 刀（部件画成竖直向上，静止姿态靠整体旋转指向前下方）
         swordNode.position = CGPoint(x: 17, y: 45)
-        swordNode.zRotation = -2.25
+        swordNode.zRotation = Self.swordRestAngle
         let handle = SKShapeNode(rectOf: CGSize(width: 6, height: 18), cornerRadius: 2)
         handle.fillColor = SKColor(red: 0.30, green: 0.20, blue: 0.13, alpha: 1)
         handle.strokeColor = .clear
@@ -636,12 +669,15 @@ final class SwordScene: TypingGameScene {
 
     // MARK: 特效
 
-    /// 挥刀：整体绕握把上撩再收
+    /// 挥刀：整体绕握把上撩再收。必须用绝对角度起落：连打时上一轮 swing 会
+    /// 被 removeAction 掐断在半路，byAngle 的相对旋转让静止角逐次漂移
+    /// （squashPulse 注释里的同款连打复利问题），toAngle 保证无论何时打断
+    /// 都落回静止姿态
     private func swingSword() {
         swordNode.removeAction(forKey: "swing")
         let swing = SKAction.sequence([
-            .rotate(byAngle: 1.95, duration: 0.06),
-            .rotate(byAngle: -1.95, duration: 0.22),
+            .rotate(toAngle: Self.swordLiftAngle, duration: 0.06),
+            .rotate(toAngle: Self.swordRestAngle, duration: 0.22),
         ])
         swordNode.run(swing, withKey: "swing")
     }

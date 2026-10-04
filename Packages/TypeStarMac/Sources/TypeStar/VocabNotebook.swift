@@ -104,6 +104,24 @@ enum VocabNotebook {
         for word in words {
             hints[word] = curriculum.meta(for: word) ?? WordMeta()
         }
+        // 诊断钩子：TYPESTAR_DIAG_REVIEW_WORD=<word> 把指定词钉在队首且不打乱。
+        // 首词决定复习卡上的近义行（SynonymIndex/NLEmbedding 邻居随词而异，
+        // friend 会拿到 daughter 这类坏邻居），无头截图机位必须可复现
+        #if DEBUG
+        if let pin = ProcessInfo.processInfo.environment["TYPESTAR_DIAG_REVIEW_WORD"],
+           words.contains(pin) {
+            return SessionPlan(title: "生词本复习",
+                               subtitle: "看意思，打单词 · 复习时间已排好",
+                               units: [pin] + words.filter { $0 != pin },
+                               goals: StageGoals(),
+                               stageId: nil,
+                               game: .plain,
+                               mode: .freeTyping,
+                               profileId: profile.id,
+                               drill: .seeMeaning,
+                               unitHints: hints)
+        }
+        #endif
         return SessionPlan(title: "生词本复习",
                            subtitle: "看意思，打单词 · 复习时间已排好",
                            units: words.shuffled(),

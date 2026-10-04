@@ -398,6 +398,17 @@ public struct ProgressStore {
     /// 存档目录（更名前为 `TypingLandMac`）。首次用新版启动时把旧目录整体搬迁到
     /// `TypeStarMac`（词包 VocabPacks 一并带走）；搬迁失败回落旧目录，绝不丢数据。
     public static func defaultDirectory() -> URL {
+        // 诊断隔离：TYPESTAR_STORE=<目录> 时把存档整体指到该目录。词包/文库包
+        // 目录（CurriculumStore/LibraryImporter）都从本方法派生，所以隔离必须
+        // 落在这里——只重定向 ProgressStore(directory:) init 会漏掉外部词包，
+        // 无头截图会把开发机导入的第三方词书拍进「词库」与书房。
+        // （AppDiagnostics.store 在应用层 AppConfig，核心层用同一字面量并保持同步）
+        if let override = ProcessInfo.processInfo.environment["TYPESTAR_STORE"],
+           !override.isEmpty {
+            let dir = URL(fileURLWithPath: override, isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        }
         let base = FileManager.default.urls(for: .applicationSupportDirectory,
                                             in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
