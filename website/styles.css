@@ -169,33 +169,26 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 .nav-links a:hover { background: var(--hover); color: var(--accent); }
 
 /* ---------- Hero ---------- */
-.hero { padding-block: 72px 88px; scroll-margin-top: 76px; }
-.hero-grid {
-  display: grid; grid-template-columns: 1.08fr 0.92fr;
-  gap: 56px; align-items: center;
+.hero { padding-block: 64px 88px; scroll-margin-top: 76px; text-align: center; }
+.hero-kicker {
+  font-size: 0.8rem; font-weight: 600; letter-spacing: 0.3em;
+  color: var(--muted);
 }
 .hero h1 {
+  margin-top: 14px;
   font-size: clamp(2.2rem, 4.4vw, 3.3rem);
   font-weight: 700; line-height: 1.18;
 }
 .hero-sub {
-  margin-top: 20px; font-size: 1.06rem; color: var(--muted); font-weight: 400;
-  max-width: 34em;
+  margin: 18px auto 0; font-size: 1.02rem; color: var(--muted); font-weight: 400;
+  max-width: 36em;
 }
-.hero-cta { display: flex; gap: 14px; margin-top: 30px; flex-wrap: wrap; }
-.hero-meta { margin-top: 16px; font-size: 0.82rem; color: var(--muted); font-weight: 400; }
-.hero-visual svg { width: 100%; height: auto; }
-
-/* hero 插画漂浮动画 */
-.float-a, .float-b, .float-c { transform-box: fill-box; transform-origin: center; }
-@media (prefers-reduced-motion: no-preference) {
-  .float-a { animation: floaty 5s ease-in-out infinite; }
-  .float-b { animation: floaty 6s ease-in-out 0.8s infinite; }
-  .float-c { animation: floaty 4.5s ease-in-out 1.6s infinite; }
-}
-@keyframes floaty {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-7px); }
+.hero-cta { display: flex; gap: 14px; margin-top: 28px; flex-wrap: wrap; justify-content: center; }
+.hero-meta { margin-top: 14px; font-size: 0.8rem; color: var(--faint); font-weight: 400; }
+.hero-shot { max-width: 980px; margin: 44px auto 0; }
+.hero-shot img {
+  display: block; width: 100%; height: auto;
+  border: 1px solid var(--line); border-radius: var(--radius-card);
 }
 
 /* ---------- 卡片（纸面 + 1px 发丝线，零阴影——层次靠留白） ---------- */
@@ -501,8 +494,6 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
   .game-progress { padding-bottom: 0; }
   .game-nav { width: 40px; height: 40px; top: 34%; }
   .hero { padding-block: 44px 56px; }
-  .hero-grid { grid-template-columns: 1fr; gap: 40px; }
-  .hero-visual { max-width: 440px; margin-inline: auto; }
   .nav-links { display: none; }
   .nav-inner { justify-content: space-between; }
   .world-grid { grid-template-columns: repeat(2, 1fr); }
