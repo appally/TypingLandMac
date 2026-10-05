@@ -205,44 +205,44 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
   border-radius: var(--radius-card);
 }
 
-/* ---------- 为什么不一样(对比表 + 创新卡) ---------- */
-.vs-table {
-  max-width: 980px; margin: 44px auto 0;
-  background: var(--surface);
-  border: 1px solid var(--line); border-radius: var(--radius-card);
-  overflow: hidden;
+/* ---------- 为什么不一样(对垒卡 + 次要项 + 佐证) ---------- */
+.vs-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr);
+  gap: 18px; max-width: 980px; margin: 44px auto 0;
 }
-.vs-head, .vs-row {
-  display: grid; grid-template-columns: 120px 1fr 1.3fr;
+.vs-card { padding: 22px 24px 24px; }
+.vs-them {
+  margin-top: 12px;
+  font-size: 0.85rem; font-weight: 400; color: var(--muted);
 }
-.vs-head {
-  background: var(--divider);
-  font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; color: var(--muted);
+.vs-us {
+  margin-top: 12px; padding: 14px 16px 15px;
+  background: var(--accent-soft); border-radius: 10px;
 }
-.vs-head span { padding: 11px 16px; }
-.vs-head .vs-kp { color: var(--accent); }
-.vs-row + .vs-row { border-top: 1px solid var(--divider); }
-.vs-dim {
-  padding: 15px 16px;
-  font-weight: 600; font-size: 0.85rem; color: var(--ink);
-}
-.vs-common {
-  padding: 15px 16px 15px 0;
-  font-size: 0.88rem; font-weight: 400; color: var(--muted);
-}
-.vs-kp {
-  padding: 15px 16px;
-  font-size: 0.88rem; font-weight: 500; color: var(--ink);
-  background: var(--accent-soft);
-  border-left: 1px solid var(--line);
-}
-.vs-kp::before {
+.vs-us h3 { font-size: 1.1rem; }
+.vs-us h3::before {
   content: "✓";
   color: var(--accent); font-weight: 700;
   margin-right: 8px;
 }
-.vs-note {
-  text-align: center; margin-top: 14px;
+.vs-us p { margin-top: 6px; font-size: 0.84rem; font-weight: 400; color: var(--ink); }
+.vs-chips {
+  margin-top: 22px; text-align: center;
+  font-size: 0.82rem; font-weight: 400; color: var(--muted);
+}
+.vs-chips span {
+  display: inline-block; margin: 4px 3px; padding: 5px 13px;
+  background: var(--surface);
+  border: 1px solid var(--line); border-radius: 999px;
+  font-weight: 500;
+}
+.vs-proof { max-width: 980px; margin: 40px auto 0; }
+.vs-proof img {
+  display: block; width: 100%; height: auto;
+  border: 1px solid var(--line); border-radius: var(--radius-card);
+}
+.vs-proof figcaption {
+  margin-top: 10px; text-align: center;
   font-size: 0.8rem; font-weight: 400; color: var(--muted);
 }
 
@@ -302,40 +302,67 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 .num-item span { font-size: 0.82rem; font-weight: 500; color: var(--muted); }
 
 /* ---------- 星乐场横向长卷 ---------- */
+.arcade-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 24px;
+}
+.arcade-head h2 { text-align: left; }
+.arcade-sub { max-width: 640px; }
+.game-progress {
+  flex: none; margin: 0; padding-bottom: 6px;
+  font-size: 0.9rem; color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.game-progress b { color: var(--ink); }
+
+.game-strip { position: relative; }
 .game-scroller {
   display: flex; gap: 20px;
   overflow-x: auto; scroll-snap-type: x mandatory;
   padding: 44px 24px 12px;
   scroll-padding-inline: 24px;
-  scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  scrollbar-width: none; /* 进度由箭头与计数表达 */
   /* 两端渐隐，提示横向还有内容 */
   mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
 }
+.game-scroller::-webkit-scrollbar { display: none; }
 @media (min-width: 1168px) {
   .game-scroller {
     padding-inline: calc(50vw - 536px);
     scroll-padding-inline: calc(50vw - 536px);
   }
+  .game-nav.prev { left: max(10px, calc(50vw - 536px - 54px)); }
+  .game-nav.next { right: max(10px, calc(50vw - 536px - 54px)); }
 }
 .game-card {
   flex: 0 0 330px; scroll-snap-align: start;
   padding: 14px 14px 20px;
+  transition: border-color .15s ease;
 }
-.game-vig { width: 100%; height: auto; border-radius: 10px; }
+.game-card:hover { border-color: var(--accent); }
+.game-cover { display: block; width: 100%; height: auto; border-radius: 10px; }
 .game-card h3 { font-size: 1.05rem; margin: 14px 6px 0; }
 .game-card p { font-size: 0.85rem; font-weight: 400; color: var(--muted); margin: 6px 6px 0; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .vig-fall  { animation: vig-bob 3.2s ease-in-out infinite; }
-  .vig-fall2 { animation: vig-bob 3.2s ease-in-out 1.1s infinite; }
-  .vig-float  { animation: vig-bob 4s ease-in-out infinite; }
-  .vig-float2 { animation: vig-bob 4s ease-in-out .9s infinite; }
-  .vig-float3 { animation: vig-bob 4s ease-in-out 1.7s infinite; }
-  .vig-slash { stroke-dasharray: 420; stroke-dashoffset: 0; animation: vig-slash 4.5s ease-in-out infinite; }
+/* 横卷导航：键帽圆钮，浮在留白带上 */
+.game-nav {
+  position: absolute; z-index: 2; top: 40%;
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  padding: 0; border-radius: 50%;
+  color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 0 var(--keycap-lip);
+  cursor: pointer;
+  transition: opacity .2s ease, transform .12s ease, box-shadow .12s ease;
 }
-@keyframes vig-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(9px); } }
-@keyframes vig-slash { 0%, 55%, 100% { stroke-dashoffset: 0; } 70%, 85% { stroke-dashoffset: -420; } }
+.game-nav svg { width: 18px; height: 18px; }
+.game-nav:hover { border-color: var(--faint); }
+.game-nav:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--keycap-lip); }
+.game-nav.prev { left: 10px; }
+.game-nav.next { right: 10px; }
+.game-nav.is-off { opacity: 0; pointer-events: none; }
 
 /* ---------- 书房三馆 ---------- */
 .shelf-grid {
@@ -538,6 +565,8 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
       animation-timeline: view();
       animation-range: entry 0% entry 55%;
     }
+    /* 卡片不参与横向 view(inline) 入场：scroll-padding 使吸附口内
+       边缘卡恒定只露 ~22px，透明度动画会永远停在半透明态。 */
   }
 }
 @keyframes reveal-in {
@@ -558,13 +587,11 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 }
 @media (max-width: 767px) {
   .section { padding-block: 64px; }
-  .vs-head { display: none; }
-  .vs-row { grid-template-columns: 1fr; }
-  .vs-dim { padding-bottom: 2px; color: var(--muted); font-size: 0.78rem; }
-  .vs-common { padding: 0 16px 10px; }
-  .vs-common::before { content: "常见做法 · "; }
-  .vs-kp { padding: 12px 16px; }
+  .vs-grid { grid-template-columns: 1fr; }
   .innov-grid { grid-template-columns: 1fr; }
+  .arcade-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .game-progress { padding-bottom: 0; }
+  .game-nav { width: 40px; height: 40px; top: 34%; }
   .hero { padding-block: 44px 56px; }
   .hero-grid { grid-template-columns: 1fr; gap: 40px; }
   .hero-visual { max-width: 440px; margin-inline: auto; }
