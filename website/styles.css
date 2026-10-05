@@ -236,58 +236,30 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
   border: 1px solid var(--line); border-radius: 999px;
   font-weight: 500;
 }
-.vs-proof { max-width: 980px; margin: 40px auto 0; }
-.vs-proof img {
-  display: block; width: 100%; height: auto;
-  border: 1px solid var(--line); border-radius: var(--radius-card);
-}
-.vs-proof figcaption {
-  margin-top: 10px; text-align: center;
-  font-size: 0.8rem; font-weight: 400; color: var(--muted);
-}
-
-.innov-grid {
-  display: grid; grid-template-columns: repeat(2, 1fr);
-  gap: 18px; margin-top: 40px;
-}
-.innov-card {
-  display: block; text-decoration: none;
-  padding: 24px 24px 20px;
-  transition: border-color .15s ease;
-}
-.innov-card:hover { border-color: var(--accent); }
-.innov-tag {
+.vs-tag {
   display: inline-block;
   font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em;
   color: var(--accent); background: var(--accent-soft);
   padding: 4px 11px; border-radius: 999px;
 }
-.innov-card h3 { margin-top: 12px; font-size: 1.1rem; }
-.innov-card p { margin-top: 8px; font-size: 0.88rem; font-weight: 400; color: var(--muted); }
-.innov-more {
-  display: inline-block; margin-top: 12px;
-  font-size: 0.82rem; font-weight: 600; color: var(--accent);
-}
 
-/* ---------- 课程世界 ---------- */
+/* ---------- 课程世界：一排七卡 ---------- */
 .world-grid {
-  display: flex; flex-wrap: wrap; justify-content: center;
-  gap: 18px; margin-top: 44px;
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px;
+  margin-top: 44px;
 }
 .world-card {
-  flex: 1 1 240px; max-width: 270px;
-  padding: 22px 18px 18px; text-align: center;
+  padding: 18px 10px 16px; text-align: center;
 }
 .world-disc {
-  width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 50%;
+  width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 50%;
   background: var(--wc, var(--accent));
   display: grid; place-items: center;
 }
-.world-disc svg { width: 30px; height: 30px; }
-.world-card h3 { font-size: 1.08rem; }
-.world-sub { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-top: 3px; }
-.world-path { margin: 14px auto 10px; width: 100%; max-width: 190px; height: auto; }
-.world-note { font-size: 0.78rem; font-weight: 400; color: var(--muted); line-height: 1.5; }
+.world-disc svg { width: 22px; height: 22px; }
+.world-card h3 { font-size: 0.98rem; }
+.world-sub { font-size: 0.74rem; font-weight: 500; color: var(--muted); margin-top: 2px; }
+.world-note { font-size: 0.74rem; font-weight: 400; color: var(--muted); line-height: 1.5; margin-top: 8px; }
 
 .num-strip {
   display: flex; justify-content: center; gap: 52px; flex-wrap: wrap;
@@ -384,71 +356,6 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
   background: var(--wc, var(--accent));
   opacity: 0.75;
 }
-
-/* ---------- 学习科学 Bento ---------- */
-.bento {
-  display: grid; gap: 20px; margin-top: 44px;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-areas: "a a b" "c d d";
-}
-.bento-a { grid-area: a; background: var(--accent-soft); }
-.bento-b { grid-area: b; display: flex; flex-direction: column; justify-content: center; }
-.bento-c { grid-area: c; }
-.bento-d { grid-area: d; background: var(--warning-soft); }
-.bento article { padding: 26px; }
-.bento h3 { font-size: 1.15rem; }
-.bento p { color: var(--muted); font-weight: 400; font-size: 0.92rem; margin-top: 8px; }
-.heatmap-wrap { margin-top: 18px; }
-.heatmap { width: 100%; height: auto; }
-.heat-legend { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-.legend-chip {
-  font-size: 0.75rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; color: #fff;
-}
-.legend-green { background: var(--accent); }
-.legend-yellow { background: var(--gold); color: var(--gold-ink); }
-.legend-red { background: var(--danger); }
-
-.drill-chip {
-  display: inline-block; margin-top: 18px;
-  background: var(--purple); color: #fff;
-  font-size: 0.8rem; font-weight: 600;
-  padding: 6px 14px; border-radius: 999px;
-}
-.drill-words { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-.drill-words span {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-weight: 500; font-size: 1.05rem; color: var(--ink);
-  background: var(--surface); border: 1px solid var(--line); border-radius: 9px;
-  padding: 7px 13px; box-shadow: 0 2px 0 var(--keycap-lip);
-}
-
-.finger-bars {
-  display: flex; align-items: flex-end; gap: 7px;
-  height: 110px; margin-top: 20px;
-}
-.finger-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
-.finger-col i {
-  display: block; width: 100%; max-width: 22px; height: var(--h);
-  background: var(--fc); border-radius: 5px 5px 2px 2px;
-  margin-top: auto;
-}
-.finger-col em {
-  font-style: normal; font-size: 0.62rem; font-weight: 500; color: var(--muted);
-  margin-top: 6px;
-}
-.confuse-chip {
-  display: inline-block; margin-top: 16px;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 0.8rem; font-weight: 500; color: var(--danger);
-  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
-  padding: 5px 13px;
-}
-
-.fair-list { list-style: none; margin-top: 18px; display: grid; gap: 14px; }
-.fair-list li { display: flex; gap: 12px; align-items: flex-start; }
-.fair-list .ic { color: var(--accent); width: 22px; height: 22px; margin-top: 2px; }
-.fair-list b { display: block; font-size: 0.95rem; }
-.fair-list span { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 
 /* ---------- 成长激励 ---------- */
 .tile-grid {
@@ -580,15 +487,11 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 @media (max-width: 1023px) {
   .shelf-grid { grid-template-columns: 1fr; }
   .tile-grid { grid-template-columns: repeat(2, 1fr); }
-  .bento {
-    grid-template-columns: 1fr 1fr;
-    grid-template-areas: "a a" "b c" "d d";
-  }
+  .world-grid { grid-template-columns: repeat(4, 1fr); }
 }
 @media (max-width: 767px) {
   .section { padding-block: 64px; }
   .vs-grid { grid-template-columns: 1fr; }
-  .innov-grid { grid-template-columns: 1fr; }
   .arcade-head { flex-direction: column; align-items: flex-start; gap: 4px; }
   .game-progress { padding-bottom: 0; }
   .game-nav { width: 40px; height: 40px; top: 34%; }
@@ -597,14 +500,12 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
   .hero-visual { max-width: 440px; margin-inline: auto; }
   .nav-links { display: none; }
   .nav-inner { justify-content: space-between; }
-  .world-card { flex-basis: calc(50% - 9px); max-width: none; }
-  .bento { grid-template-columns: 1fr; grid-template-areas: "a" "b" "c" "d"; }
+  .world-grid { grid-template-columns: repeat(2, 1fr); }
   .parents-grid { grid-template-columns: 1fr; gap: 36px; }
   .footer-inner { flex-direction: column; }
   .footer-links { margin-inline: 0; }
 }
 @media (max-width: 479px) {
-  .world-card { flex-basis: 100%; }
   .tile-grid { grid-template-columns: 1fr; }
   .hero-cta .btn3d { width: 100%; }
   .num-strip { gap: 28px; }
