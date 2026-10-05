@@ -91,8 +91,6 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
   color: var(--muted);
   margin-bottom: 12px;
 }
-.parents-copy .eyebrow { text-align: left; }
-.parents-copy h2 { text-align: left; }
 
 .ic { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; }
 
@@ -402,16 +400,6 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 .badge-pill .ic { color: var(--gold); }
 
 /* ---------- 家长与隐私 ---------- */
-.parents-grid {
-  display: grid; grid-template-columns: 0.95fr 1.05fr;
-  gap: 56px; align-items: center;
-}
-.parents-visual svg { width: 100%; height: auto; }
-.check-list { list-style: none; margin-top: 26px; display: grid; gap: 18px; }
-.check-list li { display: flex; gap: 13px; align-items: flex-start; }
-.check-list .ic { color: var(--accent); width: 24px; height: 24px; margin-top: 1px; }
-.check-list b { display: block; font-size: 1rem; }
-.check-list span { font-size: 0.88rem; font-weight: 400; color: var(--muted); }
 
 /* ---------- 下载 ---------- */
 .section-download {
@@ -509,7 +497,6 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
   .nav-links { display: none; }
   .nav-inner { justify-content: space-between; }
   .world-grid { grid-template-columns: repeat(2, 1fr); }
-  .parents-grid { grid-template-columns: 1fr; gap: 36px; }
   .footer-inner { flex-direction: column; }
   .footer-links { margin-inline: 0; }
 }
