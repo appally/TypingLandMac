@@ -186,10 +186,30 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 .hero-cta { display: flex; gap: 14px; margin-top: 28px; flex-wrap: wrap; justify-content: center; }
 .hero-meta { margin-top: 14px; font-size: 0.8rem; color: var(--faint); font-weight: 400; }
 .hero-shot { max-width: 980px; margin: 44px auto 0; }
-.hero-shot img {
-  display: block; width: 100%; height: auto;
-  border: 1px solid var(--line); border-radius: var(--radius-card);
+/* Mac 窗口卡：柔和投影 + 发丝线，替代裸贴截图 */
+.mac-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 30px 60px -30px rgba(43, 42, 38, 0.25),
+              0 12px 24px -18px rgba(43, 42, 38, 0.12);
 }
+.mac-bar {
+  display: flex; align-items: center; gap: 7px;
+  padding: 11px 14px;
+  background: #FBFAF6;
+  border-bottom: 1px solid var(--divider);
+}
+.mac-bar i { width: 11px; height: 11px; border-radius: 50%; }
+.mac-bar i:nth-child(1) { background: #DFA096; }
+.mac-bar i:nth-child(2) { background: #E2CB92; }
+.mac-bar i:nth-child(3) { background: #A9C2A0; }
+.mac-bar span {
+  margin-inline: auto; padding-right: 44px;
+  font-size: 0.78rem; font-weight: 500; color: var(--faint);
+}
+.mac-card img { display: block; width: 100%; height: auto; }
 
 /* ---------- 卡片（纸面 + 1px 发丝线，零阴影——层次靠留白） ---------- */
 .card {
