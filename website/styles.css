@@ -487,7 +487,12 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 @media (max-width: 1023px) {
   .shelf-grid { grid-template-columns: 1fr; }
   .tile-grid { grid-template-columns: repeat(2, 1fr); }
-  .world-grid { grid-template-columns: repeat(4, 1fr); }
+  /* 一排七卡保持到 768px：窄桌面整排收紧一号 */
+  .world-card { padding: 14px 6px 12px; }
+  .world-disc { width: 36px; height: 36px; margin-bottom: 8px; }
+  .world-disc svg { width: 18px; height: 18px; }
+  .world-card h3 { font-size: 0.88rem; }
+  .world-sub, .world-note { font-size: 0.68rem; }
 }
 @media (max-width: 767px) {
   .section { padding-block: 64px; }
