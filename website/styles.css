@@ -288,14 +288,14 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 
 /* ---------- 星乐场横向长卷（全屏拉通） ---------- */
 .arcade-head {
-  display: flex; align-items: flex-end; justify-content: space-between;
-  gap: 24px;
+  display: flex; flex-direction: column; align-items: center;
+  text-align: center;
   padding-inline: 32px;
 }
-.arcade-head h2 { text-align: left; }
+.arcade-head h2 { text-align: center; }
 .arcade-sub { max-width: 640px; }
 .game-progress {
-  flex: none; margin: 0; padding-bottom: 6px;
+  margin: 16px 0 0;
   font-size: 0.9rem; color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -503,8 +503,7 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 @media (max-width: 767px) {
   .section { padding-block: 64px; }
   .vs-grid { grid-template-columns: 1fr; }
-  .arcade-head { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .game-progress { padding-bottom: 0; }
+  .arcade-sub { max-width: none; }
   .game-nav { width: 40px; height: 40px; top: 34%; }
   .hero { padding-block: 44px 56px; }
   .nav-links { display: none; }
