@@ -30,6 +30,8 @@ launch_diag() {
   # 命令替换要等 App 退出才返回（等于永远卡住）。直接在主 shell 启动，用 $! 取 PID。
   cp "Packages/TypeStarMac/.build/debug/TypeStar" "/tmp/TypeStarDiag"
   cp -R "Packages/TypeStarMac/.build/debug/TypeStarMac_TypeStarCore.bundle" /tmp/
+  # 应用 target 自身资源包（2026-10 起随 swift build 产出，缺它启动即 fatalError）
+  cp -R "Packages/TypeStarMac/.build/debug/TypeStarMac_TypeStar.bundle" /tmp/
   TYPESTAR_DIAG_PUSH=practice \
 TYPESTAR_DIAG_GAME="$GAME" \
 TYPESTAR_DIAG_AUTOPLAY=fast \
