@@ -53,9 +53,13 @@ final class AppModel {
 
     init() {
         // 诊断隔离：TYPESTAR_STORE=<目录> 把存档指到临时目录（测试/自动打分
-        // 专用），配合 TYPESTAR_DIAG_AUTOPLAY 跑整局也不会污染真实进度
+        // 专用，仅 DEBUG），配合 TYPESTAR_DIAG_AUTOPLAY 跑整局也不会污染真实进度
+        #if DEBUG
         let diagStoreDir = ProcessInfo.processInfo.environment[AppDiagnostics.store]
             .map(URL.init(fileURLWithPath:))
+        #else
+        let diagStoreDir: URL? = nil
+        #endif
         let loaded = ProgressStore(directory: diagStoreDir)
         // 内置课程损坏也不闪退：空课程兜底 + 界面提示（启动即崩溃过不了审核）
         let curriculum = CurriculumStore.makeResilient()
@@ -817,6 +821,36 @@ enum VocabDrill: String, Hashable, CaseIterable, Identifiable {
             default: return rawValue
             }
         default: return rawValue
+        }
+    }
+
+    /// 学法一句话说明（书详情页练法行的随选解释，选中即换——
+    /// 「看词打字/看义打词」对新用户是黑话，名字旁边永远有一句人话）。
+    /// 回忆型学法（hidesTarget）带「宽松模式」标记，与原练法提示同文案
+    func blurb(for kind: ContentKind) -> String {
+        switch (kind, self) {
+        case (.vocab, .seeWord), (.chinese, .seeWord):
+            return "看词照打，熟悉拼写与键位"
+        case (.vocab, .seeMeaning), (.chinese, .seeMeaning):
+            return "看释义拼出词 · 宽松模式"
+        case (.vocab, .dictation):
+            return "听音拼写 · 宽松模式"
+        case (.vocab, .sentence):
+            return "整句跟打，在语境里记词"
+        case (.poem, .seeWord):
+            return "看着诗句跟打，熟悉字词与节奏"
+        case (.poem, .seeMeaning):
+            return "凭记忆默写全诗 · 宽松模式"
+        case (.poem, .fillBlank):
+            return "补写缺字 · 宽松模式"
+        case (.poem, .fullPoem):
+            return "全诗按序连打，通关即「成诗时刻」"
+        case (.library, .seeWord):
+            return "一页一局，句子按阅读顺序连打"
+        case (.library, .fullPoem):
+            return "同章各页句子按序连打，一章一局"
+        default:
+            return rawValue
         }
     }
 }

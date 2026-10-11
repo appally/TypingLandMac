@@ -79,7 +79,7 @@ targets:
       configs:
         # Debug 不挂沙盒：沙盒会把数据目录迁进 ~/Library/Containers，
         # ~/Library/Application Support 下的外部词包（VocabPacks）立即失效，
-        # 书架只剩内置 3+1 本（entitlements 注释里的同款坑）。空值 = 无 entitlements。
+        # 书架只剩内置书（entitlements 注释里的同款坑）。空值 = 无 entitlements。
         Debug:
           CODE_SIGN_ENTITLEMENTS: ""
 

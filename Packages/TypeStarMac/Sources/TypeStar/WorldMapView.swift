@@ -69,9 +69,10 @@ struct WorldMapView: View {
                 .onKeyPress { press in
                     handleMapKey(press, proxy: proxy)
                 }
+                #if DEBUG
                 // 诊断模式：1.5 秒后滚动定位（默认滚到最后一个世界，配合 AppRoot 的第二张自截；
                 // TYPESTAR_DIAG_MAP=current 改为滚到当前关，截"进行中"的课程视觉；
-                // =top 停在页顶，验证页头/继续学习卡视觉）
+                // =top 停在页顶，验证页头/继续学习卡视觉）——与下方 PUSH 钩子同为 DEBUG 专属
                 .task {
                     guard ProcessInfo.processInfo.environment[AppDiagnostics.diag] == "1" else { return }
                     try? await Task.sleep(for: .seconds(1.5))
@@ -83,6 +84,7 @@ struct WorldMapView: View {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
                 }
+                #endif
                 #if DEBUG
                 // 诊断钩子：TYPESTAR_DIAG_PUSH=practice 直达当前关第一课时的练习场
                 // （无头截图验证布局用，与 StatsView 的 report 钩子同款）。

@@ -13,6 +13,8 @@ import TypeStarCore
 // 2026-10 走查：搁板从逐卡拼板改行级通长板（接缝源：每段板各自拉伸
 // 木纹 + 各自投影，卡界错位成竖缝）；材质烘焙三件套（无缝木纹 / 断续
 // 纱段布纹 / 纸纤）+ 精装折面沟 + 内倒角 + 凹版水印，书与板都有了实物质感。
+// 同月二次走查：布面精装封面的居中首字大水印退场（同系列书共享首字，
+// 一排四个「人」读成复制粘贴），书名移进纸面题签 + 盲压规线框的经典版式。
 
 /// 书房分馆 TAB（并列入口）。显示名用内容语言（英语/诗词/文学），
 /// rawValue 进 AppPreferences.shelfHall 跨启动记忆
@@ -443,7 +445,7 @@ struct BookshelfView: View {
     }
 
     // MARK: 文学馆书架：整本书打字（一本书一个世界，页 = 章节，页内句子按序连打）。
-    // 儿童书在前；成人书卡片带「成人」签，儿童档案点击先过家长门
+    // 儿童书在前；成人书不挂签，儿童档案点击先过家长门
 
     private var libraryShelf: some View {
         ShelfRows(books: libraryBooks, card: { libraryBookCard($0) })
@@ -452,11 +454,11 @@ struct BookshelfView: View {
     }
 
     /// 文库书卡：装帧用初版真封面（缺图回落布面精装）；
-    /// 徽章只留「成人」——家长门信号是功能，真封面自带书名，「名著」签是纯装饰噪音；
+    /// 不挂「成人」签——真封面自带书名，分级交给家长门把守：
     /// 成人书 + 儿童档案 = 家长门先行
     private func libraryBookCard(_ book: WorldData) -> BookCard {
         var card = bookCard(book,
-                            badge: book.isAdultOnly ? "成人" : nil,
+                            badge: nil,
                             trial: false,
                             wordCount: appModel.curriculum.sentenceCount(of: book))
         if needsAdultGate(book) {
@@ -510,7 +512,7 @@ struct BookshelfView: View {
             Text("书房还没有书")
                 .font(.system(size: DS.FontSize.headline, weight: .semibold))
                 .foregroundStyle(Duo.text)
-            Text("在「设置 → 词库」导入词包 .json 文件，新词书立即出现在书架。\n词包可通过官网提供的配套工具生成（四级 / 考研 / 雅思等 50+ 本）。")
+            Text("在「设置 → 数据 → 词库」导入词包 .json 文件，新词书立即出现在书架。\n也可以导入整本 .txt / .md，自动切句分页成一本书。")
                 .font(.system(size: DS.FontSize.body, weight: .medium))
                 .foregroundStyle(Duo.dim)
                 .multilineTextAlignment(.center)
@@ -943,10 +945,12 @@ enum BookTexture {
 }
 
 // MARK: - 装帧封面（书架卡与书详情头卡共用）：分馆三种装帧——
-// 词汇 = 布面精装（垂直受光 + 书脊棱线高光）；诗词 = 宣纸线装（朱线 + 题签）；
-// 文库 = 公版初版真封面（扫描件，来源与许可见 docs/book-covers.md）。
+// 词汇 = 布面精装（盲压规线框 + 纸面题签，书名印在签上）；诗词 = 宣纸线装
+// （朱线 + 题签）；文库 = 公版初版真封面（扫描件，来源与许可见 docs/book-covers.md）。
 // 书的厚度交给书脊与落地影表达。曾垫「右下露 3px 纸页块」造厚度，
-// 但米色边贴着圆角绕一圈，深色画布上读成「边缘描线」，删（2026-09 走查）。
+// 但米色边贴着圆角绕一圈，深色画布上读成「边缘描线」，删（2026-09 走查）；
+// 居中首字大水印同月删——同系列书共享首字，一排四个「人」读成复制粘贴，
+// 换盲压框 + 题签的经典版式（2026-10 走查）。
 
 /// 真实书封资产：Resources/BookCovers/cover_lib<world id>.jpg。
 /// 文学馆的公版初版封面/扉页扫描（1929 年前出版，作品与复制品均无版权负担）；
@@ -994,10 +998,11 @@ struct BookCoverArt: View {
     var titleSize: CGFloat = 17
     /// 付费书未解锁：封面学段徽章旁加「试读」引导签（书房书店可发现性）
     var trialTag = false
+    /// 装帧元素随开本缩放（书架 240pt 高 = 1，详情 156 / 付费页 96 按
+    /// displayHeight/240 收缩；钳在 0.55 以上，再小的开本也保住装帧细节）
+    var coverScale: CGFloat = 1
 
     private var palette: (color: Color, edge: Color) { Duo.worldPalette(colorHex) }
-    /// 封面排印色：深封面用白字，浅莫兰迪封面转墨字（白字浮在浅布面上是「廉价感」主源）
-    private var titleInk: Color { coverIsLight ? DS.ink : .white }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -1071,11 +1076,22 @@ struct BookCoverArt: View {
         )
     }
 
-    // MARK: 词汇馆：布面精装
+    // MARK: 词汇馆：布面精装（盲压规线框 + 纸面题签）
+    // 2026-10 走查重排：旧版把书名首字凹嵌在封面正中做大水印——同系列书共享
+    // 首字（人教系一排四个「人」），大字读不出装帧只读成「印错的名字」；书名
+    // 白字平贴布面也没有印刷工艺。改用真实布面精装的两件套版式：
+    //   ① 盲压规线框——素压（无墨）凹槽边饰，只压在封面板上（避开书脊折面），
+    //     每道规线「上暗线下亮线」错位 0.8pt 读成顶光下的压痕；
+    //   ② 纸面题签——书名印在贴上去的米白纸签上（布脊纸面装的贴签工艺），
+    //     签纸自带纸纹与印刷细框，贴面影读出「贴」；签上排「学段行（丛书位）
+    //     → 墨规线 → 书名」，墨字带微量亮影读成铅印压进纸里。
+    // 签纸恒为浅色、书名恒为深墨——浅色布面配白字的「廉价感」源头随之消失。
 
     private var vocabCover: some View {
-        ZStack(alignment: .topLeading) {
-            let watermark = String(title.prefix(1))
+        let s = coverScale
+        let spineWidth = max(6, 14 * s)
+        let foldOffset = spineWidth + max(1, 2.5 * s)
+        return ZStack(alignment: .topLeading) {
             // 布面：垂直受光（顶亮 → 中间本色 → 底部微沉）
             RoundedRectangle(cornerRadius: 9)
                 .fill(LinearGradient(stops: [
@@ -1091,24 +1107,16 @@ struct BookCoverArt: View {
                 .init(color: .clear, location: 0.93),
                 .init(color: .black.opacity(0.10), location: 1),
             ], startPoint: .leading, endPoint: .trailing)
-            // 压印水印：首字凹嵌布面——上缘暗影 + 下缘亮棱 + 本体，
-            // 三层错位 0.8pt 读成「压痕」；亮棱只给 5%，浓了读成白色贴花
-            ZStack {
-                Text(watermark)
-                    .font(.system(size: 84, weight: .bold, design: .serif))
-                    .foregroundStyle(Color.black.opacity(0.09))
-                    .offset(y: -0.7)
-                Text(watermark)
-                    .font(.system(size: 84, weight: .bold, design: .serif))
-                    .foregroundStyle(Color.white.opacity(0.05))
-                    .offset(y: 0.7)
-                Text(watermark)
-                    .font(.system(size: 84, weight: .bold, design: .serif))
-                    .foregroundStyle(titleInk.opacity(0.06))
-            }
-            .scaleEffect(x: 0.9, y: 1.1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .offset(x: 14, y: -10)
+            // ① 盲压规线框：封面板上的素压边饰（凹槽同款明暗对），浓了读成描边
+            stampedGroove
+                .padding(.leading, foldOffset + 4 * s)
+                .padding(.trailing, 5)
+                .padding(.vertical, 5)
+            // 板心小饰：框内一枚盲压菱花，书名移进纸签后板面上部的收笔
+            stampedDiamond
+                .frame(maxWidth: .infinity)
+                .padding(.top, 6 + 10 * s)
+                .offset(x: foldOffset / 2)
             // 顶部一道环境反光
             RoundedRectangle(cornerRadius: 9)
                 .fill(LinearGradient(colors: [.white.opacity(0.12), .clear],
@@ -1123,54 +1131,21 @@ struct BookCoverArt: View {
                     .fill(LinearGradient(colors: [palette.edge.darkened(0.02),
                                                   palette.edge.darkened(0.20)],
                                          startPoint: .top, endPoint: .bottom))
-                    .frame(width: 14)
+                    .frame(width: spineWidth)
                 Rectangle()
                     .fill(Color.black.opacity(0.22))
-                    .frame(width: 1.5)
+                    .frame(width: max(0.9, 1.5 * s))
                 Rectangle()
                     .fill(Color.white.opacity(0.28))
-                    .frame(width: 1)
+                    .frame(width: max(0.7, s))
                 Spacer(minLength: 0)
             }
-            // 版面文：学段徽章（上）→ 短规线 + 书名排印（下）
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    if let icon, !icon.isEmpty {
-                        Image(systemName: icon)
-                            .font(.system(size: 9, weight: .semibold))
-                    }
-                    if let badge, !badge.isEmpty {
-                        Text(badge)
-                            .font(.system(size: 10, weight: .medium))
-                            .tracking(0.5)
-                    }
-                    if trialTag {
-                        Text("· 试读")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(titleInk == .white
-                                             ? Color(hex: "#F5D27A") : DS.accent)
-                    }
-                }
-                .foregroundStyle(titleInk.opacity(0.75))
-                Spacer(minLength: 0)
-                Rectangle()
-                    .fill(titleInk.opacity(0.55))
-                    .frame(width: 26, height: 2)
-                Text(title)
-                    .font(.system(size: titleSize, weight: .semibold, design: .serif))
-                    .foregroundStyle(titleInk)
-                    // 印刷凹凸：字墨压进布面的细微落影
-                    .shadow(color: .black.opacity(titleInk == .white ? 0.28 : 0.14),
-                            radius: 0.7, x: 0, y: 0.8)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.72)
-                    .multilineTextAlignment(.leading)
-                    .lineSpacing(2)
-                    .padding(.top, 8)
-            }
-            .padding(.leading, 14 + 2.5 + 12)   // 书脊 + 折缝 + 呼吸
-            .padding(.trailing, 12)
-            .padding(.vertical, 13)
+            // ② 纸面题签：贴在板面下部，签条离右规线留出布面呼吸
+            titleLabel
+                .padding(.leading, foldOffset + 7 * s)
+                .padding(.trailing, max(9, 24 * s))
+                .padding(.bottom, max(9, 14 * s))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
         .clipShape(RoundedRectangle(cornerRadius: 9))
         // 精装板厚：内倒角（上缘受光、下缘入影）——封面板材的 1pt 收笔
@@ -1182,6 +1157,102 @@ struct BookCoverArt: View {
                                                       .black.opacity(0.24)],
                                              startPoint: .top, endPoint: .bottom),
                               lineWidth: 1)
+        )
+    }
+
+    /// 盲压凹槽规线（双细一组）：每道「上暗 + 下亮」错位 0.8pt——顶光下
+    /// 凹槽上缘背光、下缘受光的压痕语言；无墨素压，浓了读成描边框
+    private var stampedGroove: some View {
+        ZStack {
+            stampedGrooveRule
+            stampedGrooveRule.padding(3.2)
+        }
+    }
+
+    private var stampedGrooveRule: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 4.5)
+                .strokeBorder(Color.black.opacity(0.15), lineWidth: 0.8)
+            RoundedRectangle(cornerRadius: 4.5)
+                .strokeBorder(Color.white.opacity(0.19), lineWidth: 0.8)
+                .offset(y: 0.8)
+        }
+    }
+
+    /// 板心菱花：素压小饰（凹槽同款明暗对），板面上部的一点装帧收笔
+    private var stampedDiamond: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.black.opacity(0.11))
+                .frame(width: 5.5, height: 5.5)
+                .rotationEffect(.degrees(45))
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.white.opacity(0.14))
+                .frame(width: 5.5, height: 5.5)
+                .rotationEffect(.degrees(45))
+                .offset(y: 0.8)
+        }
+    }
+
+    /// 纸面题签：米白签纸（渐变 + 纸纹 + 印刷细框 + 贴面影），贴在板面下部，
+    /// 签上「学段行（丛书位）→ 墨规线 → 书名」居中排印——签条是贴上去的
+    /// 印刷品，居中版式才是签条自己的语言（板面排印的左对齐留给布面）；
+    /// 书名墨字带铅印压痕（亮影垫底）
+    private var titleLabel: some View {
+        VStack(alignment: .center, spacing: 0) {
+            HStack(spacing: 4) {
+                if let icon, !icon.isEmpty {
+                    Image(systemName: icon)
+                        .font(.system(size: 9, weight: .semibold))
+                }
+                if let badge, !badge.isEmpty {
+                    Text(badge)
+                        .font(.system(size: 10, weight: .medium))
+                        .tracking(0.5)
+                }
+                if trialTag {
+                    Text("· 试读")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(PoemInk.sealRed)
+                }
+            }
+            .foregroundStyle(PoemInk.ink.opacity(0.62))
+            Rectangle()
+                .fill(PoemInk.ink.opacity(0.34))
+                .frame(width: 26, height: 1.4)
+                .padding(.top, 7)
+            Text(title)
+                .font(.system(size: titleSize, weight: .semibold, design: .serif))
+                .foregroundStyle(PoemInk.ink)
+                // 铅印压痕：墨字压进纸里，下缘一线纸面受光
+                .shadow(color: .white.opacity(0.5), radius: 0.4, x: 0, y: 0.6)
+                .lineLimit(3)
+                .minimumScaleFactor(0.72)
+                .multilineTextAlignment(.center)
+                .lineSpacing(2)
+                .padding(.top, 7)
+        }
+        .padding(.horizontal, max(6, 10 * coverScale))
+        .padding(.vertical, max(6, 9 * coverScale))
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 3)
+                .fill(LinearGradient(colors: [Color(hex: "#FBF7EC"),
+                                              Color(hex: "#F0E8D4")],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay(
+                    Image(nsImage: BookTexture.paper)
+                        .resizable(resizingMode: .tile)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                )
+                // 签上印刷细框：题签的印制收笔（墨印，区别于布面的素压）
+                .overlay(
+                    RoundedRectangle(cornerRadius: 2)
+                        .strokeBorder(PoemInk.ink.opacity(0.22), lineWidth: 0.7)
+                        .padding(2.6)
+                )
+                // 贴面影：签纸是贴上去的，一点紧影浮于布面
+                .shadow(color: .black.opacity(0.22), radius: 2.2, x: 0, y: 1.4)
         )
     }
 
@@ -1254,14 +1325,6 @@ struct BookCoverArt: View {
             .overlay(Circle().strokeBorder(DS.onFill.opacity(0.55), lineWidth: 1.5))
             .shadow(color: DS.gold.opacity(0.35), radius: 3, y: 1)
     }
-
-    /// 封面明暗：vocabPalette 已对亮度做钳制，直接对钳制后的主色取感知亮度，
-    /// 浅莫兰迪封面转墨字（白字浮在浅布面上是「廉价感」主源）
-    private var coverIsLight: Bool {
-        guard let ns = NSColor(palette.color).usingColorSpace(.sRGB) else { return false }
-        let luma = 0.299 * ns.redComponent + 0.587 * ns.greenComponent + 0.114 * ns.blueComponent
-        return luma >= 0.60
-    }
 }
 
 /// 竖直虚线（线装缝线用）
@@ -1310,7 +1373,8 @@ struct BookCoverView: View {
                      icon: icon.isEmpty ? nil : icon,
                      colorHex: colorHex,
                      kind: kind,
-                     titleSize: 14)
+                     titleSize: 14,
+                     coverScale: min(1, max(0.55, displayHeight / 240)))
             .aspectRatio(worldId.map { BookCoverAssets.displayAspect(worldId: $0, kind: kind) }
                                ?? 0.76,
                          contentMode: .fit)
@@ -1447,33 +1511,71 @@ struct BookDetailView: View {
                           compact: true,
                           kind: kind)
                 .frame(width: 116)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(world.subtitle)
+            VStack(alignment: .leading, spacing: 9) {
+                // 丛书定位行：滤掉数据 subtitle 里的纯数字统计段（N 词 / N 组）——
+                // 统计归统计行、来源归来源行，同一数字不在两行各念一遍
+                Text(Self.provenanceText(world.subtitle))
                     .font(.system(size: 13))
                     .foregroundStyle(Duo.dim)
-                DuoProgress(value: fraction, color: palette.color, height: 8)
-                Text(progressLine(progress: progress, words: words))
-                    .font(.system(size: 12))
-                    .monospacedDigit()
-                    .foregroundStyle(Duo.text)
-                Button {
-                    startNext()
-                } label: {
-                    Text(headerActionTitle(progress: progress))
+                // 统计行：进度条限宽与数字同行——全宽空轨道会读成「分隔线」，
+                // 挨着数字才读成进度控件
+                HStack(spacing: 10) {
+                    DuoProgress(value: fraction, color: palette.color, height: 8)
+                        .frame(width: 170)
+                    Text(progressLine(progress: progress, words: words))
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(Duo.text)
                 }
-                .buttonStyle(DuoButtonStyle(color: palette.color, edge: palette.edge))
+                // CTA 行：键帽限宽（单一动作拉满 600pt 就没了键帽的物理感），
+                // 旁注「约 N 分钟」预告点击成本（口径与今日任务卡一致）
+                HStack(spacing: 12) {
+                    Button {
+                        startNext()
+                    } label: {
+                        Text(headerActionTitle(progress: progress))
+                    }
+                    .buttonStyle(DuoButtonStyle(color: palette.color, edge: palette.edge))
+                    .frame(width: 210)
+                    if let minutes = nextUpInfo() {
+                        Text("约 \(minutes) 分钟")
+                            .font(.system(size: 12, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Duo.dim)
+                    }
+                }
+                .padding(.top, 3)
             }
         }
+        // 撑满内容列：HStack 全是定宽子项会缩成理想宽（约 514pt），
+        // 比下方搜索框/章节列表（664pt）窄出一截，看起来像没对齐
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .courseCard(strong: true)
     }
 
-    /// 进度行：付费书未解锁时标注试读范围（家长侧的预期管理）
+    /// 丛书定位文案：按「·」分段滤掉纯数字统计段（“678 词”“14 组”），
+    /// 段级整段匹配（防误伤书名式内容如「301 词根速记」）；滤空则退回原文
+    static func provenanceText(_ subtitle: String) -> String {
+        let statsPattern = #/^[\d]+\s*(词|组|句|首|页|课)$/#
+        let kept = subtitle
+            .split(separator: "·")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && $0.firstMatch(of: statsPattern) == nil }
+        let joined = kept.joined(separator: " · ")
+        return joined.isEmpty ? subtitle : joined
+    }
+
+    /// 进度行：没开过就说「未开始」（与书架标牌同一原则，不用 0/14 刷存在感）；
+    /// 付费书未解锁时标注试读范围（家长侧的预期管理）
     private func progressLine(progress: (done: Int, total: Int), words: Int) -> String {
         if progress.done >= progress.total && progress.total > 0 {
             return "全书完成！再打一遍巩固课，会越打越快"
         }
-        let base = "\(progress.done)/\(progress.total) \(kind.stageNoun) · \(words) \(kind.unitNoun)"
+        let stage = progress.done == 0
+            ? "未开始 · 共 \(progress.total) \(kind.stageNoun)"
+            : "\(progress.done)/\(progress.total) \(kind.stageNoun)"
+        let base = "\(stage) · \(words) \(kind.unitNoun)"
         return bookOpen ? base
             : base + " · 前 \(BookCatalog.shared.trialStages) \(kind.stageNoun)免费试读"
     }
@@ -1507,25 +1609,17 @@ struct BookDetailView: View {
                                label: { $0.title(for: kind) },
                                tint: palette.color)
             Spacer()
-            if drill.hidesTarget {
-                Text(drillHintText)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Duo.orange)
-            }
+            // 尾部死白换当前学法的一句话说明（选中即换，解释「这是什么练法」）；
+            // 回忆型学法的「宽松模式」标记保持橙色加粗——它是行为提示不是注解
+            Text(drill.blurb(for: kind))
+                .font(.system(size: 11, weight: drill.hidesTarget ? .bold : .medium))
+                .foregroundStyle(drill.hidesTarget ? Duo.orange : Duo.dim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 4)
         .onChange(of: drill) { _, v in
             AppPreferences.set(v.rawValue, forKey: drillKey)
-        }
-    }
-
-    /// 宽松模式提示：按学法说明「题目是什么、怎么算过」
-    private var drillHintText: String {
-        switch drill {
-        case .fillBlank: return "补写缺字 · 宽松模式"
-        case .dictation: return "听音拼写 · 宽松模式"
-        default:
-            return kind == .poem ? "凭记忆默写 · 宽松模式" : "凭记忆拼写 · 宽松模式"
         }
     }
 
@@ -1645,6 +1739,8 @@ struct BookDetailView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 7) {
+                // 标题行带着成绩走：星级/解锁键与组名同行（星星是这一组的成绩，
+                // 不是整行的页脚），课时胶囊行因此独占整行宽——长课名不再截断
                 HStack(spacing: 8) {
                     Text(stage.title)
                         .font(.system(size: 15, weight: .medium))
@@ -1663,6 +1759,12 @@ struct BookDetailView: View {
                             .foregroundStyle(Duo.lockedIcon)
                             .help("先通过上一课")
                     }
+                    Spacer(minLength: 10)
+                    if payLocked {
+                        unlockStageButton
+                    } else {
+                        CourseStarsView(stars: best, count: 5, size: 11)
+                    }
                 }
                 // 课时胶囊：学词 A/B/C + 巩固，点一个练一局（付费锁定章禁用）
                 HStack(spacing: 8) {
@@ -1670,12 +1772,6 @@ struct BookDetailView: View {
                         lessonPill(lesson, stage: stage, unlocked: unlocked, payLocked: payLocked)
                     }
                 }
-            }
-            Spacer()
-            if payLocked {
-                unlockStageButton
-            } else {
-                CourseStarsView(stars: best, count: 5, size: 11)
             }
         }
         .padding(14)
@@ -1718,6 +1814,7 @@ struct BookDetailView: View {
                     .font(.system(size: 10, weight: .bold))
                 Text(lesson.title)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(unlocked && !payLocked && hasContent ? palette.color : Duo.lockedIcon)
@@ -1770,19 +1867,35 @@ struct BookDetailView: View {
         return false
     }
 
-    /// 继续学习：第一个没拿星且未锁章节的第一个"当前形式可练"课时；
-    /// 该章没有可练课时（如例句模式下词表无例句）则顺延到下一章，绝不开 0 单元死局。
-    /// 付费书试读读完（无章可练）→ 直接进解锁流程
-    private func startNext() {
+    /// 第一个「当前学法可练」的课时（头卡 CTA 与预告共用同一搜索内核）：
+    /// 没拿星的第一章 → 没章可练时从头找复习章；付费锁定的章跳过
+    private func nextPlayableLesson() -> (stage: StageData, lesson: LessonData)? {
         let remaining = world.stages.drop { (stars[$0.id] ?? 0) != 0 }
-        let searchOrder = remaining.isEmpty ? world.stages : Array(remaining)
+        let searchOrder = remaining.isEmpty ? Array(world.stages) : Array(remaining)
         for stage in searchOrder {
             guard !storeLocked(stage) else { continue }
             if let lesson = stage.lessons.first(where: { appModel.vocabLessonReady($0, drill: drill) }) {
-                onStart(appModel.bookPlan(world: world, stage: stage, lesson: lesson, drill: drill))
-                return
+                return (stage, lesson)
             }
         }
-        if !bookOpen { unlockFlow = .gate }
+        return nil
+    }
+
+    /// 头卡 CTA 旁注：接着要打的那一课的预计时长（约 N 分钟，
+    /// 与今日任务卡同一 7.5s/单元口径）；无可练课时（试读读完）返回 nil
+    private func nextUpInfo() -> Int? {
+        guard let hit = nextPlayableLesson() else { return nil }
+        let plan = appModel.bookPlan(world: world, stage: hit.stage, lesson: hit.lesson, drill: drill)
+        return max(1, Int(Double(plan.units.count) * 7.5 / 60))
+    }
+
+    /// 继续学习：第一节可练课直接起局；付费书试读读完（无章可练）→ 进解锁流程。
+    /// 例句模式下词表无例句的课自动顺延，绝不开 0 单元死局
+    private func startNext() {
+        if let hit = nextPlayableLesson() {
+            onStart(appModel.bookPlan(world: world, stage: hit.stage, lesson: hit.lesson, drill: drill))
+        } else if !bookOpen {
+            unlockFlow = .gate
+        }
     }
 }

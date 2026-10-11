@@ -685,7 +685,7 @@ struct SettingsView: View {
             if packs.isEmpty {
                 Text(builtinPacks.isEmpty
                      ? "还没有安装词书。点击下方「导入词包文件」即可，书房立即生效。"
-                     : "已内置 \(builtinPacks.count) 本原创词书，导入词包 .json 可继续扩充，书房立即生效。")
+                     : "已内置 \(builtinPacks.reduce(0) { $0 + $1.worldIds.count }) 本书（原创词书 · 古诗词 · 公版名著），导入词包 .json 可继续扩充，书房立即生效。")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Duo.dim)
             } else {
@@ -775,7 +775,7 @@ struct SettingsView: View {
                 }
             }
             if libraryPacks.isEmpty {
-                Text("把整本 .txt/.md 拖进来，自动切句分页成一本书，出现在书房「文库馆」，逐页连打。")
+                Text("把整本 .txt/.md 拖进来，自动切句分页成一本书，出现在书房「文学馆」，逐页连打。")
                     .font(.system(size: DS.FontSize.caption, weight: .medium))
                     .foregroundStyle(Duo.dim)
             } else {
@@ -878,7 +878,7 @@ struct SettingsView: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Duo.dim)
             // 起源一句话：应用内可见的原创性证据（与商店描述开场互证，4.3 应对）
-            Text("这个应用最初是一位父亲写给儿子的打字课，后来长成了现在这个样子。")
+            Text("这个应用最初是一位父亲写给孩子的打字课，后来一点一点长成了现在这个样子。")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Duo.text)
 
@@ -962,9 +962,9 @@ struct SettingsView: View {
     /// 各学习目标的效果说明（对应启动落点这条真实行为）
     private static func goalBlurb(_ goal: LearningGoal) -> String {
         switch goal {
-        case .typing: return "启动落在「课程」地图"
-        case .vocab: return "启动落在「背单词」书架"
-        case .speed: return "启动落在「指法训练」"
+        case .typing: return "启动落在「练习」的课程地图"
+        case .vocab: return "启动落在「书房」词书馆"
+        case .speed: return "启动落在「练习」，用基准测试测速"
         }
     }
 
@@ -1035,13 +1035,15 @@ struct SettingsView: View {
 
     private var packsDir: URL { CurriculumStore.defaultVocabPacksDirectory() }
 
-    /// 摘要行文案："已安装 47 本词书（含内置 3 本）· 导入共 27 MB"（有无法识别的包时追加警示；
-    /// 无法识别的坏包不计入「已安装」，避免把装不上的也算成书）
+    /// 摘要行文案："已安装 47 本书（内置 33 本 · 导入 14 本）· 导入共 27 MB"（有无法识别的包时追加警示；
+    /// 无法识别的坏包不计入「已安装」，避免把装不上的也算成书）。内置按"本书"计
+    /// （词书 3 + 诗集 10 册 + 名著 20，与书房一致），导入包一个文件即一本。
     private var summaryText: String {
         let imported = packs.filter { $0.isReadable }
         let unreadable = packs.count - imported.count
         let bytes = packs.reduce(0) { $0 + (fileBytes($1.url) ?? 0) }
-        var text = "已安装 \(builtinPacks.count + imported.count) 本词书（含内置 \(builtinPacks.count) 本）"
+        let builtinBooks = builtinPacks.reduce(0) { $0 + $1.worldIds.count }
+        var text = "已安装 \(builtinBooks + imported.count) 本书（内置 \(builtinBooks) 本 · 导入 \(imported.count) 本）"
         if bytes > 0 { text += " · 导入共 \(byteText(bytes))" }
         if unreadable > 0 {
             text += " · \(unreadable) 个无法识别"

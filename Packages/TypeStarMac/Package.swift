@@ -20,9 +20,8 @@ let package = Package(
             ]
         ),
         // 应用层：SwiftUI 界面 + SpriteKit 游戏宿主（M3 起加入）。
-        // Resources/HandGuide：TypingClub 手型 SVG，本地开发常驻（版权见目录
-        // README 与 docs/handguide-assets.md）；分发安全由 build-app.sh 保证——
-        // 组装 .app 时自动剔除该目录，运行时回退自绘剪影。本地留档另存
+        // Resources/HandGuide：手型 SVG（2026-10 起为可分发版本，随包分发；
+        // 版权口径见目录 README 与 docs/handguide-assets.md）。本地留档另存
         // LocalAssets/HandGuide/ 与 design/handguide/。
         .executableTarget(
             name: "TypeStar",
