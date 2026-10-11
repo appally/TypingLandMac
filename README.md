@@ -170,10 +170,15 @@ NOTARY_PROFILE=TYPESTAR_NOTARY bash Scripts/build-app.sh release devid
 4. 提交材料：隐私政策已部署 **https://typing.toai.pro**（Cloudflare Pages 项目
    `typing-land`，源文件 `website/`；`Support/Info.plist` 的
    `TypeStarPrivacyPolicyURL` 已回填，应用内 设置 → 关于 可见链接）；
-   App Store 截图已就绪：`build/appstore/*.png`（7 张 1280×800，真实窗口截图
+   App Store 截图已就绪：`build/appstore/*.png`（10 张 1280×800，真实窗口截图
    合成品牌背景，`swift Scripts/make-appstore-shots.swift` 重新生成；
    素材在 `build/appstore-raw/`，背景插画 `build/appstore-bg.png`）
-5. 内购用 StoreKit 2（单一买断解锁，对应原版 `typing_sword`），排行用 Game Center
+5. 内购用 StoreKit 2（三产品非消耗型买断：四级词书 / 考研词书 / 书房全览 Pass，
+   见 `BookGate.swift` 与 `docs/asc/iap-setup.md`）；Game Center 不使用
+   （代码零 `import GameKit`）
+6. **提审主控清单：`docs/asc/submission-runbook.md`**（证书/记录/文案/IAP/上传/
+   审核材料全流程；问卷答案证据 `docs/asc/privacy-and-rating.md`；产品事实底座
+   `docs/asc/product-baseline.md`）
 
 ## 分发路径 C：Xcode 图形化发布（推荐日常使用）
 
