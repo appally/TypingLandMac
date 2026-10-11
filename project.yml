@@ -59,8 +59,9 @@ targets:
         product: TypeStarCore
     settings:
       base:
-        # 2026-09 换新 Bundle ID（pro.toai.typing → typingstar）：旧 ASC 记录的提交
-        # 历史含更名前元数据，是 4.3(a) 的暴露源；新记录全新起步，本地旧存档走目录迁移
+        # Bundle ID 两跳更名：2026-09 pro.toai.typing → typingstar（4.3(a) 整改：旧 ASC
+        # 记录的提交历史含更名前元数据，是暴露源；新记录全新起步，本地旧存档走目录迁移）；
+        # 2026-10 typingstar → keyboardplanet（品牌升级，见 docs/brand-upgrade-plan.md §3）
         PRODUCT_BUNDLE_IDENTIFIER: pro.toai.keyboardplanet
         # 与 Support/Info.plist 保持单一来源；Xcode 归档时以其为 Info.plist
         INFOPLIST_FILE: Support/Info.plist

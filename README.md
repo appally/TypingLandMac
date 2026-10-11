@@ -16,7 +16,8 @@
 > 可执行文件名——用户不可见，避免扰动历史迁移链路。
 
 > **2026-09 彻底去旧品牌化（App Store 4.3(a) 整改）**：应用标识与用户数据标识
-> 全面启用新名——Bundle ID `pro.toai.typingstar`（换新 ASC 记录，旧记录删除）、
+> 全面启用新名——Bundle ID `pro.toai.typingstar`（换新 ASC 记录，旧记录删除；
+> 2026-10 已随品牌升级二次更名为 `pro.toai.keyboardplanet`，见上文横幅）、
 > 存档目录 `TypeStarMac`（旧 `TypingLandMac` 首启自动整体搬迁，含 VocabPacks）、
 > 下载缓存 `TypeStarVocab`、UserDefaults 键前缀 `TypeStar.*`（旧键首读自动迁移并删除）、
 > 诊断环境变量 `TYPESTAR_*`、导出文件 `typestar-archive.json` / `typestar-history.csv`。
