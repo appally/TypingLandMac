@@ -1114,16 +1114,22 @@ it("词频：层级查询与表外词（wordfreq top12k 资源）") {
     try expect(wf.zipf("词典里根本不会有的一长串") == nil)
 }
 
-print("书本付费边界（开放商业化）")
+print("书本付费边界（商业化目录显式构造，与生产 monetizationEnabled 开关解耦）")
 it("免费书始终开放；付费书未购为试读") {
-    let catalog = BookCatalog.shared
+    let catalog = BookCatalog(
+        passProductId: "pro.toai.keyboardplanet.book.studypass",
+        paidBooks: [12: "pro.toai.keyboardplanet.book.cet4",
+                    13: "pro.toai.keyboardplanet.book.kaoyan"])
     try expectEqual(catalog.access(forWorld: 11, owned: []), .open)
     try expectEqual(catalog.access(forWorld: 14, owned: []), .open)
     try expectEqual(catalog.access(forWorld: 12, owned: []),
                     .trial(freeStages: catalog.trialStages))
 }
 it("单本只解锁该书；Pass 解锁全部") {
-    let catalog = BookCatalog.shared
+    let catalog = BookCatalog(
+        passProductId: "pro.toai.keyboardplanet.book.studypass",
+        paidBooks: [12: "pro.toai.keyboardplanet.book.cet4",
+                    13: "pro.toai.keyboardplanet.book.kaoyan"])
     let cet4Only: Set<String> = ["pro.toai.keyboardplanet.book.cet4"]
     try expectEqual(catalog.access(forWorld: 12, owned: cet4Only), .open)
     try expectEqual(catalog.access(forWorld: 13, owned: cet4Only),
@@ -1133,7 +1139,10 @@ it("单本只解锁该书；Pass 解锁全部") {
     try expectEqual(catalog.access(forWorld: 13, owned: pass), .open)
 }
 it("试读章节边界（trial 只放行前 N 章；免费书不受限）") {
-    let catalog = BookCatalog.shared
+    let catalog = BookCatalog(
+        passProductId: "pro.toai.keyboardplanet.book.studypass",
+        paidBooks: [12: "pro.toai.keyboardplanet.book.cet4",
+                    13: "pro.toai.keyboardplanet.book.kaoyan"])
     let t = catalog.trialStages
     func stage(_ index: Int) -> StageData {
         StageData(id: 9000 + index, index: index, x: 0, y: 0,

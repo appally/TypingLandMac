@@ -922,23 +922,30 @@ struct SettingsView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Duo.dim)
             }
-            Text("课程与全部功能免费；付费书一次买断、全家共享、无订阅无广告。解锁入口在书房的书籍详情页。")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Duo.dim)
-            HStack(spacing: 14) {
-                Button("恢复购买…") {
-                    Task { await store.restore() }
+            // 商业化开关关闭（v1.0 全免费）：不显示付费说明与恢复购买，只声明免费边界
+            if BookCatalog.monetizationEnabled {
+                Text("课程与全部功能免费；付费书一次买断、全家共享、无订阅无广告。解锁入口在书房的书籍详情页。")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Duo.dim)
+                HStack(spacing: 14) {
+                    Button("恢复购买…") {
+                        Task { await store.restore() }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Duo.blue)
+                    .disabled(store.purchasing)
+                    if let error = store.lastError, !error.isEmpty {
+                        Text(error)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Duo.red)
+                            .lineLimit(2)
+                    }
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Duo.blue)
-                .disabled(store.purchasing)
-                if let error = store.lastError, !error.isEmpty {
-                    Text(error)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Duo.red)
-                        .lineLimit(2)
-                }
+            } else {
+                Text("本版本全部内容免费开放：33 本书、全部课程与功能都可用，无内购、无订阅、无广告。")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Duo.dim)
             }
         }
         .padding(12)

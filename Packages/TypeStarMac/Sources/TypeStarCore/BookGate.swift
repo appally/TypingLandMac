@@ -24,7 +24,17 @@ public enum BookAccess: Equatable, Sendable {
 /// 该书会按付费书处理——影响边界，遇到再收紧映射键。
 public struct BookCatalog: Sendable {
 
-    public static let shared = BookCatalog()
+    /// 商业化总开关：v1.0.0 上架版整体关闭内购——全部书免费、付费墙不可达、
+    /// 产品表为空（审核员实测不到任何购买路径）。v1.1 起置 true，并按
+    /// docs/asc/iap-setup.md 在 ASC 创建三产品（四级/考研词书 + 书房全览 Pass）。
+    public static let monetizationEnabled = false
+
+    public static let shared = BookCatalog(
+        passProductId: monetizationEnabled ? "pro.toai.keyboardplanet.book.studypass" : "",
+        paidBooks: monetizationEnabled
+            ? [12: "pro.toai.keyboardplanet.book.cet4",
+               13: "pro.toai.keyboardplanet.book.kaoyan"]
+            : [:])
 
     /// 书房全览 Pass：现有 + 未来全部内置付费书，一次买断
     public let passProductId: String
@@ -43,13 +53,12 @@ public struct BookCatalog: Sendable {
         self.paidBooks = paidBooks
         self.trialStages = trialStages
     }
-
-    /// StoreKit 需要预载的全部产品 id（单本 + Pass）
+    /// StoreKit 需要预载的全部产品 id（单本 + Pass）；商业化关闭时为空
     public var allProductIds: [String] {
-        Array(paidBooks.values) + [passProductId]
+        (Array(paidBooks.values) + [passProductId]).filter { !$0.isEmpty }
     }
 
-    /// 这本书是否付费书（与是否已购无关）
+    /// 这本书是否付费书（与是否已购无关）；商业化关闭时 shared 为空目录，恒返回 nil
     public func productId(forWorld id: Int) -> String? {
         paidBooks[id]
     }

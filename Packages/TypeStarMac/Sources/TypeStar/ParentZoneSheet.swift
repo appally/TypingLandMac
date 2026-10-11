@@ -60,7 +60,10 @@ struct ParentZoneSheet: View {
                 row(icon: "externaldrive", color: Duo.orange,
                     title: "数据与词库", subtitle: "存档导出/导入 · 词书管理",
                     action: { onOpenSettings(.data) })
-                restoreRow
+                // 商业化开关关闭（v1.0 全免费）时不展示恢复购买入口
+                if BookCatalog.monetizationEnabled {
+                    restoreRow
+                }
                 privacyRow
 
                 if let error = appModel.bookStore.lastError {

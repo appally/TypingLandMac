@@ -95,11 +95,9 @@ if [ -n "$APP_RESOURCE_BUNDLE" ]; then
     cp -R "$APP_RESOURCE_BUNDLE" "$APP/Contents/Resources/"
     plutil -replace CFBundleIdentifier -string "pro.toai.keyboardplanet.TypeStar.resources" \
         "$APP/Contents/Resources/$(basename "$APP_RESOURCE_BUNDLE")/Contents/Info.plist"
-    # 版权红线（docs/handguide-assets.md）：TypingClub 手型 SVG 只允许本地开发用，
-    # 任何分发构建（adhoc/公证/MAS）一律从 .app 里剔除——运行时自动回退自绘剪影。
-    # 本地 Sources/TypeStar/Resources/HandGuide/ 常驻不影响（只清 .app 内的拷贝）
-    find "$APP" -type d -name HandGuide -exec rm -rf {} + 2>/dev/null || true
-    echo "==> 已剔除 HandGuide 版权素材（分发红线；运行时回退自绘剪影）"
+    # 手型 SVG（2026-10 版）为可分发素材（开发者确认非 TypingClub 提取件，
+    # 见 docs/handguide-assets.md），随 .app 分发；运行时缺失才回退自绘剪影
+    echo "==> HandGuide 手型素材随包分发（可分发版本）"
 else
     echo "-- 无 App 层 SPM 资源包（预期：TypeStar 目标未声明资源，插画走程序化渲染）"
 fi
@@ -127,7 +125,7 @@ PROFILE_PATH=""
 
 if [ "$MODE" = "mas" ]; then
     IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
-        | sed -n 's/.*"\(Apple Distribution[^"]*\|3rd Party Mac Developer Application[^"]*\)".*/\1/p' | head -1)"
+        | sed -nE 's/.*"(Apple Distribution[^"]*|3rd Party Mac Developer Application[^"]*)".*/\1/p' | head -1)"
     if [ -z "$IDENTITY" ]; then
         echo "!! mas 模式需要 'Apple Distribution'（或 3rd Party Mac Developer Application）证书" >&2
         exit 1

@@ -4,7 +4,12 @@ import XCTest
 /// 书本付费边界（v1.1 开放商业化：课程与功能全免费，仅书房付费书收费）
 final class BookGateTests: XCTestCase {
 
-    private let catalog = BookCatalog.shared
+    /// 商业化开关（v1.0 关闭）下 shared 为空目录；付费边界逻辑用显式构造的
+    /// "商业化目录"测试，与生产开关解耦
+    private let catalog = BookCatalog(
+        passProductId: "pro.toai.keyboardplanet.book.studypass",
+        paidBooks: [12: "pro.toai.keyboardplanet.book.cet4",
+                    13: "pro.toai.keyboardplanet.book.kaoyan"])
     private let cet4 = 12, kaoyan = 13, junior = 11, poems = 14
 
     private func stage(index: Int, id: Int = 9_000) -> StageData {
