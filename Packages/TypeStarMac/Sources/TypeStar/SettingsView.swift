@@ -877,6 +877,10 @@ struct SettingsView: View {
             Text("学习数据不出设备：无追踪、不收集任何数据；练习进度只保存在本机，完全离线可练。")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Duo.dim)
+            // 起源一句话：应用内可见的原创性证据（与商店描述开场互证，4.3 应对）
+            Text("这个应用最初是一位父亲写给儿子的打字课，后来长成了现在这个样子。")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Duo.text)
 
             bookstoreCard
 
