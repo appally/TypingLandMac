@@ -333,7 +333,9 @@ cd website && python3 -m http.server 8741   # 预览 http://127.0.0.1:8741
 NGSL（Browne, Culligan & Phillips，CC BY-SA 4.0）仅用于构建期覆盖率统计，不随应用分发。
 不得将 Android APK 中提取的美术/音频/数据文件加入本仓库发布。
 `design/handguide/` 的手型引导 SVG 提取自 TypingClub（edclub），**仅限本地
-学习/测试，不在任何构建目标的资源声明内、绝不随应用分发**（见 `docs/handguide-assets.md`）。
+学习/测试，不在任何构建目标的资源声明内、绝不随应用分发**（见 `docs/handguide-assets.md`）；
+2026-12 开源整改已将其移出 git 跟踪（`.gitignore`），早期提交历史中的旧版副本
+待历史重写清除。包内现行素材为 2026-10 重绘的可分发版本，与本红线无关。
 同理，`import-vocab.py` / `make-vocab-pack.py` 生成的词书数据（第三方“不背单词”
 词书导出，其中词书内容版权归原出版方）只落在 App Support 供私人学习使用，
 **不得提交进本仓库或随应用分发**——脚本本身不含数据，可以提交；

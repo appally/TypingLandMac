@@ -2,7 +2,7 @@
 # 书封走查截图：文学馆真实封面书架 + 书详情头卡（儿童书/带成人签成人书）
 # + 诗词馆（程序化装帧回归对照）。
 set -u
-cd /Users/liuyong/Projects/TypingLand
+cd "$(dirname "$0")/.."
 
 OUT="build/shots-bookcovers"
 mkdir -p "$OUT"

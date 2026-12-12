@@ -7,10 +7,13 @@ build/
 .zcode/
 __pycache__/
 
-# TypingClub 版权手型素材（仅限本地开发）：包内副本与本地存档禁止入库；
-# 分发红线由 Scripts/build-app.sh 组装 .app 时剔除拷贝保证（docs/handguide-assets.md）
+# 手型素材分发口径（docs/handguide-assets.md）：
+# - 包内现行素材为 2026-10 重绘可分发版（开发者确认非 TypingClub 提取件），
+#   暂仅存本地——开源克隆构建时运行时自动回退自绘剪影；如需给克隆完整素材可解除下行
+# - design/handguide/ 为 TypingClub 旧版源档，仅限本地留档，禁止入库
 Packages/TypeStarMac/Sources/TypeStar/Resources/HandGuide/
 Packages/TypeStarMac/LocalAssets/HandGuide/
+design/handguide/
 
 # 竞品 APK 参考件（31MB 第三方二进制），不入库
 apk/
