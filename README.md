@@ -10,9 +10,12 @@
 
 ## 下载
 
-- **Mac App Store（推荐）**：<https://apps.apple.com/cn/app/id6821662858>
-- **GitHub Releases**：<https://github.com/appally/TypingLandMac/releases/latest>
-  （DMG / 从源码构建：见下方「快速开始」）
+- **DMG 安装包（推荐，已签名 + 公证）**：
+  <https://github.com/appally/TypingLandMac/releases/latest/download/KeyboardPlanet-1.0.0.dmg>
+  （发新版本时：`bash Scripts/build-app.sh release devid` →
+  `NOTARY_* bash Scripts/make-dmg.sh --notary` → 发 Release，并同步更新官网下载直链）
+- **Mac App Store**：<https://apps.apple.com/cn/app/id6821662858>（审核中，过审后启用）
+- 从源码构建：见下方「快速开始」
 
 > **2026-10 品牌升级：打字星球 → 键盘星球（KeyboardPlanet）**。动因：在架应用
 > 「TypeFun打字星球」同名同品类、Amazon Appstore 亦有同名 TypeStar 打字游戏，
@@ -318,8 +321,8 @@ cd website && python3 -m http.server 8741   # 预览 http://127.0.0.1:8741
 - OG 分享图程序化生成：`swift Scripts/make-og.swift website/assets/og.png`
 - 部署：Cloudflare Pages（项目 `typing-land`），
   `wrangler pages deploy website --project-name=typing-land`；
-  下载按钮指向 Mac App Store（`apps.apple.com/cn/app/id6821662858`），
-  GitHub Releases 直链作备用
+  下载主按钮指向 DMG 资产直链（`releases/latest/download/KeyboardPlanet-<版本>.dmg`，
+  发版后记得同步换版本号），Mac App Store 过审后再切回商店入口
 
 ## 版权注意
 

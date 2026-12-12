@@ -414,6 +414,7 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 }
 .download-actions .btn3d-xl { margin-top: 0; }
 .download-meta { margin-top: 16px; font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+.download-meta + .download-meta { margin-top: 6px; }
 .download-pricing {
   margin: 10px auto 0; max-width: 560px;
   font-size: 0.85rem; font-weight: 400; color: var(--muted);
