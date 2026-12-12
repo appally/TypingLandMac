@@ -20,7 +20,7 @@
 > **2026-10 品牌升级：打字星球 → 键盘星球（KeyboardPlanet）**。动因：在架应用
 > 「TypeFun打字星球」同名同品类、Amazon Appstore 亦有同名 TypeStar 打字游戏，
 > 在 4.3(a) 拒审史下构成持续冲突风险；「键盘星球」经中国区 iOS/Mac 双商店与
-> 海外三区抽查确认无同名在架应用（决策与查重记录见 docs/brand-upgrade-plan.md）。
+> 海外三区抽查确认无同名在架应用。
 > 对外展示层全面换名：窗口标题 / 关于页 / 分享卡 / 内置词书描述 / 官网 / 商店文案
 > / OG 图与商店截图（已全量重生成）；Bundle ID 同步换为 `pro.toai.keyboardplanet`
 > （v1.0.0 未上架、内购与 Game Center 无存量，换名零成本窗口），内购产品 id
@@ -72,7 +72,7 @@ bash Scripts/build-app.sh       # 回仓库根执行：组装 build/TypeStar.app
   用于验证外部词汇包）；课程加载摘要走 stderr（nohup 重定向下 print 会丢日志）。
   （应用截自己的窗口不需要屏幕录制权限），用于无人工介入的渲染验证。
 
-## 信息架构（2026-09 v5 收敛，详见 docs/ia-restructure-plan.md）
+## 信息架构（2026-09 v5 收敛）
 
 顶栏三个 Tab 按用户意图命名（稳定 id：`map/books/stats`，旧 rawValue 含已并入的
 `training`/旧中文名，启动时自动迁移）；档案带学习目标（学打字/背单词/提速，新建时选、
@@ -182,16 +182,13 @@ NOTARY_PROFILE=TYPESTAR_NOTARY bash Scripts/build-app.sh release devid
    （第三方词书数据本就不许分发）
 4. 提交材料：隐私政策已部署 **https://typing.toai.pro**（Cloudflare Pages 项目
    `typing-land`，源文件 `website/`；`Support/Info.plist` 的
-   `TypeStarPrivacyPolicyURL` 已回填，应用内 设置 → 关于 可见链接）；
-   App Store 截图已就绪：`build/appstore/*.png`（10 张 1280×800，真实窗口截图
-   合成品牌背景，`swift Scripts/make-appstore-shots.swift` 重新生成；
-   素材在 `build/appstore-raw/`，背景插画 `build/appstore-bg.png`）
+   `TypeStarPrivacyPolicyURL` 已回填，应用内 设置 → 关于 可见链接）。
+   App Store 截图与商店物料的生产脚本属内部运营工具，未随开源仓库分发。
 5. 内购用 StoreKit 2（三产品非消耗型买断：四级词书 / 考研词书 / 书房全览 Pass，
-   见 `BookGate.swift` 与 `docs/asc/iap-setup.md`）；Game Center 不使用
+   见 `BookGate.swift`；v1.0.0 起商业化总开关关闭，全部免费）；Game Center 不使用
    （代码零 `import GameKit`）
-6. **提审主控清单：`docs/asc/submission-runbook.md`**（证书/记录/文案/IAP/上传/
-   审核材料全流程；问卷答案证据 `docs/asc/privacy-and-rating.md`；产品事实底座
-   `docs/asc/product-baseline.md`）
+6. 提审流程与商店运营清单（证书/文案/IAP/上传/审核材料）属内部运营文档，
+   未随开源仓库分发。
 
 ## 分发路径 C：Xcode 图形化发布（推荐日常使用）
 
@@ -262,8 +259,7 @@ TypingLand/（仓库目录）
       离线朗读）；生词本（逐词错误加权统计 + 一键复习）；设置页词库管理
       （导入/移除即时生效）；生成式书封（程序化绘制，不用真实教材封面照片）；
       make-vocab-pack.py 全目录词书管线（raw 断流自动重试 + jsDelivr 镜像回退）
-- [x] **P5 开源价值注入 · 第一批**（2026-09，调研全文见
-      docs/open-source-value-research.md）：
+- [x] **P5 开源价值注入 · 第一批**（2026-09）：
       ① 古诗词 47 → 352 首：`fetch-tang300.py` 抓 chinese-poetry（MIT）唐诗三百首
       → OpenCC 繁转简 → 校勘注清洗（一作/通：三种形态）→ 断句 → `make-poem-pack.py`
       词组级注音 + 100+ 条多音字短语纠错表（按字映射，杜绝偏移错位）+ CHAR_POLICY
@@ -301,7 +297,7 @@ TypingLand/（仓库目录）
 
 ## 产品官网（website/）
 
-纯静态宣传页（设计方案见 `docs/promo-website-design.md`），零依赖零构建：
+纯静态宣传页，零依赖零构建：
 
 ```bash
 cd website && python3 -m http.server 8741   # 预览 http://127.0.0.1:8741

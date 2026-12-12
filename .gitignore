@@ -20,3 +20,34 @@ apk/
 
 # 文库源文件缓存（docs/library-copyright-audit.md 约定不进 git，仅本地复核用）
 Scripts/library_source/
+
+# —— 开源仓库瘦身（2026-12）：以下仅本地保留、不入库，历史已另行清除 ——
+# 运营/商业文档与 ASC 元数据（上架文案、变现计划、竞品分析、提审清单等）
+cn.md
+.asc*
+asc/
+docs/asc/
+docs/asc-migration.md
+docs/*-plan.md
+docs/open-source-value-research.md
+docs/web-research*.md
+# 非构建素材：手型草稿（来源未定）、AI 效果图、图标探索过程件
+hands/
+design/index.html
+design/make_mockups.py
+design/mockups/
+design/concepts/appicon-concept.png
+design/concepts/logo-wordmark.png
+design/concepts/mascot-star.png
+design/concepts/worldmap-planet.png
+design/concepts/icon-v2/*
+!design/concepts/icon-v2/final/
+design/concepts/icon-v2/final/AppIcon.icns
+design/concepts/icon-v2/final/AppIcon.iconset/
+# 商店营销物料生产脚本
+Scripts/capture-appstore-raw.sh
+Scripts/make-appstore-shots.swift
+Scripts/make-asc-promo.swift
+Scripts/make-creative-assets.swift
+# 本地签名材料
+Support/*.provisionprofile
