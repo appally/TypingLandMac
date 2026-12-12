@@ -1,8 +1,18 @@
-# 键盘星球 KeyboardPlanet for macOS — 分发指南
+# 键盘星球 KeyboardPlanet for macOS
 
 「边打字边背单词」的双引擎学习工具：儿童指法闯关主线 + 词书馆（看词打字 /
 看义拼词 / 离线听写 / 真题例句）+ 掌握度模型与弱点特训，全离线、无账号、无追踪。
 技术栈：SwiftUI + SpriteKit，macOS 14+。
+
+**官网**：<https://typing.toai.pro> · **Mac App Store**：<https://apps.apple.com/cn/app/id6821662858> · **GitHub Releases**：<https://github.com/appally/TypingLandMac/releases>
+
+完全免费：无内购、无订阅、无广告、不收集任何数据。本项目以 [MIT 协议](LICENSE)开源。
+
+## 下载
+
+- **Mac App Store（推荐）**：<https://apps.apple.com/cn/app/id6821662858>
+- **GitHub Releases**：<https://github.com/appally/TypingLandMac/releases/latest>
+  （DMG / 从源码构建：见下方「快速开始」）
 
 > **2026-10 品牌升级：打字星球 → 键盘星球（KeyboardPlanet）**。动因：在架应用
 > 「TypeFun打字星球」同名同品类、Amazon Appstore 亦有同名 TypeStar 打字游戏，
@@ -306,12 +316,14 @@ cd website && python3 -m http.server 8741   # 预览 http://127.0.0.1:8741
   `?t=秒数` 可缩短局时（回归测试用，上限 30）
 - `privacy.html`：隐私政策（App Store 提交同款文案，含 ICP 备案）
 - OG 分享图程序化生成：`swift Scripts/make-og.swift website/assets/og.png`
-- 部署：任意静态托管（建议 GitHub Pages）；下载按钮当前指向 GitHub Releases，
-  Developer ID 公证完成后换成 DMG 资产直链
+- 部署：Cloudflare Pages（项目 `typing-land`），
+  `wrangler pages deploy website --project-name=typing-land`；
+  下载按钮指向 Mac App Store（`apps.apple.com/cn/app/id6821662858`），
+  GitHub Releases 直链作备用
 
 ## 版权注意
 
-本仓库为全新实现：代码、词表、键盘数据、图标、音效均为原创或程序生成。
+本仓库代码以 [MIT 协议](LICENSE)开源；词表、键盘数据、图标、音效均为原创或程序生成。
 `Packages/TypeStarMac/Sources/TypeStarCore/WordFrequency/wordfreq_top12k.json` 为 wordfreq 项目
 （github.com/rspeer/wordfreq）英文词频数据的衍生词表（仅词→Zipf 数值），
 数据 CC BY-SA 4.0、随应用分发即视为署名，本衍生数据同样以 CC BY-SA 4.0 共享；
