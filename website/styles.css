@@ -408,6 +408,11 @@ h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); text-align: center; }
 }
 .download-inner { text-align: center; }
 .download-inner .btn3d-xl { margin-top: 30px; }
+.download-actions {
+  display: flex; justify-content: center; align-items: center;
+  gap: 14px; flex-wrap: wrap; margin-top: 30px;
+}
+.download-actions .btn3d-xl { margin-top: 0; }
 .download-meta { margin-top: 16px; font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 .download-pricing {
   margin: 10px auto 0; max-width: 560px;
