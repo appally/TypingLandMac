@@ -17,7 +17,7 @@
 #   VERSION=1.0.0            覆盖 CFBundleShortVersionString
 #   BUILD=42                 覆盖 CFBundleVersion（MAS 每次上传必须递增）
 #   PROVISION_PROFILE=path   mas 模式描述文件（默认自动找 Support/ 或 build/ 下唯一 .provisionprofile）
-#   NOTARY_PROFILE=name      devid 模式公证用的 keychain profile（如 README 的 TYPESTAR_NOTARY）
+#   NOTARY_PROFILE=name      devid 模式公证用的 keychain profile（如 docs/DEVELOPMENT.md 的 TYPESTAR_NOTARY）
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
