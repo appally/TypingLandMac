@@ -159,7 +159,10 @@ xcrun notarytool store-credentials TYPESTAR_NOTARY --apple-id 你的AppleID \
 NOTARY_PROFILE=TYPESTAR_NOTARY bash Scripts/build-app.sh release devid
 ```
 
-## 分发路径 B：Mac App Store
+## 分发路径 B：Mac App Store（已搁置）
+
+> **2026-12 决策：本应用不计划上架 Mac App Store，DMG 直发为唯一分发渠道。**
+> 以下内容留档备查，不再推进。
 
 脚本已支持 `mas` 模式（沙盒 entitlements / provisionprofile / universal / 两段签名），
 还差两样东西（开发者后台操作）：
@@ -291,7 +294,7 @@ TypingLand/（仓库目录）
       基准测试（.benchmark，1/3 分钟限时，首键起算、失焦不计时）；节奏稳定性指标 + 结算页
       WPM 曲线；存档健壮性（三态加载 / 版本号迁移器 / 损坏自动备份 / 保存失败可见）。
 - [ ] **M4 打磨**：多语言、家长门、证书 PDF
-- [ ] **M5b 分发**：Mac App Store 上架（进行中，DMG 直发已就绪）
+- [x] **M5b 分发**：DMG 直发（已签名 + 公证）；Mac App Store 上架于 2026-12 决定放弃，不提交
 
 ## 产品官网（website/）
 

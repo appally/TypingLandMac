@@ -8,7 +8,7 @@
 
 **macOS 14+** · Apple Silicon & Intel · **100% free** · **fully offline** · [MIT licensed](LICENSE)
 
-[Website](https://typing.toai.pro) · [Download DMG](https://github.com/appally/TypingLandMac/releases/latest/download/KeyboardPlanet-1.0.0.dmg) · [Mac App Store](https://apps.apple.com/cn/app/id6821662858) · [简体中文](README.md)
+[Website](https://typing.toai.pro) · [Download DMG](https://github.com/appally/TypingLandMac/releases/latest/download/KeyboardPlanet-1.0.0.dmg) · [简体中文](README.md)
 
 </div>
 
@@ -88,7 +88,6 @@ and every level rotates the game mode.
 | Channel | Link | Notes |
 |---|---|---|
 | **DMG (recommended)** | [KeyboardPlanet-1.0.0.dmg](https://github.com/appally/TypingLandMac/releases/latest/download/KeyboardPlanet-1.0.0.dmg) | Signed & notarized, [all releases](https://github.com/appally/TypingLandMac/releases) |
-| **Mac App Store** | [apps.apple.com/cn/app/id6821662858](https://apps.apple.com/cn/app/id6821662858) | Under review |
 | **Build from source** | See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Needs Xcode or the Swift toolchain |
 
 ## Privacy

@@ -8,7 +8,7 @@
 
 **macOS 14+** · Apple Silicon & Intel · **完全免费** · **完全离线** · [MIT 开源](LICENSE)
 
-[官网](https://typing.toai.pro) · [下载 DMG](https://github.com/appally/TypingLandMac/releases/latest/download/KeyboardPlanet-1.0.0.dmg) · [Mac App Store](https://apps.apple.com/cn/app/id6821662858) · [English](README.en.md)
+[官网](https://typing.toai.pro) · [下载 DMG](https://github.com/appally/TypingLandMac/releases/latest/download/KeyboardPlanet-1.0.0.dmg) · [English](README.en.md)
 
 </div>
 
@@ -72,7 +72,6 @@
 | 方式 | 链接 | 说明 |
 |---|---|---|
 | **DMG 安装包（推荐）** | [KeyboardPlanet-1.0.0.dmg](https://github.com/appally/TypingLandMac/releases/latest/download/KeyboardPlanet-1.0.0.dmg) | 已签名 + 公证，[全部版本](https://github.com/appally/TypingLandMac/releases) |
-| **Mac App Store** | [apps.apple.com/cn/app/id6821662858](https://apps.apple.com/cn/app/id6821662858) | 审核中，过审后启用 |
 | **从源码构建** | 见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 需要 Xcode 或 Swift 工具链 |
 
 更多截图与玩法介绍见官网：**https://typing.toai.pro**
