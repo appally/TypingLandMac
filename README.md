@@ -4,7 +4,7 @@
 
 **把键盘，变成孩子的宇宙 —— 边打字，边背单词**
 
-![键盘星球](website/assets/og.png)
+![键盘星球](assets/og.png)
 
 **macOS 14+** · Apple Silicon & Intel · **完全免费** · **完全离线** · [MIT 开源](LICENSE)
 
@@ -30,13 +30,13 @@
 
 ## 看一眼
 
-![指法练习界面](website/assets/shots/hero-practice-2.jpg)
+![指法练习界面](assets/hero-practice-2.jpg)
 
 星乐场里的游戏（部分）：
 
 | 接苹果 | 打地鼠 | 育星花园 |
 |---|---|---|
-| ![](website/assets/game-covers/appleCatch.jpg) | ![](website/assets/game-covers/whackMoles.jpg) | ![](website/assets/game-covers/growGarden.jpg) |
+| ![](assets/appleCatch.jpg) | ![](assets/whackMoles.jpg) | ![](assets/growGarden.jpg) |
 
 ## 功能亮点
 
@@ -92,7 +92,7 @@ swift run TypeStar          # 开发运行
 swift run TypeStarCoreSpec  # 核心逻辑测试
 ```
 
-构建、签名、公证、分发、词书生成管线、架构说明等完整开发文档见
+构建、签名、公证与分发等完整开发文档见
 **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**。
 
 ## 许可与版权

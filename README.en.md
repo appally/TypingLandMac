@@ -4,7 +4,7 @@
 
 **Turn the keyboard into your kid's universe — learn to type while learning words**
 
-![KeyboardPlanet](website/assets/og.png)
+![KeyboardPlanet](assets/og.png)
 
 **macOS 14+** · Apple Silicon & Intel · **100% free** · **fully offline** · [MIT licensed](LICENSE)
 
@@ -37,13 +37,13 @@ and your data never leaves your Mac.
 
 ## Take a look
 
-![Typing practice](website/assets/shots/hero-practice-2.jpg)
+![Typing practice](assets/hero-practice-2.jpg)
 
 A few games from the Arcade:
 
 | Catch Apples | Whack Moles | Grow Garden |
 |---|---|---|
-| ![](website/assets/game-covers/appleCatch.jpg) | ![](website/assets/game-covers/whackMoles.jpg) | ![](website/assets/game-covers/growGarden.jpg) |
+| ![](assets/appleCatch.jpg) | ![](assets/whackMoles.jpg) | ![](assets/growGarden.jpg) |
 
 ## Highlights
 
@@ -107,8 +107,8 @@ swift run TypeStar          # run the app
 swift run TypeStarCoreSpec  # core-logic tests
 ```
 
-Full development docs — build, signing, notarization, distribution, vocab pipelines
-and architecture — live in **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**.
+Full development docs — build, signing, notarization and distribution — live in
+**[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**.
 
 ## License & credits
 
