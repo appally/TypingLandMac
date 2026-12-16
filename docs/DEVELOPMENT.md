@@ -2,6 +2,10 @@
 
 > 本文件承接原 README 中的全部开发 / 构建 / 分发 / 运营内容（2026-12 README 面向用户改版时迁入）。
 > 产品介绍与下载入口见 [README.md](../README.md) / [README.en.md](../README.en.md)。
+>
+> **仓库范围（2026-12 第二批瘦身）**：本仓库只保留应用源码与构建链。官网源码 `website/`、
+> 内容管线脚本（词书/诗词/文库生成）、商店物料与诊断脚本均已移出 git 跟踪（见 `.gitignore`），
+> 仅本地保留——下文提到这些路径时均按此口径理解。
 
 ## 发版清单
 
@@ -231,16 +235,12 @@ TypingLand/（仓库目录）
 │       │   │   └── GameKit/          #   TypingGameScene 模板 + 各游戏 + SoundEngine
 │       │   └── TypeStarCoreSpec/    # 零依赖测试执行器
 │       └── Tests/                    # XCTest 版用例（需完整版 Xcode）
-├── Scripts/
-│   ├── make-icon.swift       # 程序化绘制应用图标（AppKit → PNG）
-│   ├── import-vocab.py       # 人教版小学词书 → 外部词汇包（App Support，不进仓库）
-│   ├── make-vocab-pack.py    # 考试级词书（四六级/考研/雅思…40+ 本）→ 词书馆词汇包
-│   ├── make-native-pack.py   # 内置原创词书生成
-│   ├── make-poem-pack.py     # 古诗词书生成（词组级注音 + 多音字纠错表）
-│   └── build-app.sh          # release 构建 → .app 组装 → 签名
+├── Scripts/                  # 构建链三件套：build-app.sh（构建+签名）/ make-icon.swift（图标）/ make-dmg.sh（DMG+公证）
+│   （词书/诗词/文库管线、商店物料、诊断脚本仅本地保留，不入库）
 ├── Support/                  # Info.plist / entitlements / 图标资产目录 / 隐私清单
-├── docs/ · design/ · website/ # 文档 / 设计稿（design/handguide 手型素材仅限本地）/ 官网
-├── asc/                      # App Store 截图（本地，已 gitignore）
+├── assets/                   # README 配图（og 横幅 / 界面截图 / 游戏封面）
+├── docs/                     # 开发文档 + 版权合规说明（内部计划文档不入库）
+├── website/ · design/ · asc/ # 官网源码 / 设计稿 / 商店截图——均仅本地保留，不入库
 └── project.yml               # XcodeGen 配置（xcodegen generate 产出 TypeStar.xcodeproj）
 ```
 

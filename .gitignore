@@ -51,3 +51,32 @@ Scripts/make-asc-promo.swift
 Scripts/make-creative-assets.swift
 # 本地签名材料
 Support/*.provisionprofile
+
+# —— 开源仓库瘦身第二批（2026-12）：仓库只保留应用源码 + 构建链 + 用户文档 ——
+# 官网源码：Cloudflare Pages 从本地目录部署，与仓库无关；README 配图已复制到 assets/
+website/
+# 内容管线 / 商店物料 / 诊断脚本（构建链仅留 build-app.sh、make-icon.swift、make-dmg.sh）
+Scripts/capture-game.sh
+Scripts/diag-shots.sh
+Scripts/diag/
+Scripts/fetch-book-covers.py
+Scripts/fetch-tang300.py
+Scripts/import-library.py
+Scripts/import-vocab.py
+Scripts/library-smoke.sh
+Scripts/make-game-covers.sh
+Scripts/make-iconset-from-master.sh
+Scripts/make-native-pack.py
+Scripts/make-og.swift
+Scripts/make-poem-pack.py
+Scripts/make-vocab-pack.py
+Scripts/make-wordfreq-resource.py
+Scripts/mask-icon.swift
+Scripts/native_vocab_*.py
+Scripts/poem_*.py
+Scripts/shoot-book-covers.sh
+Scripts/shoot-books-redesign.sh
+# 内部开发笔记
+docs/book-covers.md
+docs/keyboard-compat-qa-matrix.md
+design/concepts/icon-v2/
